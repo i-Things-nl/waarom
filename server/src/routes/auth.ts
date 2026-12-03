@@ -65,7 +65,7 @@ export function authRoutes({ opslag, logger, origin, nu, installatiecode, client
   const KWARTIER = 15 * 60_000;
   const herstelRem = maakClientRem({ max: 10, vensterMs: KWARTIER }, { max: 100, vensterMs: KWARTIER }, t);
   const installatieRem = maakClientRem({ max: 10, vensterMs: KWARTIER }, { max: 100, vensterMs: KWARTIER }, t);
-  const algemeneRem = maakClientRem({ max: 60, vensterMs: 60_000 }, { max: 1000, vensterMs: 60_000 }, t);
+  const algemeneRem = maakClientRem({ max: 60, vensterMs: 60_000 }, null, t);
   // Herstelsessie → de hash van de herstelcode die werd bewezen; die wordt pas bij een geslaagde
   // nieuwe passkey verbruikt (review-r2 M1). In het geheugen: na een herstart opnieuw herstellen.
   const herstelBewijs = new Map<string, { ouderId: OuderId; hash: string }>();
@@ -275,13 +275,12 @@ export function authRoutes({ opslag, logger, origin, nu, installatiecode, client
       const bewijs = herstelBewijs.get(ouder.tokenHash);
       if (!bewijs || bewijs.ouderId !== ouder.ouderId) return c.json({ fout: 'Begin opnieuw met je herstelcode.' }, 400);
       herstelcode = nieuweHerstelcode();
-      if (!g.ouders.vervangHerstelcode(ouder.ouderId, bewijs.hash, hashHerstelcode(herstelcode))) {
-        herstelBewijs.delete(ouder.tokenHash);
-        return c.json({ fout: 'Deze herstelcode is al gebruikt.' }, 409);
-      }
+      const gelukt = g.ouders.herstelMetPasskey(ouder.ouderId, bewijs.hash, hashHerstelcode(herstelcode), passkey);
       herstelBewijs.delete(ouder.tokenHash);
+      if (!gelukt) return c.json({ fout: 'Deze herstelcode is al gebruikt.' }, 409);
+    } else {
+      g.ouders.voegPasskeyToe(ouder.ouderId, passkey);
     }
-    g.ouders.voegPasskeyToe(ouder.ouderId, passkey);
     g.wijzigingen.log(ouder.soort === 'herstel' ? 'Herstelcode gebruikt, nieuwe passkey' : 'Passkey toegevoegd', { ouderId: ouder.ouderId });
     if (ouder.soort === 'herstel') {
       // Na herstel: alle oude sessies weg en een volledige sessie.

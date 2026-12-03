@@ -2,7 +2,7 @@
  * SQLite-implementatie van de opslaginterface (`node:sqlite`, ingebouwd in Node 24: geen native
  * module, dus probleemloos multi-arch).
  */
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import type { Modus } from '../config.js';
 import { maakApparaten, maakKindInstellingen, maakOuders, maakRegels, maakToegang, maakVerbruik, maakWijzigingen } from './gezin-sqlite.js';
@@ -94,6 +94,10 @@ export function openSqliteOpslag(opties: SqliteOpties): Opslag {
     controleerModus(db, modus);
     voerMigratiesUit(db, leesMigraties(opties.migratieMap ?? STANDAARD_MIGRATIEMAP, modus));
     vergrendelModus(db, modus);
+    // Ouders van vóór migratie 0004 krijgen eenmalig een willekeurige WebAuthn user.id (review-r2 L2).
+    for (const rij of db.prepare('SELECT id FROM ouder WHERE webauthn_id IS NULL').all()) {
+      db.prepare('UPDATE ouder SET webauthn_id = ? WHERE id = ? AND webauthn_id IS NULL').run(randomBytes(16).toString('base64url'), String(rij['id']));
+    }
   } catch (fout) {
     db.close();
     throw fout;

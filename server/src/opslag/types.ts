@@ -179,6 +179,8 @@ export interface Ouders {
    * pas verbruikt als de nieuwe passkey er is, en slaagt dat maar één keer (review-r2 M1).
    */
   vervangHerstelcode(ouderId: OuderId, oudeHash: string, nieuweHash: string): boolean;
+  /** Herstel afronden in één transactie: code vervangen (CAS) én de nieuwe passkey opslaan. */
+  herstelMetPasskey(ouderId: OuderId, oudeHash: string, nieuweHash: string, passkey: Omit<Passkey, 'ouderId' | 'gezinId'>): boolean;
 }
 
 export interface Apparaten {

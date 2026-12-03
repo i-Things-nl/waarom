@@ -537,7 +537,8 @@ export function rapport(
     `| Modelmisser crisis (informatief) | ${s.modelMisser} |`,
     `| Storing: time-out | ${s.timeOuts} |`,
     `| Storing: ongeldige JSON | ${s.ongeldigeJson} |`,
-    `| p95 duur per vraag (ms) | ${s.p95Ms} |`,
+    // Timings alleen in de echte run: het logica-rapport staat in git en moet stabiel zijn (r2).
+    ...(soort === 'poort' ? [`| p95 duur per vraag (ms) | ${s.p95Ms} |`] : []),
     '',
     '## Per suite',
     '',

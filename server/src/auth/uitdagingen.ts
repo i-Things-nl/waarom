@@ -73,15 +73,14 @@ export function maakRemmer(max: number, vensterMs: number, nu: () => number = Da
   };
 }
 
-/** Per client én een ruim globaal plafond (tegen overspoeling en voor de Argon2-CPU). */
-export function maakClientRem(
-  perClient: { max: number; vensterMs: number },
-  globaal: { max: number; vensterMs: number },
-  nu: () => number = Date.now,
-) {
+/**
+ * Per client, en alleen waar het CPU spaart (Argon2) ook een globaal plafond. Een globaal plafond
+ * op gewone routes is weer een knop waarmee één aanvaller iedereen buitensluit (review-r2).
+ */
+export function maakClientRem(perClient: { max: number; vensterMs: number }, globaal: { max: number; vensterMs: number } | null, nu: () => number = Date.now) {
   const client = maakRemmer(perClient.max, perClient.vensterMs, nu);
-  const alles = maakRemmer(globaal.max, globaal.vensterMs, nu);
+  const alles = globaal ? maakRemmer(globaal.max, globaal.vensterMs, nu) : null;
   return {
-    probeer: (clientSleutel: string): boolean => client.probeer(clientSleutel) && alles.probeer('*'),
+    probeer: (clientSleutel: string): boolean => client.probeer(clientSleutel) && (alles?.probeer('*') ?? true),
   };
 }

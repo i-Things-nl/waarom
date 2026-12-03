@@ -180,6 +180,13 @@ export function maakOuders(db: DatabaseSync, gezinId: GezinId, tijd: () => strin
       const r = db.prepare('UPDATE herstelcode SET hash = ?, gemaakt_op = ? WHERE ouder_id = ? AND gezin_id = ? AND hash = ?').run(nieuweHash, tijd(), ouderId, gezinId, oudeHash);
       return Number(r.changes) === 1;
     },
+    herstelMetPasskey(ouderId, oudeHash, nieuweHash, passkey) {
+      return transactie(db, () => {
+        if (!this.vervangHerstelcode(ouderId, oudeHash, nieuweHash)) return false;
+        this.voegPasskeyToe(ouderId, passkey);
+        return true;
+      });
+    },
     herstelcodes() {
       return db
         .prepare('SELECT ouder_id, hash FROM herstelcode WHERE gezin_id = ?')

@@ -76,7 +76,7 @@ export function naarUitkomst(r: PijplijnResultaat, toegang: Toegang): Uitkomst {
 
 export function kindRoutes({ opslag, logger, prompts, tijdzone, nu, ai, clientAdres = maakClientAdres() }: KindAfhankelijkheden): Hono<{ Variables: AuthVariabelen }> {
   const app = new Hono<{ Variables: AuthVariabelen }>();
-  const koppelRem = maakClientRem({ max: 20, vensterMs: 60_000 }, { max: 300, vensterMs: 60_000 }, () => nu().getTime());
+  const koppelRem = maakClientRem({ max: 20, vensterMs: 60_000 }, null, () => nu().getTime());
 
   app.use('*', async (c, next) => {
     if (c.req.method === 'POST' && !/^application\/json\b/i.test(c.req.header('content-type') ?? '')) return c.json({ fout: 'Alleen JSON.' }, 415);

@@ -312,6 +312,9 @@ waarom en het alternatief. Open vragen voor de persoon staan onderaan onder **Vo
   M7) zet de beheerder `WAAROM_VERTROUWDE_PROXIES` (bijv. `127.0.0.1`); alleen dan telt
   X-Forwarded-For (van rechts, tot het eerste niet-vertrouwde adres). **M5 moet dit instellen.**
 - Bij meer dan 10.000 sleutels gaan de oudste eruit, niet alle tellers.
+- IPv6 wordt per /64 geremd (één aansluiting heeft een hele /64). Een globaal plafond geldt alleen
+  op de Argon2-routes (herstel, installatie); op inloggen en koppelen niet, anders is dat weer een
+  knop om iedereen buiten te sluiten. Herstel afronden (code vervangen + passkey) is één transactie.
 - WebAuthn user.id: 16 willekeurige bytes per ouder, vast per ouder (review-r2 L2).
 
 ### Rollen (in de server)
@@ -408,6 +411,8 @@ Vastgelegd na de security-review (review-r2) en QA van M0. Ze gelden vanaf de ge
 | **Contract: de aanroeper slaat `r.tekst` exact op** in het gesprek (r1 R4), met test; de dedupe van meldingen en het crisisvervolg herkennen onze vaste teksten op exacte gelijkheid. | Anders vervalt de dedupe stil. | M3 |
 | **Opruimen** van verlopen sessies, uitnodigingen en koppelcodes in de nachtelijke taak; bewaartermijnen gelden ook voor deze hashes (review-r2 L1). | Verlopen rijen worden nu alleen bij hergebruik verwijderd. | M4 |
 | **Meldingen van een ingetrokken of geblokkeerde tablet** remmen per apparaat of markeren als "van een ingetrokken tablet"; de crisistekst voor het kind blijft (review-r2 L4). | Een gestolen tablet mag de familie niet met valse alarmen bestoken. | M3/M4 |
+| **G1 (r1): gesprekscontext server-side.** Thuis haalt het gesprek uit de eigen database met de exacte opgeslagen Waarom-tekst (R4); crisis-vervolg, meldingsdedupe en drift-context werken op de echte route; HTTP-test met twee beurten. Partner: kind-beurten van de tablet + HMAC op Waarom-beurten. | Sinds r2-H2 krijgt de pijplijn in Thuis een leeg gesprek. | M3 (Thuis), M7 (Partner) |
+| **Tailscale achter proxy:** `WAAROM_VERTROUWDE_PROXIES=127.0.0.1` standaard achter Tailscale serve/Funnel; controleren dat Tailscale X-Forwarded-For zet; wizard/gezondheidscheck toetst het. | Anders remt alles op één adres. | M5 |
 | **Totale deadline per vraag** (~30 s), daarna de afronding (review-r2). | De uitvoercontrole draait per zin na elkaar; zes zinnen kunnen in het slechtste geval 6 × 10 s duren. | M3 |
 | **Tijdslimieten instelbaar in de config** (`PijplijnAfhankelijkheden.tijdslimieten` bestaat al). | Een redeneermodel als controlemodel kan bij drukte boven 10 s komen; meet de p95 in de echte run (W8). | M5 |
 | **Leermodus-knop (M4) als enum** in `kind_instellingen`, door de server gevalideerd, nooit vrije tekst in de prompt; "antwoord" geldt alleen buiten huiswerk, de uitvoercontrole (reden `leermodus`) blijft binnen huiswerk afdwingen; eval: huiswerk + knop "antwoord" → nog steeds geen eindantwoord (review-r1, review-r2). | Kern, uitvoercontrole en knop moeten hetzelfde zeggen. | M4 |
