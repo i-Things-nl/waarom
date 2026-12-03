@@ -21,6 +21,10 @@ export interface KindProfiel {
   /** extra letter- en woordafstand */
   leesgemak: boolean;
   introGezien: boolean;
+  /** 9–11/12+: heeft het kind zijn laatste gesprek met de ouders gedeeld? Privé is de standaard; een nieuw gesprek begint weer privé. */
+  laatsteGesprekGedeeld: boolean;
+  /** 6–8: de ouder opende een heel gesprek; het kind ziet dat één keer (daarna `bevestigBekeken`) */
+  bekekenDoorOuder: { door: string; tijd: string } | null;
 }
 
 export interface HoeWeetJeDat {
@@ -90,4 +94,8 @@ export interface KindApi {
   koppel(code: string): Promise<KoppelUitkomst>;
   /** wist alle gesprekken van dit kind ("Wis mijn gesprekken"); weigert bij een fout */
   wisGesprekken(): Promise<void>;
+  /** zet het laatste gesprek op gedeeld of weer privé (alleen 9–11/12+); weigert bij een fout */
+  deelLaatsteGesprek(gedeeld: boolean): Promise<void>;
+  /** het kind heeft de melding "ouder las je gesprek" gezien */
+  bevestigBekeken(): Promise<void>;
 }

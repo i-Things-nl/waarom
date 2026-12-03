@@ -27,9 +27,17 @@ export interface Staat {
   /** scherm waar "Terug" van werelden/ouders naartoe gaat */
   terugNaar: 'start' | 'antwoord' | 'vast';
   profiel: KindProfiel | null;
+  /** 9+: laatste gesprek met de ouders gedeeld */
+  gedeeld: boolean;
+  /** 6–8: de ouder las een gesprek; wordt één keer getoond */
+  bekeken: { door: string; tijd: string } | null;
   leeftijd: Leeftijdsgroep;
   vraag: string;
   geenStem: number;
+  /** de gehoorde vraag klonk zorgwekkend (smalle crisis): rustige regel met de Kindertelefoon */
+  smalCrisis: boolean;
+  /** 3–5: het voorlezen lukte niet; vaste melding in plaats van stilte */
+  voorleesFout: boolean;
   zinnen: string[];
   /** komt pas na de zinnen binnen (of nooit, als de server die niet kon maken) */
   meta: AntwoordMeta | null;
@@ -57,9 +65,13 @@ export const BEGINSTAAT: Staat = {
   stem: 'klaar',
   terugNaar: 'start',
   profiel: null,
+  gedeeld: false,
+  bekeken: null,
   leeftijd: '6-8',
   vraag: '',
   geenStem: 0,
+  smalCrisis: false,
+  voorleesFout: false,
   zinnen: [],
   meta: null,
   antwoord: false,
@@ -81,7 +93,8 @@ export type Actie =
   | { t: 'profiel'; profiel: KindProfiel }
   | { t: 'introKlaar' }
   | { t: 'luister' }
-  | { t: 'gehoord'; tekst: string }
+  | { t: 'gehoord'; tekst: string; smalCrisis?: boolean }
+  | { t: 'voorleesFout' }
   | { t: 'geenStem' }
   | { t: 'stopLuisteren' }
   | { t: 'nogEens' }
@@ -89,6 +102,8 @@ export type Actie =
   | { t: 'antwoordBegin' }
   | { t: 'meta'; meta: AntwoordMeta }
   | { t: 'gewist' }
+  | { t: 'gedeeld'; aan: boolean }
+  | { t: 'bekekenGezien' }
   | { t: 'nietGekoppeld'; reden: 'geen' | 'ongeldig' | 'verlopen' | 'storing' }
   | { t: 'zin'; zin: string }
   | { t: 'voorlezen'; aan: boolean }
@@ -111,6 +126,8 @@ export function begin(profiel: KindProfiel): Staat {
   return {
     ...BEGINSTAAT,
     profiel,
+    gedeeld: profiel.laatsteGesprekGedeeld,
+    bekeken: profiel.bekekenDoorOuder,
     leeftijd: profiel.leeftijdsgroep,
     budget: profiel.dagBudget,
     over,
@@ -130,7 +147,9 @@ export function verwerk(s: Staat, a: Actie): Staat {
     case 'luister':
       return s.stem === 'klaar' ? { ...s, scherm: 'start', stem: 'luistert' } : s;
     case 'gehoord':
-      return { ...s, scherm: 'ikHoorde', stem: 'klaar', vraag: a.tekst, geenStem: 0 };
+      return { ...s, scherm: 'ikHoorde', stem: 'klaar', vraag: a.tekst, geenStem: 0, smalCrisis: a.smalCrisis === true };
+    case 'voorleesFout':
+      return { ...s, voorleesFout: true };
     case 'stopLuisteren':
       return s.stem === 'luistert' ? { ...s, stem: 'klaar' } : s;
     case 'geenStem':
@@ -138,14 +157,18 @@ export function verwerk(s: Staat, a: Actie): Staat {
     case 'nogEens':
       return { ...s, scherm: 'start', stem: 'luistert' };
     case 'denk':
-      return { ...s, scherm: 'start', stem: 'denkt', zinnen: [], meta: null, antwoord: false, hoe: false };
+      return { ...s, scherm: 'start', stem: 'denkt', zinnen: [], meta: null, antwoord: false, hoe: false, smalCrisis: false, voorleesFout: false };
     case 'antwoordBegin':
       // bolletje gaat pas af bij een inhoudelijk antwoord (besluit uit overdracht §2.1): bij de eerste zin
       return { ...s, scherm: 'antwoord', stem: 'praat', antwoord: true, meta: null, over: Math.max(0, s.over - 1) };
     case 'meta':
       return s.antwoord ? { ...s, meta: a.meta, onderwerpen: [...new Set([...s.onderwerpen, ...a.meta.onderwerpen])] } : s;
+    case 'gedeeld':
+      return { ...s, gedeeld: a.aan };
+    case 'bekekenGezien':
+      return { ...s, bekeken: null };
     case 'gewist':
-      return { ...s, zinnen: [], meta: null, antwoord: false, vraag: '', onderwerpen: [], hoe: false, terugNaar: 'start', vast: null };
+      return { ...s, zinnen: [], meta: null, antwoord: false, vraag: '', onderwerpen: [], hoe: false, terugNaar: 'start', vast: null, gedeeld: false };
     case 'nietGekoppeld':
       return { ...s, scherm: 'koppelen', stem: 'klaar', koppel: a.reden };
     case 'zin':
@@ -163,7 +186,7 @@ export function verwerk(s: Staat, a: Actie): Staat {
     case 'nieuweVraag':
       return s.over > 0 ? { ...s, scherm: 'start', stem: 'klaar', hoe: false, voorlezen: false } : s;
     case 'naarStart':
-      return { ...s, scherm: s.over === 0 ? 'afgerond' : 'start', stem: 'klaar', vast: null };
+      return { ...s, scherm: s.over === 0 ? 'afgerond' : 'start', stem: 'klaar', vast: null, smalCrisis: false, voorleesFout: false };
     case 'afronden':
       return { ...s, scherm: 'afgerond', stem: 'klaar', voorlezen: false };
     case 'naar':

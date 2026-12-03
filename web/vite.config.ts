@@ -21,5 +21,7 @@ export default defineConfig({
   },
   server: {
     proxy: { '/api': 'http://localhost:8080' },
+    // de vaste teksten staan in /prompts/vast, buiten web/
+    fs: { allow: ['..'] },
   },
 });

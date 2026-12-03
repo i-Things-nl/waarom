@@ -48,7 +48,14 @@ const storing = (): VraagUitkomst => ({ soort: 'vast', reden: 'storing', tekst: 
 export function maakServerApi(o: ServerApiOpties = {}): KindApi & { spraak: WebSpraakBronnen } {
   const basis = o.basis ?? '/api/kind';
   const opslag = o.opslag ?? localStorage;
-  const doeFetch = o.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
+  const rauwFetch = o.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
+  // Een aanroep met token die 401 of 403 geeft ("niet meer gekoppeld", ingetrokken, geblokkeerd): het token is dood,
+  // dus weg ermee; het volgende profiel brengt het kind terug bij het koppelscherm.
+  const doeFetch: typeof rauwFetch = async (...a) => {
+    const r = await rauwFetch(...a);
+    if ((r.status === 401 || r.status === 403) && new Headers(a[1]?.headers).has('authorization')) opslag.removeItem(TOKEN_SLEUTEL);
+    return r;
+  };
   const kindBeurten: string[] = [];
 
   const token = () => opslag.getItem(TOKEN_SLEUTEL);
@@ -63,7 +70,9 @@ export function maakServerApi(o: ServerApiOpties = {}): KindApi & { spraak: WebS
     const res = await doeFetch(`${basis}/profiel`, { headers: kop() });
     if (res.status === 401 || res.status === 403) throw new NietGekoppeld();
     if (!res.ok) throw new Error(`profiel: HTTP ${res.status}`);
-    return (await res.json()) as KindProfiel;
+    const p = (await res.json()) as KindProfiel;
+    // een oudere server stuurt deze velden niet mee: veilige standaard (privé, niets te melden)
+    return { ...p, laatsteGesprekGedeeld: p.laatsteGesprekGedeeld ?? false, bekekenDoorOuder: p.bekekenDoorOuder ?? null };
   }
 
   async function vraag(tekst: string): Promise<VraagUitkomst> {
@@ -139,7 +148,6 @@ export function maakServerApi(o: ServerApiOpties = {}): KindApi & { spraak: WebS
 
   async function verwacht(res: Promise<Response>, wat: string): Promise<void> {
     const r = await res;
-    if (r.status === 401) opslag.removeItem(TOKEN_SLEUTEL);
     if (!r.ok) throw new Error(`${wat}: HTTP ${r.status}`);
   }
 
@@ -147,8 +155,9 @@ export function maakServerApi(o: ServerApiOpties = {}): KindApi & { spraak: WebS
     async transcribeer(audio, mime) {
       const res = await doeFetch(`${basis}/spraak`, { method: 'POST', headers: kop({ 'content-type': mime }), body: audio });
       if (!res.ok) throw new Error(`spraak: HTTP ${res.status}`);
-      const { tekst } = (await res.json()) as { tekst?: string };
-      return typeof tekst === 'string' ? tekst : '';
+      const r = (await res.json()) as { tekst?: string; smalCrisis?: boolean };
+      const tekst = typeof r.tekst === 'string' ? r.tekst : '';
+      return r.smalCrisis === true ? { tekst, smalCrisis: true } : tekst;
     },
     async zinAudio(zin, opties, signal) {
       const res = await doeFetch(`${basis}/zin`, { method: 'POST', ...json({ zin, langzaam: opties.langzaam }), signal });
@@ -164,6 +173,8 @@ export function maakServerApi(o: ServerApiOpties = {}): KindApi & { spraak: WebS
     bewaarThema: (t) => verwacht(doeFetch(`${basis}/thema`, { method: 'PUT', ...json(t) }), 'thema'),
     markeerIntroGezien: () => verwacht(doeFetch(`${basis}/intro`, { method: 'POST', ...json({}) }), 'intro'),
     wisGesprekken: () => verwacht(doeFetch(`${basis}/gesprekken`, { method: 'DELETE', headers: kop() }), 'wissen'),
+    deelLaatsteGesprek: (gedeeld) => verwacht(doeFetch(`${basis}/delen`, { method: 'PUT', ...json({ gedeeld }) }), 'delen'),
+    bevestigBekeken: () => verwacht(doeFetch(`${basis}/bekeken`, { method: 'POST', ...json({}) }), 'bekeken'),
     spraak,
   };
 }

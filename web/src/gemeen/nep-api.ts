@@ -1,8 +1,9 @@
 // Nep-implementatie van KindApi: vaste antwoorden, streaming per zin. Geen netwerk.
 
+import { crisisRegels } from '../kind/vast-teksten.ts';
 import { NietGekoppeld } from './api.ts';
 import type { AntwoordMeta, KindApi, KindProfiel, Leeftijdsgroep, VasteReden, VraagUitkomst } from './api.ts';
-import { T, vasteTekst } from '../kind/teksten.ts';
+import { vasteTekst } from '../kind/teksten.ts';
 import type { WereldId } from '../../thema/index.ts';
 
 export type NepGedrag = 'antwoord' | 'crisis' | VasteReden;
@@ -13,6 +14,10 @@ export interface NepOpties {
   dagBudget: number;
   gebruikt: number;
   introGezien: boolean;
+  /** de ouder las een gesprek (6–8): het kind krijgt één keer de melding */
+  bekeken: boolean;
+  /** `true`: delen weigert */
+  deelFout: boolean;
   wereld: WereldId;
   favorieten: WereldId[];
   /** pauze tussen gestreamde zinnen (ms) */
@@ -25,6 +30,8 @@ export interface NepOpties {
   ongekoppeld: boolean;
   /** `mislukt`: wisGesprekken weigert */
   wisFout: boolean;
+  /** de server stuurt lege velden in de meta mee (leervraag, Hoe weet je dat, opdracht) */
+  metaLeeg: boolean;
 }
 
 export const STANDAARD_NEP: NepOpties = {
@@ -33,6 +40,8 @@ export const STANDAARD_NEP: NepOpties = {
   dagBudget: 5,
   gebruikt: 0,
   introGezien: false,
+  bekeken: false,
+  deelFout: false,
   wereld: 'ruimte',
   favorieten: ['ruimte'],
   zinPauzeMs: 150,
@@ -40,6 +49,7 @@ export const STANDAARD_NEP: NepOpties = {
   metaMs: 0,
   ongekoppeld: false,
   wisFout: false,
+  metaLeeg: false,
 };
 
 /** de code die de nep-server als geldig kent */
@@ -67,6 +77,8 @@ export function maakNepApi(opties: Partial<NepOpties> = {}): KindApi {
   const o = { ...STANDAARD_NEP, ...opties };
   let gebruikt = o.gebruikt;
   let introGezien = o.introGezien;
+  let gedeeld = false;
+  let bekeken = o.bekeken ? { door: 'Papa', tijd: 'gisteren 19:02' } : null;
   let gekoppeld = !o.ongekoppeld;
   let wisAantal = 0;
   let thema = { favorieteWerelden: o.favorieten, actieveWereld: o.wereld, eigenKleuren: {} as KindProfiel['eigenKleuren'] };
@@ -82,11 +94,23 @@ export function maakNepApi(opties: Partial<NepOpties> = {}): KindApi {
         ouders: 'papa en mama',
         leesgemak: true,
         introGezien,
+        laatsteGesprekGedeeld: gedeeld,
+        bekekenDoorOuder: bekeken,
         ...thema,
       };
     },
     async bewaarThema(t) {
       thema = { ...t };
+    },
+    async deelLaatsteGesprek(nieuw) {
+      await new Promise((r) => setTimeout(r, 30));
+      if (o.deelFout) throw new Error('delen mislukt');
+      gedeeld = nieuw;
+      (globalThis as { __nepGedeeld?: boolean }).__nepGedeeld = nieuw;
+    },
+    async bevestigBekeken() {
+      bekeken = null;
+      (globalThis as { __nepBekekenBevestigd?: boolean }).__nepBekekenBevestigd = true;
     },
     async markeerIntroGezien() {
       introGezien = true;
@@ -107,7 +131,7 @@ export function maakNepApi(opties: Partial<NepOpties> = {}): KindApi {
     async vraag(_tekst): Promise<VraagUitkomst> {
       await new Promise((r) => setTimeout(r, o.denkMs));
       if (o.gedrag === 'crisis') {
-        return { soort: 'crisis', tekst: o.leeftijd === '3-5' ? T.crisis.jong : [T.crisis.kop, ...T.crisis.regels].join('\n') };
+        return { soort: 'crisis', tekst: crisisRegels(null, o.leeftijd === '3-5').join('\n') };
       }
       if (o.gedrag !== 'antwoord') {
         const vanaf = o.gedrag === 'buiten-tijden' ? '15:00' : undefined;
@@ -129,6 +153,7 @@ export function maakNepApi(opties: Partial<NepOpties> = {}): KindApi {
       };
       const zinnen = jong ? ZINNEN_3_5 : ZINNEN_6_8;
       // De meta volgt na de laatste zin, zoals bij de echte server.
+      if (o.metaLeeg) Object.assign(meta, { leervraag: '', opdracht: '', hoeWeetJeDat: { wie: '', hoe: 'Ze meten het.', anderen: '' } });
       const metaKlaar = new Promise<AntwoordMeta>((los, faal) => {
         setTimeout(() => (o.metaMs === 'mislukt' ? faal(new Error('meta mislukt')) : los(meta)), zinnen.length * o.zinPauzeMs + (o.metaMs === 'mislukt' ? 0 : o.metaMs));
       });

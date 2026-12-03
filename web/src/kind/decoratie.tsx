@@ -3,7 +3,7 @@ import type { WereldId } from '../../thema/index.ts';
 
 /** Decoratievormen per wereld (port van Main.dc.html). `deco` en `glow` komen uit het palet via CSS-variabelen. */
 export function Decoratie({ wereld }: { wereld: WereldId }): JSX.Element {
-  const props = { class: 'deco', 'aria-hidden': true as const, width: 1180, height: 820, viewBox: '0 0 1180 820' };
+  const props = { class: 'deco', 'aria-hidden': true as const, width: 1180, height: 820, viewBox: '0 0 1180 820', preserveAspectRatio: 'xMidYMax slice' };
   switch (wereld) {
     case 'ruimte':
       return (
