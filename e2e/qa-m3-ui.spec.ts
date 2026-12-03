@@ -94,7 +94,7 @@ for (const [oriName, viewport] of [['liggend 1180x820', { width: 1180, height: 8
       page.on('response', (r) => { if (r.url().endsWith('/api/kind/zin')) zinResp.push(`${r.status()}@${Date.now() - t00}`); });
       const verz: string[] = [];
       page.on('request', (r) => { if (r.url().includes('/api/kind/')) verz.push(`${r.method()} ${new URL(r.url()).pathname}`); });
-      const kind = await ouderApi('POST', '/api/ouder/kinderen', { bijnaam: bijnaam + oriName.slice(0, 2), groep, ouders: 'papa en mama', vragenPerDag: 2, maxPerMaandEuro: 5, tijden: { doordeweeks: ['00:00', '23:59'], weekend: ['00:00', '23:59'] } });
+      const kind = await ouderApi('POST', '/api/ouder/kinderen', { bijnaam: bijnaam + oriName.slice(0, 2), groep, ouders: 'papa en mama', vragenPerDag: 2, maxPerMaandEuro: 5, tijden: null });
       expect(kind.status).toBe(201);
       const qr = await ouderApi('POST', `/api/ouder/kinderen/${String(kind.json['id'])}/koppelcode`, {});
       const tag = `${groep} ${oriName}`;

@@ -83,7 +83,7 @@ describe('QA M3 echte server', { timeout: 60_000 }, () => {
     const s = await ouder('POST', '/api/installatie/start', { installatiecode, gezinsnaam: 'QA', naam: 'Anouk' });
     const k = await ouder('POST', '/api/installatie/voltooi', { uitdagingId: s.json['uitdagingId'], antwoord: sleutel.registreer(s.json['opties'] as never) });
     herstel = k.json['herstelcode'] as string;
-    const kind = await ouder('POST', '/api/ouder/kinderen', { bijnaam: 'Sam', groep: '6-8', ouders: 'papa en mama', vragenPerDag: 3, maxPerMaandEuro: 50, tijden: { doordeweeks: ['00:00', '23:59'], weekend: ['00:00', '23:59'] } });
+    const kind = await ouder('POST', '/api/ouder/kinderen', { bijnaam: 'Sam', groep: '6-8', ouders: 'papa en mama', vragenPerDag: 3, maxPerMaandEuro: 50, tijden: null });
     expect(kind.status).toBe(201);
     kindId = kind.json['id'] as string;
     const qr = await ouder('POST', `/api/ouder/kinderen/${kindId}/koppelcode`, {});
