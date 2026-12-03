@@ -28,6 +28,11 @@ export interface Config {
   readonly origin: string;
   /** Tijdzone voor schermtijden en "vandaag" (IANA-naam). */
   readonly tijdzone: string;
+  /**
+   * Adressen van proxies die X-Forwarded-For mogen zetten (bijv. `127.0.0.1` achter Tailscale
+   * serve/Funnel). Leeg = X-Forwarded-For negeren. Alleen voor de remmen (review-r2 H1).
+   */
+  readonly vertrouwdeProxies: readonly string[];
 }
 
 export class ConfigFout extends Error {
@@ -106,9 +111,17 @@ export function leesConfig(env: Omgeving): Config {
     fouten.push(`WAAROM_TIJDZONE="${tijdzone}" is geen geldige tijdzone (bijv. Europe/Amsterdam).`);
   }
 
+  const vertrouwdeProxies = (leesTekst(env, 'WAAROM_VERTROUWDE_PROXIES') ?? '')
+    .split(',')
+    .map((x) => x.trim())
+    .filter(Boolean);
+  for (const p of vertrouwdeProxies) {
+    if (!/^[0-9a-fA-F:.]+$/.test(p)) fouten.push(`WAAROM_VERTROUWDE_PROXIES: "${p}" is geen IP-adres.`);
+  }
+
   if (fouten.length > 0 || modus === undefined) {
     throw new ConfigFout(`Waarom start niet: de configuratie klopt niet.\n- ${fouten.join('\n- ')}`);
   }
 
-  return { modus, dataMap, poort, host, webMap, logNiveau, origin, tijdzone };
+  return { modus, dataMap, poort, host, webMap, logNiveau, origin, tijdzone, vertrouwdeProxies };
 }

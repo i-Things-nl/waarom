@@ -15,9 +15,12 @@ import { laadPrompts, type Prompts } from './ai/prompts.js';
 import { authRoutes, type AuthAfhankelijkheden } from './routes/auth.js';
 import { kindRoutes, type KindAfhankelijkheden } from './routes/kind.js';
 import { ouderRoutes } from './routes/ouder.js';
+import { maakClientAdres, type ClientAdres } from './auth/client.js';
 
 export interface AppAfhankelijkheden {
-  readonly config: Pick<Config, 'modus' | 'webMap'> & Partial<Pick<Config, 'origin' | 'tijdzone'>>;
+  readonly config: Pick<Config, 'modus' | 'webMap'> & Partial<Pick<Config, 'origin' | 'tijdzone' | 'vertrouwdeProxies'>>;
+  /** Tests: de client zelf bepalen (er is dan geen socket). */
+  readonly clientAdres?: ClientAdres;
   readonly logger: Logger;
   readonly opslag: Opslag;
   readonly nu?: () => Date;
@@ -32,7 +35,8 @@ export function webappsVoorModus(modus: Config['modus']): readonly string[] {
   return modus === 'partner' ? ['kind', 'ouder', 'beheer'] : ['kind', 'ouder'];
 }
 
-export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts, ai, installatiecode }: AppAfhankelijkheden): Hono {
+export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts, ai, installatiecode, clientAdres }: AppAfhankelijkheden): Hono {
+  const client = clientAdres ?? maakClientAdres(config.vertrouwdeProxies ?? []);
   const origin = config.origin ?? 'http://localhost:8080';
   const tijdzone = config.tijdzone ?? 'Europe/Amsterdam';
   const app = new Hono();
@@ -89,9 +93,9 @@ export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts
     return c.json({ status: 'ok', modus: opslag.modus });
   });
 
-  app.route('/api', authRoutes({ opslag, logger, origin, nu, ...(installatiecode ? { installatiecode } : {}) }));
+  app.route('/api', authRoutes({ opslag, logger, origin, nu, clientAdres: client, ...(installatiecode ? { installatiecode } : {}) }));
   app.route('/api/ouder', ouderRoutes({ opslag, origin, tijdzone, nu }));
-  app.route('/api/kind', kindRoutes({ opslag, logger, prompts: prompts ?? laadPrompts(), tijdzone, nu, ...(ai ? { ai } : {}) }));
+  app.route('/api/kind', kindRoutes({ opslag, logger, prompts: prompts ?? laadPrompts(), tijdzone, nu, clientAdres: client, ...(ai ? { ai } : {}) }));
 
   app.all('/api/*', (c) => c.json({ fout: 'Niet gevonden.' }, 404));
 

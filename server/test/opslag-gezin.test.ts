@@ -40,6 +40,15 @@ describe('ouders en rollen', () => {
     expect(a.ouders.haal(tweede.id)?.rol).toBe('beheerder');
   });
 
+  it('herstelcode vervangen is compare-and-swap: twee keer dezelfde oude hash → één keer raak (review-r2 M1)', () => {
+    const { a } = maak();
+    const ouder = a.ouders.voegToe('beheerder', 'O');
+    a.ouders.zetHerstelcode(ouder.id, 'oud');
+    expect(a.ouders.vervangHerstelcode(ouder.id, 'oud', 'nieuw-1')).toBe(true);
+    expect(a.ouders.vervangHerstelcode(ouder.id, 'oud', 'nieuw-2')).toBe(false);
+    expect(a.ouders.herstelcodes()).toEqual([{ ouderId: ouder.id, hash: 'nieuw-1' }]);
+  });
+
   it('onbekende rol wordt geweigerd', () => {
     const { a } = maak();
     expect(() => a.ouders.voegToe('admin' as never, 'X')).toThrow(OpslagFout);
@@ -70,7 +79,7 @@ describe('koppelcodes en apparaten', () => {
     expect(opslag.toegang.gebruikKoppelcode('code1', iso(klok), 'apparaat-hash-2', 'Tablet')).toBeUndefined();
     expect(opslag.toegang.apparaat('apparaat-hash-1')?.kindId).toBe(kindA);
     expect(opslag.toegang.apparaat('apparaat-hash-2')).toBeUndefined();
-    expect(opslag.toegang.koppelStatus(a.gezinId, kindA, iso(new Date(klok.getTime() - 1000)))?.apparaatId).toBe(rij?.apparaatId);
+    expect(opslag.toegang.koppelStatus(a.gezinId, kindA, iso(new Date(klok.getTime() - 1000)))?.apparaatId).toBe(rij !== 'geblokkeerd' ? rij?.apparaatId : undefined);
 
     opslag.toegang.maakKoppelcode('code2', a.gezinId, kindA, later(5 * 60_000));
     klok = new Date(klok.getTime() + 5 * 60_000 + 1);
@@ -86,7 +95,7 @@ describe('koppelcodes en apparaten', () => {
     const { opslag, a, b, kindA } = maak();
     opslag.toegang.maakKoppelcode('c', a.gezinId, kindA, later(60_000));
     const rij = opslag.toegang.gebruikKoppelcode('c', iso(klok), 'h', 'Tablet');
-    if (!rij) throw new Error('koppelen mislukt');
+    if (!rij || rij === 'geblokkeerd') throw new Error('koppelen mislukt');
     expect(b.apparaten.trekIn(rij.apparaatId)).toBe(false);
     expect(a.apparaten.trekIn(rij.apparaatId)).toBe(true);
     expect(a.apparaten.trekIn(rij.apparaatId)).toBe(false);
@@ -123,7 +132,7 @@ describe('regels en verbruik', () => {
     expect(a.verbruik.reserveer(kindA, dag, 2)).toBe(true);
     expect(a.verbruik.reserveer(kindA, dag, 2)).toBe(true);
     expect(a.verbruik.reserveer(kindA, dag, 2)).toBe(false);
-    a.verbruik.extraVraag(kindA, dag);
+    a.verbruik.extraVraag(kindA, dag, 3);
     expect(a.verbruik.reserveer(kindA, dag, 2)).toBe(true);
     expect(a.verbruik.reserveer(kindA, dag, 2)).toBe(false);
     a.verbruik.geefTerug(kindA, dag);

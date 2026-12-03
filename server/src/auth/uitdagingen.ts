@@ -44,7 +44,12 @@ export function maakUitdagingen<T>(nu: () => number = Date.now): Uitdagingen<T> 
   };
 }
 
-/** Eenvoudige teller per sleutel en tijdvenster (inloggen, herstel, koppelen). */
+const MAX_SLEUTELS = 10_000;
+
+/**
+ * Teller per sleutel en tijdvenster. Bij te veel sleutels gaan de oudste eruit (niet alles:
+ * anders wist een aanvaller met veel adressen alle tellers, review-r2 H1).
+ */
 export function maakRemmer(max: number, vensterMs: number, nu: () => number = Date.now) {
   const pogingen = new Map<string, number[]>();
   return {
@@ -52,14 +57,31 @@ export function maakRemmer(max: number, vensterMs: number, nu: () => number = Da
     probeer(sleutel: string): boolean {
       const t = nu();
       const lijst = (pogingen.get(sleutel) ?? []).filter((x) => x > t - vensterMs);
-      if (lijst.length >= max) {
-        pogingen.set(sleutel, lijst);
-        return false;
-      }
-      lijst.push(t);
+      // Opnieuw invoegen: de Map houdt zo de laatst gebruikte sleutels achteraan.
+      pogingen.delete(sleutel);
+      const mag = lijst.length < max;
+      if (mag) lijst.push(t);
       pogingen.set(sleutel, lijst);
-      if (pogingen.size > 10_000) pogingen.clear();
-      return true;
+      while (pogingen.size > MAX_SLEUTELS) {
+        const oudste = pogingen.keys().next().value;
+        if (oudste === undefined) break;
+        pogingen.delete(oudste);
+      }
+      return mag;
     },
+    aantalSleutels: () => pogingen.size,
+  };
+}
+
+/** Per client én een ruim globaal plafond (tegen overspoeling en voor de Argon2-CPU). */
+export function maakClientRem(
+  perClient: { max: number; vensterMs: number },
+  globaal: { max: number; vensterMs: number },
+  nu: () => number = Date.now,
+) {
+  const client = maakRemmer(perClient.max, perClient.vensterMs, nu);
+  const alles = maakRemmer(globaal.max, globaal.vensterMs, nu);
+  return {
+    probeer: (clientSleutel: string): boolean => client.probeer(clientSleutel) && alles.probeer('*'),
   };
 }

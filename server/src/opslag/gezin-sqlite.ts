@@ -7,7 +7,7 @@
  * "gebruikt" (UPDATE … WHERE gebruikt_op IS NULL AND verloopt_op > nu), zodat hergebruik of een
  * race met twee gelijktijdige verzoeken maar één keer slaagt.
  */
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import {
   OpslagFout,
@@ -103,13 +103,14 @@ function transactie<T>(db: DatabaseSync, werk: () => T): T {
 }
 
 export function maakOuders(db: DatabaseSync, gezinId: GezinId, tijd: () => string): Ouders {
-  const kolommen = 'id, gezin_id, rol, weergavenaam, gemaakt_op';
+  const kolommen = 'id, gezin_id, rol, weergavenaam, gemaakt_op, webauthn_id';
   const naarOuder = (r: Rij): Ouder => ({
     id: tekst(r, 'id') as OuderId,
     gezinId: tekst(r, 'gezin_id') as GezinId,
     rol: rol(r),
     weergavenaam: tekst(r, 'weergavenaam'),
     gemaaktOp: tekst(r, 'gemaakt_op'),
+    webauthnId: tekstOfNull(r, 'webauthn_id') ?? '',
   });
   const naarPasskey = (r: Rij): Passkey => ({
     credentialId: tekst(r, 'credential_id'),
@@ -120,15 +121,18 @@ export function maakOuders(db: DatabaseSync, gezinId: GezinId, tijd: () => strin
     transports: JSON.parse(tekstOfNull(r, 'transports') ?? '[]') as string[],
   });
   return {
-    voegToe(r, weergavenaam) {
+    voegToe(r, weergavenaam, webauthnId) {
       if (!isRol(r)) throw new OpslagFout('Onbekende rol.');
       const id = randomUUID() as OuderId;
-      db.prepare('INSERT INTO ouder (id, gezin_id, rol, weergavenaam, gemaakt_op) VALUES (?, ?, ?, ?, ?)').run(
+      const wid = webauthnId ?? randomBytes(16).toString('base64url');
+      if (!/^[A-Za-z0-9_-]{22}$/.test(wid)) throw new OpslagFout('Ongeldige WebAuthn-id.');
+      db.prepare('INSERT INTO ouder (id, gezin_id, rol, weergavenaam, gemaakt_op, webauthn_id) VALUES (?, ?, ?, ?, ?, ?)').run(
         id,
         gezinId,
         r,
         controleerNaam(weergavenaam, 40, 'Een naam'),
         tijd(),
+        wid,
       );
       const ouder = this.haal(id);
       if (!ouder) throw new OpslagFout('Ouder niet gevonden direct na aanmaken.');
@@ -171,6 +175,10 @@ export function maakOuders(db: DatabaseSync, gezinId: GezinId, tijd: () => strin
       db.prepare(
         'INSERT INTO herstelcode (ouder_id, gezin_id, hash, gemaakt_op) VALUES (?, ?, ?, ?) ON CONFLICT (ouder_id) DO UPDATE SET hash = excluded.hash, gemaakt_op = excluded.gemaakt_op',
       ).run(ouderId, gezinId, hash, tijd());
+    },
+    vervangHerstelcode(ouderId, oudeHash, nieuweHash) {
+      const r = db.prepare('UPDATE herstelcode SET hash = ?, gemaakt_op = ? WHERE ouder_id = ? AND gezin_id = ? AND hash = ?').run(nieuweHash, tijd(), ouderId, gezinId, oudeHash);
+      return Number(r.changes) === 1;
     },
     herstelcodes() {
       return db
@@ -307,10 +315,12 @@ export function maakVerbruik(db: DatabaseSync, gezinId: GezinId): VerbruikOpslag
         dag,
       );
     },
-    extraVraag(kindId, dag) {
+    extraVraag(kindId, dag, max) {
       zorgVoorRij(kindId, dag);
-      db.prepare('UPDATE verbruik SET extra_vragen = extra_vragen + 1 WHERE kind_id = ? AND gezin_id = ? AND dag = ?').run(kindId, gezinId, dag);
-      return dagVerbruik(kindId, dag);
+      const r = db
+        .prepare('UPDATE verbruik SET extra_vragen = extra_vragen + 1 WHERE kind_id = ? AND gezin_id = ? AND dag = ? AND extra_vragen < ?')
+        .run(kindId, gezinId, dag, max);
+      return Number(r.changes) === 1 ? dagVerbruik(kindId, dag) : undefined;
     },
   };
 }
@@ -462,8 +472,13 @@ export function maakToegang(db: DatabaseSync, tijd: () => string): Toegang {
     },
     gebruikKoppelcode(codeHash, nu, apparaatTokenHash, naam) {
       return transactie(db, () => {
-        const r = db.prepare('SELECT gezin_id, kind_id FROM koppelcode WHERE code_hash = ? AND gebruikt_op IS NULL AND verloopt_op > ?').get(codeHash, nu);
+        const r = db
+          .prepare(
+            'SELECT koppelcode.gezin_id AS gezin_id, koppelcode.kind_id AS kind_id, gezin.geblokkeerd_op AS geblokkeerd_op FROM koppelcode JOIN gezin ON gezin.id = koppelcode.gezin_id WHERE code_hash = ? AND gebruikt_op IS NULL AND verloopt_op > ?',
+          )
+          .get(codeHash, nu);
         if (!r) return undefined;
+        if (tekstOfNull(r, 'geblokkeerd_op') !== null) return 'geblokkeerd' as const;
         const gezinId = tekst(r, 'gezin_id') as GezinId;
         const kindId = tekst(r, 'kind_id') as KindId;
         const apparaatId = randomUUID() as ApparaatId;

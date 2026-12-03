@@ -41,6 +41,8 @@ export interface LokaalMoment {
   /** HH:MM */
   readonly tijd: string;
   readonly weekend: boolean;
+  /** Is morgen een weekenddag (vrijdag → zaterdag, zaterdag → zondag)? */
+  readonly morgenWeekend: boolean;
 }
 
 export function lokaalMoment(nu: Date, tijdzone: string): LokaalMoment {
@@ -59,7 +61,9 @@ export function lokaalMoment(nu: Date, tijdzone: string): LokaalMoment {
       .map((p) => [p.type, p.value]),
   ) as Record<string, string>;
   const dag = `${delen['year']}-${delen['month']}-${delen['day']}`;
-  return { dag, maand: dag.slice(0, 7), tijd: `${delen['hour']}:${delen['minute']}`, weekend: delen['weekday'] === 'Sat' || delen['weekday'] === 'Sun' };
+  return { dag, maand: dag.slice(0, 7), tijd: `${delen['hour']}:${delen['minute']}`, weekend: delen['weekday'] === 'Sat' || delen['weekday'] === 'Sun',
+    morgenWeekend: delen['weekday'] === 'Fri' || delen['weekday'] === 'Sat',
+  };
 }
 
 /** Buiten het venster: wanneer kan het weer ("07:00", of "morgen 07:00"). */
@@ -69,7 +73,10 @@ export function binnenTijden(regel: GeldendeRegel, moment: LokaalMoment): { ok: 
   // Leeg venster (strengste-wint-doorsnede zonder overlap): vandaag niet, eigen tekst (r1 F3).
   if (venster.van >= venster.tot) return { ok: false, vanaf: null };
   if (moment.tijd >= venster.van && moment.tijd < venster.tot) return { ok: true };
-  return { ok: false, vanaf: moment.tijd < venster.van ? venster.van : `morgen ${venster.van}` };
+  if (moment.tijd < venster.van) return { ok: false, vanaf: venster.van };
+  // Na het venster: het venster van morgen, dat het weekendvenster kan zijn (QA F3).
+  const morgen = moment.morgenWeekend ? regel.tijden.weekend : regel.tijden.doordeweeks;
+  return { ok: false, vanaf: morgen.van >= morgen.tot ? null : `morgen ${morgen.van}` };
 }
 
 /**
