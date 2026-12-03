@@ -19,6 +19,7 @@ import { OpslagFout, ROLLEN, type ApparaatId, type GezinOpslag, type Kind, type 
 
 export const KOPPELCODE_MS = 5 * 60_000;
 export const UITNODIGING_MS = 48 * 60 * 60_000;
+export const STANDAARD_EXTRA_PER_DAG = 3;
 
 /** De UI rekent met halfopen groepen 3-5/6-8/9-11; de server met 3-6/6-9/9-12. Zelfde grenzen. */
 const UI_NAAR_GROEP: Readonly<Record<string, Leeftijdsgroep>> = { '3-5': '3-6', '6-8': '6-9', '9-11': '9-12', '12+': '12+', '3-6': '3-6', '6-9': '6-9', '9-12': '9-12' };
@@ -152,11 +153,28 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu }: OuderAfhankelijkhe
     };
   };
 
+  /** Plafond voor "één vraag extra" per kind per dag (review-r2 M2); standaard 3, de beheerder stelt in. */
+  const extraPlafond = (g: GezinOpslag, kindId: KindId): number => {
+    const w = g.instellingen.haal(kindId)['extraPerDag'];
+    return typeof w === 'number' && Number.isInteger(w) && w >= 0 && w <= 20 ? w : STANDAARD_EXTRA_PER_DAG;
+  };
+
+  app.put('/kinderen/:kindId/extra-plafond', beheer, async (c) => {
+    const k = kindVan(c);
+    if (!k) return fout(c, 404, 'Niet gevonden.');
+    const max = (await leesJson(c))?.['extraPerDag'];
+    if (typeof max !== 'number' || !Number.isInteger(max) || max < 0 || max > 20) return fout(c, 400, 'Kies 0 tot 20.');
+    k.g.instellingen.zet(k.kind.id, { ...k.g.instellingen.haal(k.kind.id), extraPerDag: max });
+    log(c, `Plafond "één vraag extra" voor ${k.kind.bijnaam}: ${max} per dag`, k.kind.id);
+    return c.json({ extraPerDag: max });
+  });
+
   app.post('/kinderen/:kindId/extra-vraag', (c) => {
     const k = kindVan(c);
     if (!k) return fout(c, 404, 'Niet gevonden.');
     const { dag } = lokaalMoment(nu(), tijdzone);
-    const v = k.g.verbruik.extraVraag(k.kind.id, dag);
+    const v = k.g.verbruik.extraVraag(k.kind.id, dag, extraPlafond(k.g, k.kind.id));
+    if (!v) return fout(c, 409, `Vandaag kan er niet nog een vraag extra bij (maximaal ${extraPlafond(k.g, k.kind.id)}).`);
     log(c, `Eén vraag extra voor ${k.kind.bijnaam}`, k.kind.id);
     return c.json({ gebruikt: v.aantalVragen, totaal: strengste(k.g.regels.lijst(k.kind.id)).vragenPerDag + v.extraVragen });
   });

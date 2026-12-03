@@ -53,6 +53,8 @@ export interface Ouder {
   readonly rol: Rol;
   readonly weergavenaam: string;
   readonly gemaaktOp: string;
+  /** WebAuthn user.id (16 willekeurige bytes, base64url), vast per ouder. */
+  readonly webauthnId: string;
 }
 
 export interface Passkey {
@@ -161,7 +163,8 @@ export interface Gesprekken {
 }
 
 export interface Ouders {
-  voegToe(rol: Rol, weergavenaam: string): Ouder;
+  /** `webauthnId`: de user.id die al bij de start van de registratie is gekozen. */
+  voegToe(rol: Rol, weergavenaam: string, webauthnId?: string): Ouder;
   haal(id: OuderId): Ouder | undefined;
   lijst(): Ouder[];
   zetRol(id: OuderId, rol: Rol): boolean;
@@ -171,6 +174,11 @@ export interface Ouders {
   /** Zet de Argon2id-hash van de herstelcode (vervangt een oude). */
   zetHerstelcode(ouderId: OuderId, hash: string): void;
   herstelcodes(): { ouderId: OuderId; hash: string }[];
+  /**
+   * Vervangt de herstelcode alleen als de huidige nog `oudeHash` is (atomair). Zo wordt een code
+   * pas verbruikt als de nieuwe passkey er is, en slaagt dat maar één keer (review-r2 M1).
+   */
+  vervangHerstelcode(ouderId: OuderId, oudeHash: string, nieuweHash: string): boolean;
 }
 
 export interface Apparaten {
@@ -198,7 +206,8 @@ export interface VerbruikOpslag {
   /** Geeft een gereserveerde vraag terug (vaste tekst: kost geen bolletje). */
   geefTerug(kindId: KindId, dag: string): void;
   telKosten(kindId: KindId, dag: string, microEur: number): void;
-  extraVraag(kindId: KindId, dag: string): DagVerbruik;
+  /** Eén vraag extra, tot `max` per kind per dag (review-r2 M2); undefined = plafond bereikt. */
+  extraVraag(kindId: KindId, dag: string, max: number): DagVerbruik | undefined;
 }
 
 export interface Wijzigingen {
@@ -251,7 +260,8 @@ export interface Toegang {
    * Eenmalig: maakt het apparaat aan en markeert de code als gebruikt, in één transactie.
    * `undefined` bij onbekend, verlopen of al gebruikt.
    */
-  gebruikKoppelcode(codeHash: string, nu: string, apparaatTokenHash: string, naam: string): ApparaatRij | undefined;
+  /** `'geblokkeerd'`: het gezin is geblokkeerd; de code blijft ongebruikt en er komt geen apparaat (review-r2 L3). */
+  gebruikKoppelcode(codeHash: string, nu: string, apparaatTokenHash: string, naam: string): ApparaatRij | 'geblokkeerd' | undefined;
   koppelStatus(gezinId: GezinId, kindId: KindId, sinds: string): { apparaatId: ApparaatId; naam: string } | undefined;
 
   apparaat(tokenHash: string): ApparaatRij | undefined;

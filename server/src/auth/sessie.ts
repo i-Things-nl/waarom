@@ -48,10 +48,11 @@ export function startSessie(
   nu: Date,
   wie: { gezinId: GezinId; ouderId: OuderId },
   soort: 'volledig' | 'herstel',
-): void {
+): string {
   const token = nieuwToken();
   const duur = soort === 'volledig' ? SESSIE_VOLLEDIG_MS : SESSIE_HERSTEL_MS;
-  opslag.toegang.maakSessie(hashToken(token), wie.gezinId, wie.ouderId, soort, new Date(nu.getTime() + duur).toISOString());
+  const tokenHash = hashToken(token);
+  opslag.toegang.maakSessie(tokenHash, wie.gezinId, wie.ouderId, soort, new Date(nu.getTime() + duur).toISOString());
   setCookie(c, cookieNaam(origin), token, {
     httpOnly: true,
     sameSite: 'Strict',
@@ -59,6 +60,7 @@ export function startSessie(
     path: '/',
     maxAge: Math.floor(duur / 1000),
   });
+  return tokenHash;
 }
 
 export function wisSessieCookie(c: Context, origin: string): void {

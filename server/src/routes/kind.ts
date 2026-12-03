@@ -16,7 +16,8 @@ import { maakNepAdapter } from '../ai/nep-adapter.js';
 import type { Prompts } from '../ai/prompts.js';
 import { leesJson, vereisApparaat, type AuthVariabelen } from '../auth/sessie.js';
 import { hashToken, isTokenVorm, nieuwToken } from '../auth/tokens.js';
-import { maakRemmer } from '../auth/uitdagingen.js';
+import { maakClientAdres, type ClientAdres } from '../auth/client.js';
+import { maakClientRem } from '../auth/uitdagingen.js';
 import { lokaalMoment, strengste, toegangVooraf } from '../budget/regels.js';
 import type { Logger } from '../logger.js';
 import type { GezinId, Opslag } from '../opslag/types.js';
@@ -30,6 +31,7 @@ export interface KindAfhankelijkheden {
   readonly tijdzone: string;
   readonly nu: () => Date;
   /** De AI-koppeling van het gezin (M5); undefined = geen koppeling. */
+  readonly clientAdres?: ClientAdres;
   readonly ai?: (gezinId: GezinId) => (Omit<PijplijnAfhankelijkheden, 'prompts'> & { kosten?: (v: ModelVerbruik) => number | null }) | undefined;
 }
 
@@ -66,15 +68,15 @@ export function naarUitkomst(r: PijplijnResultaat, toegang: Toegang): Uitkomst {
     case 'storing':
       return { soort: 'vast', reden: 'storing', tekst: r.tekst };
     case 'toegang':
-      if (toegang.soort === 'buiten_tijden') return { soort: 'vast', reden: 'buiten-tijden', tekst: r.tekst, vanaf: toegang.vanaf };
+      if (toegang.soort === 'buiten_tijden') return { soort: 'vast', reden: 'buiten-tijden', tekst: r.tekst, ...(toegang.vanaf ? { vanaf: toegang.vanaf } : {}) };
       if (toegang.soort === 'budget_op' || toegang.soort === 'maandbudget_op') return { soort: 'vast', reden: 'budget-op', tekst: r.tekst };
       return { soort: 'vast', reden: 'storing', tekst: r.tekst };
   }
 }
 
-export function kindRoutes({ opslag, logger, prompts, tijdzone, nu, ai }: KindAfhankelijkheden): Hono<{ Variables: AuthVariabelen }> {
+export function kindRoutes({ opslag, logger, prompts, tijdzone, nu, ai, clientAdres = maakClientAdres() }: KindAfhankelijkheden): Hono<{ Variables: AuthVariabelen }> {
   const app = new Hono<{ Variables: AuthVariabelen }>();
-  const koppelRem = maakRemmer(20, 60_000, () => nu().getTime());
+  const koppelRem = maakClientRem({ max: 20, vensterMs: 60_000 }, { max: 300, vensterMs: 60_000 }, () => nu().getTime());
 
   app.use('*', async (c, next) => {
     if (c.req.method === 'POST' && !/^application\/json\b/i.test(c.req.header('content-type') ?? '')) return c.json({ fout: 'Alleen JSON.' }, 415);
@@ -82,7 +84,7 @@ export function kindRoutes({ opslag, logger, prompts, tijdzone, nu, ai }: KindAf
   });
 
   app.post('/koppel', async (c) => {
-    if (!koppelRem.probeer('koppel')) return c.json({ fout: 'Even wachten en opnieuw proberen.' }, 429);
+    if (!koppelRem.probeer(clientAdres(c))) return c.json({ fout: 'Even wachten en opnieuw proberen.' }, 429);
     const body = await leesJson(c);
     const code = body?.['code'];
     const naam = typeof body?.['naam'] === 'string' && body['naam'].trim() ? body['naam'].trim().slice(0, 40) : 'Tablet';
@@ -90,7 +92,8 @@ export function kindRoutes({ opslag, logger, prompts, tijdzone, nu, ai }: KindAf
     const apparaattoken = nieuwToken();
     const rij = opslag.toegang.gebruikKoppelcode(hashToken(code), nu().toISOString(), hashToken(apparaattoken), naam);
     if (!rij) return c.json({ fout: 'Deze code werkt niet (meer). Vraag je ouder om een nieuwe.' }, 410);
-    if (opslag.gezinnen.haal(rij.gezinId)?.geblokkeerdOp) return c.json({ fout: 'Dit gezin is geblokkeerd.' }, 403);
+    // De blokkade wordt in dezelfde transactie gecontroleerd, vóór er een apparaat is (review-r2 L3).
+    if (rij === 'geblokkeerd') return c.json({ fout: 'Dit gezin is geblokkeerd.' }, 403);
     opslag.voorGezin(rij.gezinId).wijzigingen.log(`Tablet gekoppeld: ${naam}`, { kindId: rij.kindId });
     return c.json({ apparaattoken });
   });
@@ -121,13 +124,16 @@ export function kindRoutes({ opslag, logger, prompts, tijdzone, nu, ai }: KindAf
     const body = await leesJson(c);
     const tekst = body?.['tekst'];
     if (typeof tekst !== 'string') return c.json({ fout: 'Geen vraag.' }, 400);
-    const ruwGesprek = Array.isArray(body?.['gesprek']) ? (body['gesprek'] as unknown[]) : [];
+    // Gespreksgeschiedenis (review-r2 H2): een "waarom"-beurt uit de body is te vervalsen (vooraf
+    // ingevulde beurt = jailbreak). Thuis negeert de body helemaal (M3: uit de eigen database);
+    // Partner neemt tot de HMAC (M7) alleen kind-beurten aan.
+    const ruwGesprek = opslag.modus === 'partner' && Array.isArray(body?.['gesprek']) ? (body['gesprek'] as unknown[]) : [];
     const gesprek = ruwGesprek
-      .filter((b): b is { rol: 'kind' | 'waarom'; tekst: string } => {
+      .filter((b): b is { rol: 'kind'; tekst: string } => {
         const x = b as Record<string, unknown> | null;
-        return !!x && (x['rol'] === 'kind' || x['rol'] === 'waarom') && typeof x['tekst'] === 'string';
+        return !!x && x['rol'] === 'kind' && typeof x['tekst'] === 'string';
       })
-      .slice(-8)
+      .slice(-4)
       .map((b) => ({ rol: b.rol, tekst: b.tekst.slice(0, 8000) }));
 
     const g = opslag.voorGezin(k.gezinId);

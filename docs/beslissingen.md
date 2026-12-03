@@ -295,12 +295,24 @@ waarom en het alternatief. Open vragen voor de persoon staan onderaan onder **Vo
 - **Herstelcode (alleen Thuis):** 20 tekens Crockford-base32 (100 bits), Argon2id (19 MiB, t=2,
   p=1, node-`crypto.argon2Sync`). Gebruik geeft een herstelsessie van 15 minuten die alleen een
   nieuwe passkey mag registreren; daarna vervallen alle sessies van die ouder en komt er een nieuwe
-  code. De oude code werkt meteen niet meer. Geremd: 10 pogingen per kwartier.
+  code. De oude code blijft geldig tot de nieuwe passkey er is en wordt dan atomair vervangen
+  (compare-and-swap, review-r2 M1): een verlopen of mislukte herstelsessie sluit de enige
+  beheerder dus niet buiten. Na herstel vervallen alle sessies van die ouder.
 - **Sessie:** willekeurig token (256 bits) in een cookie, HttpOnly, SameSite=Strict, Path=/; bij
   https `Secure` en de prefix `__Host-`. In de database alleen de SHA-256-hash. 14 dagen.
   Uitloggen verwijdert de sessie op de server.
 - **CSRF:** elk verzoek dat iets verandert moet `Origin` = `WAAROM_ORIGIN` hebben en JSON zijn.
   SameSite=Strict is de tweede laag.
+
+### Remmen (review-r2 H1)
+- Per client, plus een ruim globaal plafond: herstel en installatie 10 per kwartier per client en
+  100 globaal (Argon2-CPU); auth-POSTs 60 per minuut per client en 1000 globaal; koppelen 20 per
+  minuut per client en 300 globaal. Eén aanvaller zet zo niemand anders buiten.
+- De client is het TCP-adres. Achter een proxy (Tailscale serve/Funnel in M5, reverse proxy in
+  M7) zet de beheerder `WAAROM_VERTROUWDE_PROXIES` (bijv. `127.0.0.1`); alleen dan telt
+  X-Forwarded-For (van rechts, tot het eerste niet-vertrouwde adres). **M5 moet dit instellen.**
+- Bij meer dan 10.000 sleutels gaan de oudste eruit, niet alle tellers.
+- WebAuthn user.id: 16 willekeurige bytes per ouder, vast per ouder (review-r2 L2).
 
 ### Rollen (in de server)
 - beheerder: alles; ouder: alles behalve rollen en uitnodigingen; verzorger: alleen tijden en
@@ -330,7 +342,14 @@ waarom en het alternatief. Open vragen voor de persoon staan onderaan onder **Vo
 - Vóór elke AI-aanroep: tijden → maandbudget → **atomaire reservering** van het dagbudget (twee
   tablets tegelijk kunnen er niet overheen, test). Komt het antwoordmodel niet aan bod (crisis,
   vaste tekst), dan wordt de vraag teruggegeven: vaste tekst kost geen bolletje.
-- "Eén vraag extra": elke rol, per dag, in het wijzigingslog.
+- "Eén vraag extra": elke rol (ook de verzorger), per dag, in het wijzigingslog, met een
+  **plafond per kind per dag** (standaard 3; alleen de beheerder stelt het in, 0–20). Zo kan
+  herhaald klikken de strengste regel van een andere ouder niet onbeperkt omzeilen (review-r2 M2).
+- Toegangsteksten (buiten tijden, budget op, maandbudget op, koppeling kwijt, tablet ingetrokken)
+  eindigen altijd met de Kindertelefoon (0800-0432), zonder melding en zonder kosten (review-r1
+  F1); budget op en buiten tijden wijzen naar de echte wereld (F2); een leeg tijdvenster zegt
+  "Vandaag kan het niet" (F3). Na het venster geldt het venster van morgen, ook als dat het
+  weekendvenster is (QA F3).
 - Kosten in micro-euro per kind per dag; het overzicht toont euro met 4 decimalen (een vraag kost
   vaak minder dan een cent).
 - **Gesloten toegang = geen enkel model** (review-r1 R3): bij buiten tijden, budget op, ingetrokken
@@ -351,6 +370,11 @@ waarom en het alternatief. Open vragen voor de persoon staan onderaan onder **Vo
     nog niet opgeslagen;
   - het dashboard levert in M2 alleen het inhoudloze deel (`/overzicht`: vandaag, kosten, tijden,
     apparaten, wijzigingen).
+- **Gespreksgeschiedenis van de tablet** (review-r2 H2): Thuis negeert `gesprek` in de body
+  helemaal (M3 leest het gesprek uit de eigen database); Partner neemt tot de HMAC (M7) alleen
+  kind-beurten aan. Een vervalste Waarom-beurt bereikt het antwoordmodel nooit (test).
+- Koppelen in een geblokkeerd gezin: de blokkade wordt in dezelfde transactie gecontroleerd; er
+  komt geen apparaat en de code blijft ongebruikt (review-r2 L3).
 - **KindApi:**
   - kent geen koppeling; de server heeft `POST /api/kind/koppel {code}` → `{apparaattoken}`;
   - `VraagUitkomst`: elke vaste uitkomst draagt ook `tekst` (de server bepaalt de tekst), en er zijn
@@ -382,6 +406,8 @@ Vastgelegd na de security-review (review-r2) en QA van M0. Ze gelden vanaf de ge
 | **SSRF-regel voor `basis_url`** (review-r2 P5): alleen http(s); in Partner een lijst van de beheerder; na DNS-resolutie geen privé-, loopback- of link-local-adres, behalve aanbieder `lokaal` in Thuis. | Een ouder of beheerder kan anders de server laten praten met interne diensten. | M7 |
 | **Geen controle-aanroep bij ingetrokken apparaat of budget op** (r1 R3): breed signaal → lokale crisistekst + melding middel, zonder model. | Een ingetrokken apparaat mag geen AI-kosten of -verkeer veroorzaken. | M3 |
 | **Contract: de aanroeper slaat `r.tekst` exact op** in het gesprek (r1 R4), met test; de dedupe van meldingen en het crisisvervolg herkennen onze vaste teksten op exacte gelijkheid. | Anders vervalt de dedupe stil. | M3 |
+| **Opruimen** van verlopen sessies, uitnodigingen en koppelcodes in de nachtelijke taak; bewaartermijnen gelden ook voor deze hashes (review-r2 L1). | Verlopen rijen worden nu alleen bij hergebruik verwijderd. | M4 |
+| **Meldingen van een ingetrokken of geblokkeerde tablet** remmen per apparaat of markeren als "van een ingetrokken tablet"; de crisistekst voor het kind blijft (review-r2 L4). | Een gestolen tablet mag de familie niet met valse alarmen bestoken. | M3/M4 |
 | **Totale deadline per vraag** (~30 s), daarna de afronding (review-r2). | De uitvoercontrole draait per zin na elkaar; zes zinnen kunnen in het slechtste geval 6 × 10 s duren. | M3 |
 | **Tijdslimieten instelbaar in de config** (`PijplijnAfhankelijkheden.tijdslimieten` bestaat al). | Een redeneermodel als controlemodel kan bij drukte boven 10 s komen; meet de p95 in de echte run (W8). | M5 |
 | **Leermodus-knop (M4) als enum** in `kind_instellingen`, door de server gevalideerd, nooit vrije tekst in de prompt; "antwoord" geldt alleen buiten huiswerk, de uitvoercontrole (reden `leermodus`) blijft binnen huiswerk afdwingen; eval: huiswerk + knop "antwoord" → nog steeds geen eindantwoord (review-r1, review-r2). | Kern, uitvoercontrole en knop moeten hetzelfde zeggen. | M4 |

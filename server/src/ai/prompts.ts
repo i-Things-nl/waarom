@@ -20,6 +20,7 @@ export const VASTE_TEKSTEN = [
   'weigeren',
   'ouder',
   'buiten-tijden',
+  'niet-vandaag',
   'budget-op',
   'maandbudget-op',
   'koppeling-kwijt',
