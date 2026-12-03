@@ -29,7 +29,8 @@ function startScherm(g: Gezin): Scherm {
   return { s: 'dashboard' };
 }
 
-export function OuderApp({ api }: { api: OuderApi }): JSX.Element {
+/** `koppelFout`: de ouder kwam van OpenRouter terug zonder gelukte koppeling; main.tsx geeft dat door. */
+export function OuderApp({ api, koppelFout }: { api: OuderApi; koppelFout?: boolean }): JSX.Element {
   const [gezin, zetGezin] = useState<Gezin | null>(null);
   const [scherm, zetScherm] = useState<Scherm>({ s: 'dashboard' });
   const [kindId, zetKindId] = useState<string | null>(null);
@@ -52,7 +53,7 @@ export function OuderApp({ api }: { api: OuderApi }): JSX.Element {
     case 'toestemming':
       return <Toestemming api={api} onKlaar={() => void ververs().then((g) => zetScherm(startScherm(g)))} />;
     case 'ai-uitleg':
-      return <AiUitleg {...(gezin.kinderen.length > 0 ? { onTerug: naarDashboard } : {})} onVerder={() => zetScherm({ s: 'ai-limiet' })} />;
+      return <AiUitleg {...(gezin.kinderen.length > 0 ? { onTerug: naarDashboard } : {})} {...(koppelFout ? { koppelFout: true } : {})} onVerder={() => zetScherm({ s: 'ai-limiet' })} />;
     case 'ai-limiet':
       return <AiLimiet api={api} onTerug={() => zetScherm({ s: 'ai-uitleg' })} onKlaar={() => void ververs().then((g) => zetScherm(startScherm(g)))} />;
     case 'onboarding':

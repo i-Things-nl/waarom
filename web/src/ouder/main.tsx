@@ -20,4 +20,4 @@ const pauze = Number(q.get('pauze'));
 if (q.has('pauze') && Number.isFinite(pauze)) opties.pauzeMs = pauze;
 
 const wortel = document.getElementById('app');
-if (wortel) render(<OuderApp api={maakNepOuderApi(opties)} />, wortel);
+if (wortel) render(<OuderApp api={maakNepOuderApi(opties)} {...(q.get('koppelfout') === '1' ? { koppelFout: true } : {})} />, wortel);

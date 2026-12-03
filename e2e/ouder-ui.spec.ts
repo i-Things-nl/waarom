@@ -343,3 +343,18 @@ test('heel gesprek openen: 6–8 met "het kind ziet dit", 9–11 alleen als gede
   await expect(page.getByTestId('gesprek-kind-ziet')).toHaveCount(0);
   expect(fouten).toEqual([]);
 });
+
+test('terug van OpenRouter zonder gelukte koppeling: melding op de AI-uitleg', async ({ page }) => {
+  await open(page, 'gezin=nieuw&ai=geen&koppelfout=1');
+  await page.getByTestId('vink-gezag').check();
+  await page.getByTestId('vink-toestemming').check();
+  await page.getByTestId('toestemming-geven').click();
+  await expect(page.getByTestId('scherm-ai-uitleg')).toBeVisible();
+  await expect(page.getByTestId('ai-koppel-fout')).toHaveText('Koppelen is niet gelukt. Probeer het nog eens.');
+  // zonder de vlag staat er niets
+  await open(page, 'gezin=nieuw&ai=geen');
+  await page.getByTestId('vink-gezag').check();
+  await page.getByTestId('vink-toestemming').check();
+  await page.getByTestId('toestemming-geven').click();
+  await expect(page.getByTestId('ai-koppel-fout')).toHaveCount(0);
+});
