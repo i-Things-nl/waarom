@@ -575,7 +575,7 @@ Desktop, `max-width 1200`, zelfde kopbalk als dashboard ("Waarom" + **partnernaa
 | K8 | Leeftijdsgrenzen | 3–5/3–6/6–8/6–9/9–12 door elkaar | halfopen: [3,6) [6,9) [9,12) [12,…) |
 | K9 | 12+ | geen ontwerp | UI als 9–11, privéhoekje |
 | K10 | Typen 9+ | "typen mag", geen scherm | tegel "Typen" (§3.2) |
-| K11 | Kind wist/deelt gesprek | bouwplan: verwijderknop kind; delen 9–12 | kaart "Jij bepaalt" op Ouders-scherm 9+ (§3.7) | ; 6–8 mag ook wissen (besluit 3)
+| K11 | Kind wist/deelt gesprek | bouwplan: verwijderknop kind; delen 9–12 | kaart "Jij bepaalt" op Ouders-scherm 9+ (§3.7); 6–8 mag ook wissen (besluit 3) |
 | K12 | Kindertelefoon in melding | prototype noemt het nummer in de ouderkop | niet noemen (§6.3) |
 | K13 | Kindertelefoon op Klaar | niet aanwezig | kleine regel toegevoegd |
 | K14 | "papa en mama" hard in tekst | vast | `{ouders}`, standaard "je ouders" tot de ouder het instelt |
