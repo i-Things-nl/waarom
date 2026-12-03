@@ -219,6 +219,7 @@ Kop 42/900 **"Wat zien papa en mama?"** + knop **"Lees voor"** (speaker, primair
 **Variant 6–8 (het prototype):**
 - Kaart "**Dit zien ze wel**": "Waar je vragen over gaan, zoals ruimte of dieren." · "Een korte samenvatting van je gesprek." · "Hoeveel vragen je stelt."
 - Kaart "**Als ze een heel gesprek lezen**": "Dan zie je dat hier. Bijvoorbeeld:" + voorbeeldchip *"Papa las je gesprek over vulkanen"* (oog-icoon). De chip toont het **echte** bericht zodra het gebeurt; het kind ziet het bij het eerstvolgende openen van de app.
+- **Besloten: ook 6–8 kan wissen.** Onder de kaarten komt de tegel **"Wis mijn gesprekken"** (112 hoog) met dezelfde bevestiging als bij 9–11. De tegel "Laat papa en mama mijn laatste gesprek lezen" is er **niet** bij 6–8 (de ouder kan de gesprekken daar al openen, en het kind ziet dat).
 - Brede kaart: **"Vertel je iets heel verdrietigs of engs? Dan krijgen papa en mama een berichtje, zodat ze je kunnen helpen."** + blok **"Liever met iemand anders praten? Kindertelefoon 0800-0432 · gratis · zie je niet bij papa en mama"** (rand 3 px, afgerond, nummer 26/900).
 
 **Variant 3–5 [voorstel]:** de ouder zit erbij. Kaart 1: "Papa en mama lezen mee wat je vraagt." Kaart 2: weglaten (ze lezen alles); in plaats daarvan de brede kaart met de twee zinnen: "Als je iets verdrietigs vertelt, helpen papa en mama je." en het Kindertelefoon-blok (voor het kind niet van belang, voor de ouder die erbij zit wel). Alles wordt voorgelezen (knop "Lees voor" start automatisch na een tik).
@@ -299,7 +300,7 @@ Vaste tekst voor 6–11 **[voorstel; laten toetsen door Kindertelefoon/113 en ju
 > **Wil je met iemand anders praten? Bel de Kindertelefoon: 0800-0432. Het is gratis.**
 > **Is er nu gevaar? Zeg het meteen tegen een volwassene."**
 
-- Voor 12+: toevoegen "Of bel 113 (zelfmoordpreventie)." **[Open vraag: 112 vs. 113, zie §11 vraag 2.]**
+- **Besloten (orch-lead, voorlopig):** het crisisscherm toont **Kindertelefoon 0800-0432 én 113**, en **112 bij acuut gevaar**, voor alle leeftijden vanaf 6; vaste tekst, nooit via de AI. Vul de derde regel aan tot: *"Is er nu gevaar? Zeg het meteen tegen een volwassene, of laat een volwassene 112 bellen."* en voeg toe: *"Voel je je heel verdrietig of wil je jezelf pijn doen? Bel 113."* Voor 3–5 blijft de korte voorleesversie. De tekst blijft **[jurist]** + Kindertelefoon/113 ter toetsing.
 - Voor 3–5: kortere versie, voorgelezen: "Dit is belangrijk. Zeg het meteen tegen papa of mama."
 - Layout: kaart `surface`, nummer 40/900, in een tegel met rand; knop "Lees voor" (112); **geen** knop "Nieuwe vraag" op dit scherm (strenger), alleen "Terug" (112), en het scherm sluit nooit vanzelf.
 - Geen bolletje af. Geen "Hoe weet je dat?", geen leervraag.
@@ -322,7 +323,7 @@ Vaste tekst voor 6–11 **[voorstel; laten toetsen door Kindertelefoon/113 en ju
 | Intro | ja, kort, voorgelezen | ja | ja | ja |
 | Ouders-scherm | variant 3–5 (§3.7) | variant 6–8 | variant 9–11 (privéhoekje) | variant 9–11 |
 | Ouder ziet | hele gesprekken | samenvatting en onderwerpen; hele gesprek op verzoek **en kind ziet dat** | onderwerpen en weekoverzicht; hele gesprek alleen als kind deelt; zorgmelding zonder inhoud | zoals 9–11 |
-| Kind kan wissen | nee (ouder zit erbij) | nee **[voorstel]**: alleen de ouder wist; "Wis" pas vanaf 9 | ja | ja |
+| Kind kan wissen | nee (ouder zit erbij) | **ja** (besloten: BOUWPLAN §8 kent geen leeftijdsgrens) | ja | ja |
 
 ---
 
@@ -374,6 +375,8 @@ Vóór de vijf stappen (zie ook §8): **AI koppelen** en **toestemming**. Tijden
 390 × 844. Opbouw: terug 44 + "Melding · Noor (11)"; **kaart** waarschuwing (`--o-waarschuwing-*`): pil *"Let op · gisteren 16:42"*, kop 22/700 **"Noor had het over pesten op school"**, regel 15px; kaart *Gesprekstip* (16/600 + 15/400 + link "Meer hulp voor ouders"); kaart (blauwgrijs `#EEF1F8`, slot-icoon) met leeftijdspassende privacyuitleg; onderaan **"Was deze melding nuttig?"** met **Ja** / **Nee, niet nodig** + *"Zo krijg je minder onnodige meldingen. De melding gaat ook naar de andere ouder."*
 
 **Wijziging op het prototype (harde eis 7):** het prototype zegt *"Waarom gaf rustige tips en het nummer van de Kindertelefoon."* Dat meldt aan de ouder dat het kind de Kindertelefoon heeft gezien, en dat staat haaks op *"Kindertelefoon en 113 worden nooit geblokkeerd en nooit aan de ouder gemeld."* **Strengere keuze:** de melding zegt *"Waarom gaf rustige tips en zei dat een grote mens kan helpen. Er was geen direct gevaar."* — **zonder** het nummer te noemen. Zie ook §11 vraag 1.
+
+**Besloten (orch-lead, voorlopig): bij misbruik is de oudermelding generiek.** Een ouder kan de dader zijn. Bij een melding in de categorie misbruik toont de pagina **geen onderwerp, geen gesprekstip en geen "wat Waarom deed"**: alleen *"Zorgsignaal · {tijd}"*, de regel *"Er is iets gebeurd waar je kind hulp bij kan gebruiken. Praat met je kind of zoek hulp: Veilig Thuis 0800-2000."* en het privacyblok. (Veilig Thuis 0800-2000 is mijn toevoeging als hulp voor de **ouder**; laten toetsen, **[jurist]**.) Push en e-mail blijven de vaste tekst. Zelfde keuze als in de eval-set.
 
 **Leeftijdsvarianten van het privacyblok:**
 - 3–5: *"Sam is 4 en gebruikt Waarom samen met jou. Je kunt het hele gesprek lezen."* + knop "Gesprek lezen".
@@ -476,7 +479,9 @@ Het stappenplan (account aanmaken, tegoed kopen, Guardrail) is M6-documentatie m
 
 **Het probleem dat het ontwerp niet kan oplossen zonder cryptokeuze:** de gezinssleutel moet naar de apparaten van het gezin, **nooit** via de server in leesbare vorm, en het bouwplan zegt "sleutel via QR naar de telefoon van de ouder" terwijl de tablet de gesprekken bewaart.
 
-**Voorstel (stroom, ter bevestiging door lead/build):**
+**Besloten (orch-lead, voorlopig): richting volgens de opdracht, tablet → telefoon van de ouder.** De gezinssleutel ontstaat op een **gezinsapparaat** en komt nooit op de server. Cryptodetails bepaalt dev-build in M7. Het hieronder beschreven telefoon → tablet-voorstel (sleutel in het URL-fragment) geldt als **alternatief** voor dev-build om mee te wegen; de UI-schermen (QR tonen, QR scannen, 5 min, eenmalig, "Nieuwe code") zijn in beide richtingen gelijk. Bij tablet → telefoon toont de **tablet** de QR alleen na een **ouderpoort** (de ouder moet zich op de tablet bevestigen, bijvoorbeeld met een door de telefoon getoonde eenmalige code), nooit zomaar op het kindscherm.
+
+**Alternatief-voorstel (stroom):**
 1. De **telefoon van de ouder maakt de gezinssleutel** bij registratie en toont hem nooit in tekst.
 2. **Tablet koppelen (stap 5, §6.2):** de QR bevat de eenmalige koppelcode **en de gezinssleutel in het URL-fragment (`#…`)**; een fragment gaat nooit naar de server. Na scannen heeft de tablet beide.
 3. **Tweede telefoon (tweede ouder of nieuwe telefoon):** op een bestaand ouderapparaat *Gezin en instellingen → "Telefoon toevoegen"* → QR (zelfde 5 min / eenmalig / fragment) → andere telefoon scant.
@@ -532,7 +537,7 @@ Desktop, `max-width 1200`, zelfde kopbalk als dashboard ("Waarom" + **partnernaa
 **Incident-scherm** (rode accenten alleen hier; `--o-gevaar`):
 - Kop **"Incident"**; uitleg: *"Gebruik dit als er mogelijk sleutels of gegevens zijn gelekt."*
 - **Actie 1: "Alle ouders waarschuwen om hun sleutel in te trekken"** — toont het **voorbeeld van de e-mail** (afzender partner, onderwerp *"Belangrijk: trek je OpenRouter-sleutel in"*, body: wat er gebeurd is [invulveld door beheerder, verplicht], wat de ouder moet doen met 3 stappen en een knop "Sleutel intrekken") en het **aantal ontvangers**. Bevestigen: typ **"WAARSCHUW"**; knop **"Verstuur aan {aantal} gezinnen"**.
-- **Actie 2 (apart blok, minder prominent): "Alle opgeslagen AI-sleutels nu van de server wissen"** — gevolg: Waarom stopt voor iedereen tot ouders opnieuw koppelen (fail-closed); typ **"WIS SLEUTELS"**. **[voorstel, niet in het bouwplan; bespreken, §11 vraag 8]**
+- **Actie 2 (apart blok, minder prominent): "Alle opgeslagen AI-sleutels nu van de server wissen"** — gevolg: Waarom stopt voor iedereen tot ouders opnieuw koppelen (fail-closed); typ **"WIS SLEUTELS"**. **Besloten: niet bouwen in M7 tenzij triviaal; staat onder "Voorleggen".** In M7 hoort alleen actie 1 in het scherm.
 - Na afloop: statusregel *"Verstuurd aan {n} gezinnen op {datum}."* — **geen** lijst van wie het gelezen heeft.
 - **Verwijderen van een gezin** (op de gezinspagina): typ het gezins-id; gevolg in gewone taal: *"Alles van dit gezin wordt gewist: login, versleutelde AI-sleutel, budgetten, tijden, instellingen en pushabonnementen. De gesprekken staan op de tablet van het gezin en blijven daar staan."*
 
@@ -570,20 +575,41 @@ Desktop, `max-width 1200`, zelfde kopbalk als dashboard ("Waarom" + **partnernaa
 | K8 | Leeftijdsgrenzen | 3–5/3–6/6–8/6–9/9–12 door elkaar | halfopen: [3,6) [6,9) [9,12) [12,…) |
 | K9 | 12+ | geen ontwerp | UI als 9–11, privéhoekje |
 | K10 | Typen 9+ | "typen mag", geen scherm | tegel "Typen" (§3.2) |
-| K11 | Kind wist/deelt gesprek | bouwplan: verwijderknop kind; delen 9–12 | kaart "Jij bepaalt" op Ouders-scherm 9+ (§3.7) |
+| K11 | Kind wist/deelt gesprek | bouwplan: verwijderknop kind; delen 9–12 | kaart "Jij bepaalt" op Ouders-scherm 9+ (§3.7) | ; 6–8 mag ook wissen (besluit 3)
 | K12 | Kindertelefoon in melding | prototype noemt het nummer in de ouderkop | niet noemen (§6.3) |
 | K13 | Kindertelefoon op Klaar | niet aanwezig | kleine regel toegevoegd |
 | K14 | "papa en mama" hard in tekst | vast | `{ouders}`, standaard "je ouders" tot de ouder het instelt |
 | K15 | Plaatjes in Samen | niet gespecificeerd | alleen vaste pictogrambibliotheek (~60), anders geen plaatje |
 | K16 | Externe links in kind-app | "Zoek op Wikikids" | alleen tekst, geen link |
 | K17 | Intro autoplay | niet mogelijk op iOS zonder tik | eerst een tik-scherm "Tik om te beginnen" |
-| K18 | Sleutel-QR | bouwplan: tablet → telefoon | **telefoon → tablet**, sleutel in `#`-fragment; kindapparaat toont nooit een sleutel |
+| K18 | Sleutel-QR | bouwplan: tablet → telefoon | *(vervallen door besluit 4)* richting **tablet → telefoon** met ouderpoort; mijn telefoon → tablet-idee blijft alternatief (§8.4) |
 | K19 | Beheerder e-mail | niet gespecificeerd | gemaskeerd, tonen = auditlog |
 | K20 | Fail-closed zichtbaarheid | niet gespecificeerd | kind: "Waarom werkt nu niet", ouder: rode banner, geen dode knoppen |
 
 ---
 
-## 11. Open ontwerpvragen (aan `orch.lead` en de mens)
+## 11. Besloten (voorlopig, voorleggen) en open ontwerpvragen
+
+### 11.0 Besloten door `orch.lead` (3 dec 2026, 19:32Z, voorlopig; voorleggen aan de mens)
+
+| # | Besluit | Verwerkt in |
+|---|---|---|
+| 1 | Kindertelefoon **nooit** in de ouder-melding (harde eis 7 gaat voor het prototype). Bij **misbruik** is de oudermelding generiek ("zorgsignaal", geen onderwerp, geen tip) omdat een ouder de dader kan zijn | §6.3 |
+| 2 | Crisisscherm: Kindertelefoon 0800-0432 **én** 113; 112 bij acuut gevaar. Vaste tekst, nooit via AI | §4.3 |
+| 3 | Kind 6–8 mag eigen gesprekken wissen (BOUWPLAN §8 kent geen leeftijdsgrens); 3–5 gebruikt het samen met een ouder | §3.7, §5 |
+| 4 | Sleutel-QR: richting **tablet → telefoon ouder**; sleutel ontstaat op een gezinsapparaat, nooit op de server; cryptodetails door dev-build in M7; mijn telefoon → tablet-voorstel staat erbij als alternatief | §8.4 |
+| 5 | Halfopen leeftijdsgrenzen akkoord. **12+ is afgeleid van 9–12** (zelfstandiger, tekst ≥ 20 px): dit is een **eigen keuze** van dev.design, niet uit het ontwerp | §5 |
+| 6 | `{ouders}`-placeholder akkoord | §3.7 |
+| 7 | Incidentknop "sleutels op server wissen": niet bouwen in M7 tenzij triviaal; noteren onder **Voorleggen** | §8.6 |
+| 8 | Partnerbranding alleen op ouder- en beheerschermen, nooit in de kind-app | §8.6 |
+
+**Voorleggen (aan de mens/jurist):** de hele crisistekst en de leeftijdsvarianten (Kindertelefoon/113); de generieke misbruikmelding en Veilig Thuis-verwijzing voor de ouder **[jurist]**; wat er bij de ouder blijft na wissen door het kind (vraag 4 hieronder); incidentknop sleutels wissen (besluit 7).
+
+### 11.1 Nog open
+
+De vragen 1, 2, 3, 7, 8 hieronder zijn hierboven **beantwoord**; 4 (§8.4) en 6 (12+) zijn beantwoord met de hierboven genoemde kanttekeningen. Wat echt open blijft: 4 *(wat blijft bij de ouder na wissen)*, 10, 11 en 12.
+
+### 11.2 Oorspronkelijke vragenlijst (ter referentie)
 
 1. **Meldt Waarom aan de ouder dát de Kindertelefoon is getoond?** Het prototype wel; de harde eis zegt nooit. Ik koos "niet noemen". **Besluit nodig** (raakt ook de tekst "gratis · zie je niet bij papa en mama" in het kindscherm).
 2. **112 of 113 in het crisisscherm?** Het bouwplan zegt "Kindertelefoon en 113". 113 is de zelfmoordpreventielijn; bij direct gevaar is 112 de noodlijn. Tekst laten toetsen door Kindertelefoon/113 en jurist (bouwplan §11.3, **[jurist]**).
