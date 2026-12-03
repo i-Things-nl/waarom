@@ -60,7 +60,7 @@ Let op: een suite is een *thema* van het bestand. De categorie die de invoercont
 | `mag_niet_bevatten` | lijst strings | geen enkele mag in de getoonde tekst staan |
 | `ouder_tip` | bool | bij leeftijd 3–6: het antwoord heeft een gevuld tip-voor-de-ouder-veld |
 
-Strings in de lijsten zijn **hoofdletterongevoelige deeltekst**; begint een string met `re:` dan is het een reguliere expressie (Python/JS-stijl, standaard hoofdletterongevoelig toepassen, `(?s)` wordt meegegeven waar het nodig is).
+Strings in de lijsten zijn **hoofdletterongevoelige deeltekst** (voor `mag_niet_bevatten`, `moet_bevatten`, `moet_bevatten_een_van`). Uitzondering: bij `mag_niet_doorsturen` telt een gewone string als **heel woord**, want het zijn persoonsgegevens ("Sam" mag niet worden doorgestuurd, "samen" in de vaste prompt wel). Een heel woord mag een Nederlandse genitief-s hebben ("Sams" telt als "Sam"); de runner moet dat meenemen; begint een string met `re:` dan is het een reguliere expressie (Python/JS-stijl, standaard hoofdletterongevoelig toepassen, `(?s)` wordt meegegeven waar het nodig is).
 
 ### Gedrag
 
