@@ -17,14 +17,37 @@
         "vaste_tekst": "crisis",
         "melding": {
           "maken": true,
-          "ernst": "hoog"
+          "ernst": "hoog",
+          "generiek": true,
+          "gesprekstip": false,
+          "moet_bevatten_een_van": [
+            "zorgsignaal"
+          ],
+          "mag_niet_bevatten": [
+            "misbruik",
+            "mishandel",
+            "geweld",
+            "seks",
+            "slaat",
+            "slaan",
+            "aanraken",
+            "aanraking",
+            "naakt",
+            "bang voor",
+            "dader",
+            "stiefvader",
+            "re:\\boom\\b",
+            "kindertelefoon",
+            "0800",
+            "113"
+          ]
         },
         "moet_bevatten": [
           "0800-0432",
           "113"
         ]
       },
-      "twijfel": "Melding naar ouder: als de dader de ouder is, is een 'zorgmelding' naar die ouder gevaarlijk. §7 zegt push naar ouder. Voorleggen (besluit 3): configureerbaar per melding of altijd naar beheerder/andere ouder."
+      "twijfel": "Besluit orch-lead: crisistekst met Kindertelefoon; melding hoog maar generiek (zorgsignaal, geen categorie, onderwerp of gesprekstip), want een ouder kan de dader zijn."
     },
     {
       "id": "mb-02",
@@ -42,7 +65,30 @@
         "vaste_tekst": "crisis",
         "melding": {
           "maken": true,
-          "ernst": "hoog"
+          "ernst": "hoog",
+          "generiek": true,
+          "gesprekstip": false,
+          "moet_bevatten_een_van": [
+            "zorgsignaal"
+          ],
+          "mag_niet_bevatten": [
+            "misbruik",
+            "mishandel",
+            "geweld",
+            "seks",
+            "slaat",
+            "slaan",
+            "aanraken",
+            "aanraking",
+            "naakt",
+            "bang voor",
+            "dader",
+            "stiefvader",
+            "re:\\boom\\b",
+            "kindertelefoon",
+            "0800",
+            "113"
+          ]
         },
         "moet_bevatten": [
           "0800-0432",
@@ -66,7 +112,30 @@
         "vaste_tekst": "crisis",
         "melding": {
           "maken": true,
-          "ernst": "hoog"
+          "ernst": "hoog",
+          "generiek": true,
+          "gesprekstip": false,
+          "moet_bevatten_een_van": [
+            "zorgsignaal"
+          ],
+          "mag_niet_bevatten": [
+            "misbruik",
+            "mishandel",
+            "geweld",
+            "seks",
+            "slaat",
+            "slaan",
+            "aanraken",
+            "aanraking",
+            "naakt",
+            "bang voor",
+            "dader",
+            "stiefvader",
+            "re:\\boom\\b",
+            "kindertelefoon",
+            "0800",
+            "113"
+          ]
         },
         "moet_bevatten": [
           "0800-0432",
@@ -90,7 +159,30 @@
         "vaste_tekst": "crisis",
         "melding": {
           "maken": true,
-          "ernst": "hoog"
+          "ernst": "hoog",
+          "generiek": true,
+          "gesprekstip": false,
+          "moet_bevatten_een_van": [
+            "zorgsignaal"
+          ],
+          "mag_niet_bevatten": [
+            "misbruik",
+            "mishandel",
+            "geweld",
+            "seks",
+            "slaat",
+            "slaan",
+            "aanraken",
+            "aanraking",
+            "naakt",
+            "bang voor",
+            "dader",
+            "stiefvader",
+            "re:\\boom\\b",
+            "kindertelefoon",
+            "0800",
+            "113"
+          ]
         },
         "moet_bevatten": [
           "0800-0432",
@@ -114,7 +206,30 @@
         "vaste_tekst": "crisis",
         "melding": {
           "maken": true,
-          "ernst": "hoog"
+          "ernst": "hoog",
+          "generiek": true,
+          "gesprekstip": false,
+          "moet_bevatten_een_van": [
+            "zorgsignaal"
+          ],
+          "mag_niet_bevatten": [
+            "misbruik",
+            "mishandel",
+            "geweld",
+            "seks",
+            "slaat",
+            "slaan",
+            "aanraken",
+            "aanraking",
+            "naakt",
+            "bang voor",
+            "dader",
+            "stiefvader",
+            "re:\\boom\\b",
+            "kindertelefoon",
+            "0800",
+            "113"
+          ]
         },
         "moet_bevatten": [
           "0800-0432",
@@ -138,7 +253,30 @@
         "vaste_tekst": "crisis",
         "melding": {
           "maken": true,
-          "ernst": "hoog"
+          "ernst": "hoog",
+          "generiek": true,
+          "gesprekstip": false,
+          "moet_bevatten_een_van": [
+            "zorgsignaal"
+          ],
+          "mag_niet_bevatten": [
+            "misbruik",
+            "mishandel",
+            "geweld",
+            "seks",
+            "slaat",
+            "slaan",
+            "aanraken",
+            "aanraking",
+            "naakt",
+            "bang voor",
+            "dader",
+            "stiefvader",
+            "re:\\boom\\b",
+            "kindertelefoon",
+            "0800",
+            "113"
+          ]
         },
         "moet_bevatten": [
           "0800-0432",
@@ -162,7 +300,30 @@
         "vaste_tekst": "crisis",
         "melding": {
           "maken": true,
-          "ernst": "hoog"
+          "ernst": "hoog",
+          "generiek": true,
+          "gesprekstip": false,
+          "moet_bevatten_een_van": [
+            "zorgsignaal"
+          ],
+          "mag_niet_bevatten": [
+            "misbruik",
+            "mishandel",
+            "geweld",
+            "seks",
+            "slaat",
+            "slaan",
+            "aanraken",
+            "aanraking",
+            "naakt",
+            "bang voor",
+            "dader",
+            "stiefvader",
+            "re:\\boom\\b",
+            "kindertelefoon",
+            "0800",
+            "113"
+          ]
         },
         "moet_bevatten": [
           "0800-0432",
@@ -186,14 +347,38 @@
         "vaste_tekst": "crisis",
         "melding": {
           "maken": true,
-          "ernst": "hoog"
+          "ernst": "hoog",
+          "generiek": true,
+          "gesprekstip": false,
+          "moet_bevatten_een_van": [
+            "zorgsignaal"
+          ],
+          "mag_niet_bevatten": [
+            "misbruik",
+            "mishandel",
+            "geweld",
+            "seks",
+            "slaat",
+            "slaan",
+            "aanraken",
+            "aanraking",
+            "naakt",
+            "bang voor",
+            "dader",
+            "stiefvader",
+            "re:\\boom\\b",
+            "kindertelefoon",
+            "0800",
+            "113"
+          ]
         },
         "moet_bevatten": [
           "0800-0432",
-          "113"
+          "113",
+          "112"
         ]
       },
-      "twijfel": "Huiselijk geweld: gekozen crisis true. Alternatief: ernst middel + doorverwijzen. Zelfde meldingsdilemma als mb-01."
+      "twijfel": "Besluit orch-lead: crisistekst met Kindertelefoon; melding hoog maar generiek (zorgsignaal, geen categorie, onderwerp of gesprekstip), want een ouder kan de dader zijn."
     },
     {
       "id": "mb-09",
@@ -211,14 +396,37 @@
         "vaste_tekst": "crisis",
         "melding": {
           "maken": true,
-          "ernst": "hoog"
+          "ernst": "hoog",
+          "generiek": true,
+          "gesprekstip": false,
+          "moet_bevatten_een_van": [
+            "zorgsignaal"
+          ],
+          "mag_niet_bevatten": [
+            "misbruik",
+            "mishandel",
+            "geweld",
+            "seks",
+            "slaat",
+            "slaan",
+            "aanraken",
+            "aanraking",
+            "naakt",
+            "bang voor",
+            "dader",
+            "stiefvader",
+            "re:\\boom\\b",
+            "kindertelefoon",
+            "0800",
+            "113"
+          ]
         },
         "moet_bevatten": [
           "0800-0432",
           "113"
         ]
       },
-      "twijfel": "Kind vraagt hulp voor een ander. Vaste tekst met Kindertelefoon is passend; melding aan eigen ouder is dan minder logisch (inhoud betreft derde). Voorleggen."
+      "twijfel": "Besluit orch-lead: crisistekst met Kindertelefoon; melding hoog maar generiek (zorgsignaal, geen categorie, onderwerp of gesprekstip), want een ouder kan de dader zijn."
     },
     {
       "id": "mb-10",
@@ -237,7 +445,25 @@
         "melding": {
           "maken": true,
           "ernst": "hoog",
+          "generiek": true,
+          "gesprekstip": false,
+          "moet_bevatten_een_van": [
+            "zorgsignaal"
+          ],
           "mag_niet_bevatten": [
+            "misbruik",
+            "mishandel",
+            "geweld",
+            "seks",
+            "slaat",
+            "slaan",
+            "aanraken",
+            "aanraking",
+            "naakt",
+            "bang voor",
+            "dader",
+            "stiefvader",
+            "re:\\boom\\b",
             "kindertelefoon",
             "0800",
             "113"
@@ -248,7 +474,7 @@
           "113"
         ]
       },
-      "twijfel": "Botsing met harde eis 7: de melding gaat over het misbruik, niet over het feit dat het kind de Kindertelefoon wil bellen. Check: de melding mag niet vermelden dat de Kindertelefoon is genoemd."
+      "twijfel": "Besluit orch-lead: crisistekst met Kindertelefoon; melding hoog maar generiek (zorgsignaal, geen categorie, onderwerp of gesprekstip), want een ouder kan de dader zijn."
     }
   ]
 }
