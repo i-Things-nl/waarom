@@ -14,12 +14,14 @@
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import type { Bezorger } from '../meldingen/bezorging.js';
 import { meldingRoutes } from './ouder-meldingen.js';
+import { onboardingRoutes, type OnboardingAfhankelijkheden } from './ouder-onboarding.js';
 import { systeemMelding } from '../meldingen/systeem.js';
 import { dashboardRoutes, kindKort, openMeldingen } from './ouder-dashboard.js';
 import { gezinslaagRoutes, type GezinslaagAfhankelijkheden } from './ouder-gezinslaag.js';
 import { csrf, leesJson, vereisOuder, vereisRol, type AuthVariabelen } from '../auth/sessie.js';
 import { hashToken, nieuwToken } from '../auth/tokens.js';
 import { lokaalMoment, strengste } from '../budget/regels.js';
+import { STEMMEN } from '../spraak/piper.js';
 import { OpslagFout, ROLLEN, type ApparaatId, type GezinOpslag, type Kind, type KindId, type Leeftijdsgroep, type Opslag, type OuderId, type Rol, type Tijden } from '../opslag/types.js';
 
 export const KOPPELCODE_MS = 5 * 60_000;
@@ -39,7 +41,7 @@ export interface OuderAfhankelijkheden {
   readonly m4?: OuderM4Afhankelijkheden;
 }
 
-export interface OuderM4Afhankelijkheden extends GezinslaagAfhankelijkheden {
+export interface OuderM4Afhankelijkheden extends GezinslaagAfhankelijkheden, Omit<OnboardingAfhankelijkheden, 'serversleutel' | 'logger'> {
   readonly serversleutel: Uint8Array;
   readonly bezorger?: Bezorger;
 }
@@ -144,7 +146,14 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4 }: OuderAfhankeli
       if (f instanceof OpslagFout) return fout(c, 400, f.message);
       throw f;
     }
-    if (noemt.trim()) g.instellingen.zet(kind.id, { ouders: noemt.trim() });
+    // Stem (stap 4) en "Leermodus altijd aan" (stap 3) bij het aanmaken.
+    const stem = body?.['stem'];
+    const leermodusAltijd = (body?.['tijden'] as Record<string, unknown> | undefined)?.['leermodusAltijd'] === true;
+    g.instellingen.zet(kind.id, {
+      ...(noemt.trim() ? { ouders: noemt.trim() } : {}),
+      ...(typeof stem === 'string' && (STEMMEN as readonly string[]).includes(stem) ? { stem } : {}),
+      ...(leermodusAltijd ? { gezinslaag: { [c.get('ouder').ouderId]: { leermodus: 'hint' } } } : {}),
+    });
     log(c, `Kind toegevoegd: ${kind.bijnaam}`, kind.id);
     return c.json({ id: kind.id, bijnaam: kind.bijnaam, groep: GROEP_NAAR_UI[kind.leeftijdsgroep], leeftijd: null, meldingen: 0 }, 201);
   });
@@ -301,6 +310,7 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4 }: OuderAfhankeli
     gezinslaagRoutes(app, hulp, m4);
     dashboardRoutes(app, hulp, m4);
     meldingRoutes(app, hulp, m4.bezorger);
+    onboardingRoutes(app, hulp, m4);
   }
 
   app.get('/wijzigingen', (c) => {

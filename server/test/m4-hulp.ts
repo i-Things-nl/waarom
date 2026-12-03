@@ -41,6 +41,7 @@ export interface M4Opties {
   invoer?: (v: ChatVerzoek) => string;
   keuring?: (v: ChatVerzoek) => string;
   groep?: Leeftijdsgroep;
+  openRouterFetch?: (url: string, init?: RequestInit) => Promise<Response>;
 }
 
 export function m4Omgeving(o: M4Opties = {}) {
@@ -73,6 +74,7 @@ export function m4Omgeving(o: M4Opties = {}) {
   const serversleutel = Buffer.alloc(32, 9);
   const app = maakApp({
     bezorger,
+    ...(o.openRouterFetch ? { openRouterFetch: o.openRouterFetch } : {}),
     config: { modus: 'thuis', webMap: undefined, origin: ORIGIN, tijdzone: 'Europe/Amsterdam' },
     logger,
     opslag,

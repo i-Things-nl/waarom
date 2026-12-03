@@ -10,7 +10,7 @@ import { routePath } from 'hono/route';
 import { secureHeaders } from 'hono/secure-headers';
 import type { Config } from './config.js';
 import type { Logger } from './logger.js';
-import type { Opslag } from './opslag/index.js';
+import type { GezinId, Opslag } from './opslag/index.js';
 import { soortFout } from './procesbewaking.js';
 import { laadPrompts, type Prompts } from './ai/prompts.js';
 import { authRoutes, type AuthAfhankelijkheden } from './routes/auth.js';
@@ -32,6 +32,9 @@ export interface AppAfhankelijkheden {
   readonly serversleutel?: Uint8Array;
   readonly stemmen?: KindAfhankelijkheden['stemmen'];
   readonly deadlineMs?: number;
+  /** OAuth-wissel met OpenRouter (tests: nep). */
+  readonly openRouterFetch?: (url: string, init?: RequestInit) => Promise<Response>;
+  readonly aiSleutel?: (gezinId: GezinId) => string | undefined;
   /** Bezorging van meldingen (push, e-mail; M4). Zonder: alleen het dashboard. */
   readonly bezorger?: Bezorger;
   readonly installatiecode?: AuthAfhankelijkheden['installatiecode'];
@@ -42,7 +45,7 @@ export function webappsVoorModus(modus: Config['modus']): readonly string[] {
   return modus === 'partner' ? ['kind', 'ouder', 'beheer'] : ['kind', 'ouder'];
 }
 
-export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts, ai, installatiecode, clientAdres, serversleutel, stemmen, deadlineMs, bezorger: gegevenBezorger }: AppAfhankelijkheden): Hono {
+export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts, ai, installatiecode, clientAdres, serversleutel, stemmen, deadlineMs, bezorger: gegevenBezorger, openRouterFetch, aiSleutel }: AppAfhankelijkheden): Hono {
   const client = clientAdres ?? maakClientAdres(config.vertrouwdeProxies ?? []);
   const origin = config.origin ?? 'http://localhost:8080';
   const tijdzone = config.tijdzone ?? 'Europe/Amsterdam';
@@ -105,7 +108,7 @@ export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts
   const sleutel = serversleutel ?? randomBytes(32);
   const p = prompts ?? laadPrompts();
   const bezorger = gegevenBezorger ?? maakBezorger({ opslag, logger, origin, nu });
-  app.route('/api/ouder', ouderRoutes({ opslag, origin, tijdzone, nu, m4: { prompts: p, logger, serversleutel: sleutel, bezorger, ...(ai ? { ai } : {}) } }));
+  app.route('/api/ouder', ouderRoutes({ opslag, origin, tijdzone, nu, m4: { prompts: p, logger, serversleutel: sleutel, bezorger, ...(ai ? { ai } : {}), ...(openRouterFetch ? { openRouterFetch } : {}), ...(aiSleutel ? { aiSleutel } : {}), ...(stemmen ? { stemmen } : {}) } }));
   app.route('/api/kind', kindRoutes({ opslag, logger, prompts: p, tijdzone, nu, clientAdres: client, serversleutel: sleutel, bezorger, ...(ai ? { ai } : {}), ...(stemmen ? { stemmen } : {}), ...(deadlineMs ? { deadlineMs } : {}) }));
 
   app.all('/api/*', (c) => c.json({ fout: 'Niet gevonden.' }, 404));

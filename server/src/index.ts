@@ -14,6 +14,7 @@ import { maakApp } from './app.js';
 import { leesConfig } from './config.js';
 import { zorgVoorServersleutel } from './geheim.js';
 import { maakNepKoppeling } from './ai/nep-koppeling.js';
+import { maakProductieAi } from './ai/koppeling.js';
 import { maakBestandPush } from './meldingen/bestand-push.js';
 import { maakBezorger } from './meldingen/bezorging.js';
 import { maakSmtpMailer } from './meldingen/smtp.js';
@@ -46,6 +47,8 @@ function start(): void {
   if (!stemmen?.beschikbaar('nl_NL-pim-medium')) logger.waarschuwing('geen stem gevonden; de app toont dan alleen tekst', { map: config.piperMap ?? '' });
   if (config.nepAi) logger.waarschuwing('NEP-AI staat aan: alleen voor tests', {});
   const nep = config.nepAi ? maakNepKoppeling() : undefined;
+  // De AI-koppeling per gezin (OpenRouter, sleutel versleuteld in de database).
+  const productie = maakProductieAi({ opslag, serversleutel, logger });
 
   // Meldingen: Web Push (VAPID-sleutels in de datamap) en e-mail als dat is ingesteld.
   const { vapid, nieuw: vapidNieuw } = zorgVoorVapid(config.dataMap);
@@ -55,7 +58,7 @@ function start(): void {
   // Testhaak (e2e): pushberichten naar een bestand in plaats van naar een pushdienst.
   const push = process.env['WAAROM_E2E_PUSH_LOG'] && config.nepAi ? maakBestandPush(process.env['WAAROM_E2E_PUSH_LOG'], vapid.publicKey) : maakWebPush(vapid, config.pushContact);
   const bezorger = maakBezorger({ opslag, logger, origin: config.origin, nu: () => new Date(), push, ...(mail ? { mail } : {}) });
-  const taken = planTaken({ opslag, logger, tijdzone: config.tijdzone, nu: () => new Date(), serversleutel, bezorger });
+  const taken = planTaken({ opslag, logger, tijdzone: config.tijdzone, nu: () => new Date(), serversleutel, bezorger, tegoedLaag: (id) => productie.tegoedLaag(id) });
   void taken.tik();
 
   const app = maakApp({
@@ -65,7 +68,8 @@ function start(): void {
     serversleutel,
     bezorger,
     ...(stemmen ? { stemmen } : {}),
-    ...(nep ? { ai: () => nep } : {}),
+    ai: nep ? () => nep : (id) => productie.ai(id),
+    aiSleutel: (id) => productie.sleutel(id),
     ...installatie(config.modus, config.dataMap, opslag, logger),
   });
 
