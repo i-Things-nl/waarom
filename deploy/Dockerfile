@@ -26,7 +26,15 @@ COPY server/package.json server/
 COPY web/package.json web/
 RUN npm ci --omit=dev --ignore-scripts --workspace server --include-workspace-root=false
 
-# --- 3. Draaien ---
+# --- 3. Stem: Piper (rhasspy/piper 2023.11.14-2, MIT) en twee Nederlandse stemmen, met vaste checksums ---
+# Variant: de MIT-binary, niet de GPL-opvolger (beslissingen V7). Stemmen: rhasspy/piper-voices v1.0.0.
+FROM ${NODE_IMAGE} AS stem
+COPY deploy/piper/haal.mjs /haal.mjs
+RUN node /haal.mjs /opt/piper \
+ && tar -xzf /opt/piper/piper.tar.gz -C /opt/piper && rm /opt/piper/piper.tar.gz \
+ && test -x /opt/piper/piper/piper && chmod -R a+rX /opt/piper
+
+# --- 4. Draaien ---
 FROM ${NODE_IMAGE}
 LABEL org.opencontainers.image.title="Waarom" \
       org.opencontainers.image.description="Veilige AI-vragen voor kinderen via het eigen account van de ouder" \
@@ -46,6 +54,7 @@ COPY --from=bouw /bron/server/dist server/dist
 COPY --from=bouw /bron/web/dist web/dist
 COPY prompts prompts
 COPY LICENSE ./
+COPY --from=stem /opt/piper /opt/piper
 COPY deploy/piper/README.md /opt/piper/README.md
 RUN mkdir -p /data && chown node:node /data && chmod 700 /data
 USER node

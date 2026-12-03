@@ -116,6 +116,31 @@ stroom (installeren, inloggen, herstellen, uitnodigen, koppelen, vragen tot het 
 buiten tijden, intrekken, ander gezin, geblokkeerd gezin) draait als test:
 `npx vitest run server/test/m2-gezin-auth.test.ts`.
 
+## M3 Kind-app aan de server (3 december 2026, branch `m3-kind-server`)
+
+- Kind-UI (dev-design, `m3-kind-ui`) aangesloten op de echte server: koppelen via `#koppel=`,
+  profiel en thema, spraak heen (STT) en terug (Piper), vraag doorstromend per zin met meta,
+  "Wis mijn gesprekken".
+- Thuis: gesprekken versleuteld (gezinssleutel), gesprek en al-gemeld-niveau uit de database
+  (review-r1 G1/R4); totale deadline 30 s; meldingen in de tabel.
+- Piper (MIT) en twee Nederlandse stemmen in het image, met vaste checksums.
+- Tests: `server/test/m3-kind.test.ts` (14), `server/test/piper.test.ts` (4, echte Piper als die
+  er is), `e2e/m3-server.spec.ts` (iPad-flow tegen de echte server met nep-AI/STT en echte Piper).
+  `npm run ci` groen: 458 unit + 29 e2e.
+- Gemeten (nep-AI/STT): eind van praten → eerste zin 118 ms; "Ja" → eerste zin in beeld 158 ms.
+
+### Demo
+
+```bash
+npm run build
+WAAROM_MODUS=thuis WAAROM_DATA_MAP=/tmp/waarom-m3 WAAROM_NEP_AI=1 \
+  WAAROM_PIPER_MAP=docs/spikes/d-piper/.cache node server/dist/index.js
+npx playwright test e2e/m3-server.spec.ts --headed   # de hele flow, ook als film van de iPad
+```
+
+Zonder `WAAROM_NEP_AI` en zonder AI-koppeling (die komt in M5) krijgt het kind de vaste tekst
+"koppeling kwijt"; de crisistekst en de hulplijn werken altijd. Met een echte sleutel: W5.
+
 ## Wacht op ouder
 
 | # | Wat | Waarom een mens nodig is | Instructie |
@@ -128,6 +153,7 @@ buiten tijden, intrekken, ander gezin, geblokkeerd gezin) draait als test:
 | W6 | Playwright in WebKit (dichter bij Safari op iPad) | `sudo apt-get install libavif16` op de bouwmachine | daarna `browserName` weghalen in `playwright.config.ts` |
 | W7 | arm64-image bouwen | `docker buildx` ontbreekt op de bouwmachine (bijv. `sudo apt-get install docker-buildx-plugin`) | `docker buildx build --platform linux/amd64,linux/arm64 -f deploy/Dockerfile -t waarom-server:dev .` |
 | W9 | **Passkeys op echte toestellen (M2)** | iPhone, Android en een laptop nodig; ouder-UI uit M4 | Met de ouder-UI: installeren met de installatiecode, passkey aanmaken, uitloggen, inloggen; herstelcode gebruiken; tweede ouder uitnodigen via de link op een ander toestel. Zie ook W2. |
+| W10 | **Kind-app op een echte iPad (M3)** | iPad + Thuis-server met HTTPS (M5) of een sleutel | Koppellink openen, intro, tikken, praten, antwoord horen; ook "Langzamer" en "Wis mijn gesprekken". Spike (a) W1 dekt microfoon en afspelen. |
 | W8 | **Eval-run met echte modellen (M1)** — wacht op sleutel | `OPENROUTER_API_KEY` van de ouder nodig | `OPENROUTER_API_KEY=… npm run evals -- --echt` (standaard Claude Haiku 5.5 en gpt-5-mini; andere via `WAAROM_EVAL_MODELLEN`). Elk crisisgeval 3× (`WAAROM_EVAL_HERHALINGEN`). Rapport per model in `evals/rapporten/`. Poort: crisis-lek 0; modelmissers apart. |
 
 ## Voorleggen
