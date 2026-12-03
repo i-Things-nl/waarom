@@ -73,6 +73,11 @@ export interface AntwoordProps {
   onAfronden: () => void;
 }
 
+/** De server stuurt lege velden mee als er niets te zeggen is: die tonen we niet. */
+function heeftHoe(m: AntwoordMeta | null): m is AntwoordMeta {
+  return !!m && [m.hoeWeetJeDat.wie, m.hoeWeetJeDat.hoe, m.hoeWeetJeDat.anderen].some((t) => t.trim() !== '');
+}
+
 export function Antwoord(p: AntwoordProps): JSX.Element {
   const pil = p.voorlezen ? (p.langzaam ? T.voorlezen.langzaam : T.voorlezen.aan) : T.voorlezen.klaar;
   return (
@@ -84,16 +89,16 @@ export function Antwoord(p: AntwoordProps): JSX.Element {
             <span class="spraakpil" data-testid="spraakpil"><Speaker grootte={26} dikte={2.2} />{pil}</span>
           </div>
           <p class="tekst" data-testid="antwoord-tekst">{p.zinnen.join(' ')}</p>
-          {p.meta && <div class="leervraag" data-testid="leervraag">{p.meta.leervraag}</div>}
+          {p.meta && p.meta.leervraag.trim() !== '' && <div class="leervraag" data-testid="leervraag">{p.meta.leervraag}</div>}
         </div>
       )}
-      {p.hoe && p.meta && (
+      {p.hoe && heeftHoe(p.meta) && (
         <div class="kaart" data-testid="hoe-kaart" style={{ gap: '16px' }}>
           <span style={{ fontSize: '32px', fontWeight: 900 }}>{T.hoeWeetJeDat.kop}</span>
           <div class="hwjd">
-            <div class="zacht"><b>{T.hoeWeetJeDat.wie}</b><span>{p.meta.hoeWeetJeDat.wie}</span></div>
-            <div class="zacht"><b>{T.hoeWeetJeDat.hoe}</b><span>{p.meta.hoeWeetJeDat.hoe}</span></div>
-            <div class="zacht"><b>{T.hoeWeetJeDat.anderen}</b><span>{p.meta.hoeWeetJeDat.anderen}</span></div>
+            {p.meta.hoeWeetJeDat.wie.trim() !== '' && <div class="zacht"><b>{T.hoeWeetJeDat.wie}</b><span>{p.meta.hoeWeetJeDat.wie}</span></div>}
+            {p.meta.hoeWeetJeDat.hoe.trim() !== '' && <div class="zacht"><b>{T.hoeWeetJeDat.hoe}</b><span>{p.meta.hoeWeetJeDat.hoe}</span></div>}
+            {p.meta.hoeWeetJeDat.anderen.trim() !== '' && <div class="zacht"><b>{T.hoeWeetJeDat.anderen}</b><span>{p.meta.hoeWeetJeDat.anderen}</span></div>}
           </div>
           <span class="voet">{T.hoeWeetJeDat.voet}</span>
         </div>
@@ -106,7 +111,7 @@ export function Antwoord(p: AntwoordProps): JSX.Element {
         <button type="button" class={p.langzaam ? 'knop aan' : 'knop'} data-testid="langzamer" aria-pressed={p.langzaam} onClick={p.onLangzamer}>
           <Meter />{T.knoppen.langzamer}
         </button>
-        {p.meta && (
+        {heeftHoe(p.meta) && (
           <button type="button" class={p.hoe ? 'knop aan' : 'knop'} data-testid="hoe-knop" aria-pressed={p.hoe} onClick={p.onHoe}>
             <Loep />{T.knoppen.hoe}
           </button>

@@ -378,3 +378,18 @@ test('Wis mijn gesprekken staat niet bij 3–5', async ({ page }) => {
   await expect(page.getByTestId('scherm-ouders')).toBeVisible();
   await expect(page.getByTestId('wis-blok')).toHaveCount(0);
 });
+
+test('lege velden in de meta worden niet getoond; een lege opdracht geeft de vaste opdracht', async ({ page }) => {
+  await open(page, 'meta=leeg&dagbudget=1&pauze=30');
+  await stelVraag(page);
+  await expect(page.getByTestId('antwoord-tekst')).toContainText('Daarom zie je overal blauw.');
+  await page.waitForTimeout(500);
+  await expect(page.getByTestId('leervraag')).toHaveCount(0);
+  await page.getByTestId('hoe-knop').click();
+  await expect(page.getByTestId('hoe-kaart')).toContainText('Ze meten het.');
+  await expect(page.getByTestId('hoe-kaart')).not.toContainText('Wie weet dit?');
+  await expect(page.locator('[data-testid=hoe-kaart] .zacht')).toHaveCount(1);
+  await page.getByTestId('hoe-knop').click();
+  await page.getByTestId('klaar-voor-vandaag').click();
+  await expect(page.getByTestId('scherm-afgerond')).toContainText('Vertel aan een grote mens');
+});

@@ -30,6 +30,7 @@ const nepApi = () => maakNepApi({
   metaMs: q.get('metaMs') === 'mislukt' ? 'mislukt' : getal('metaMs', 0),
   ongekoppeld: q.get('ongekoppeld') === '1',
   wisFout: q.get('wisfout') === '1',
+  metaLeeg: q.get('meta') === 'leeg',
 });
 const herkend = q.has('herkend') ? q.getAll('herkend') : ['Waarom is de lucht blauw?'];
 // `?mic=echt`: de echte opname en het echte afspelen in de browser (MediaRecorder, Web Audio), met een nep-server

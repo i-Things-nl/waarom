@@ -25,6 +25,8 @@ export interface NepOpties {
   ongekoppeld: boolean;
   /** `mislukt`: wisGesprekken weigert */
   wisFout: boolean;
+  /** de server stuurt lege velden in de meta mee (leervraag, Hoe weet je dat, opdracht) */
+  metaLeeg: boolean;
 }
 
 export const STANDAARD_NEP: NepOpties = {
@@ -40,6 +42,7 @@ export const STANDAARD_NEP: NepOpties = {
   metaMs: 0,
   ongekoppeld: false,
   wisFout: false,
+  metaLeeg: false,
 };
 
 /** de code die de nep-server als geldig kent */
@@ -129,6 +132,7 @@ export function maakNepApi(opties: Partial<NepOpties> = {}): KindApi {
       };
       const zinnen = jong ? ZINNEN_3_5 : ZINNEN_6_8;
       // De meta volgt na de laatste zin, zoals bij de echte server.
+      if (o.metaLeeg) Object.assign(meta, { leervraag: '', opdracht: '', hoeWeetJeDat: { wie: '', hoe: 'Ze meten het.', anderen: '' } });
       const metaKlaar = new Promise<AntwoordMeta>((los, faal) => {
         setTimeout(() => (o.metaMs === 'mislukt' ? faal(new Error('meta mislukt')) : los(meta)), zinnen.length * o.zinPauzeMs + (o.metaMs === 'mislukt' ? 0 : o.metaMs));
       });

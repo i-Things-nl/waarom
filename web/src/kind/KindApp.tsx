@@ -336,7 +336,7 @@ export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
           budget={s.budget}
           ouders={ouders}
           onderwerpen={s.onderwerpen}
-          opdracht={s.meta?.opdracht ?? 'Vertel aan een grote mens waar je vandaag over hebt nagedacht.'}
+          opdracht={s.meta?.opdracht.trim() || 'Vertel aan een grote mens waar je vandaag over hebt nagedacht.'}
           onTotMorgen={() => dispatch({ t: 'afronden' })}
         />
       )}
