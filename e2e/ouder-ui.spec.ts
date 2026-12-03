@@ -216,3 +216,100 @@ test('geen horizontaal scrollen op de telefoon', async ({ page }) => {
   const breder = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   expect(breder).toBe(false);
 });
+
+async function geenOverloop(page: Page, waar: string) {
+  const r = await page.evaluate(() => ({ b: document.documentElement.scrollWidth, w: window.innerWidth }));
+  expect(r.b, `${waar}: pagina ${r.b}px breed op ${r.w}px`).toBeLessThanOrEqual(r.w);
+}
+
+for (const breedte of [390, 360]) {
+  test(`mobiel-eerst ${breedte}px: kopbalk is één rij en niets loopt horizontaal over`, async ({ page }) => {
+    await page.setViewportSize({ width: breedte, height: 844 });
+    await open(page);
+    await expect(page.getByTestId('dashboard')).toBeVisible();
+    const kop = await page.getByTestId('kopbalk').boundingBox();
+    expect(kop!.height, 'kopbalk hoogte').toBeLessThanOrEqual(64);
+    // alle bedieningselementen van de balk staan op dezelfde rij
+    const ys = await page.locator('[data-testid="kopbalk"] .merk, [data-testid="kopbalk"] .tab:visible').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+    expect(Math.max(...ys) - Math.min(...ys), `tops ${ys}`).toBeLessThanOrEqual(8);
+    await geenOverloop(page, 'dashboard');
+
+    await page.getByTestId('tab-k2').click();
+    await geenOverloop(page, 'dashboard Noor');
+    await page.getByTestId('naar-instellingen').click();
+    await geenOverloop(page, 'instellingen');
+    await page.getByTestId('terug').click();
+    await page.getByTestId('naar-gezinslaag').click();
+    await geenOverloop(page, 'gezinslaag');
+    await page.getByTestId('naar-proef').click();
+    await geenOverloop(page, 'proefgesprek');
+    await page.getByTestId('terug').click();
+    await page.getByTestId('naar-instructie').click();
+    await geenOverloop(page, 'instructie');
+    await page.goto('/ouder/?pauze=0');
+    await page.getByTestId('banner-melding').click();
+    await geenOverloop(page, 'melding');
+    await page.goto('/ouder/?pauze=0&ai=weg');
+    await expect(page.getByTestId('banner-ai-weg')).toBeVisible();
+    await geenOverloop(page, 'dashboard met banner');
+  });
+}
+
+test('mobiel-eerst: onboarding en AI-koppeling lopen op 360px niet over', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await open(page, 'gezin=nieuw');
+  await geenOverloop(page, 'toestemming');
+  await page.getByTestId('vink-gezag').check();
+  await page.getByTestId('vink-toestemming').check();
+  await page.getByTestId('toestemming-geven').click();
+  await geenOverloop(page, 'ai-uitleg');
+  await page.getByTestId('vink-ai-gelezen').check();
+  await page.getByTestId('ai-verder').click();
+  await geenOverloop(page, 'limiet');
+  await page.getByTestId('limiet-geen').click();
+  await geenOverloop(page, 'limiet zonder grens');
+  await page.getByTestId('limiet-10').click();
+  await page.getByTestId('koppelen').click();
+  await page.getByTestId('bijnaam').fill('Sam met een heel lange bijnaam');
+  await geenOverloop(page, 'onboarding 1');
+  for (const n of [2, 3, 4, 5]) {
+    await page.getByTestId('onb-verder').click();
+    await expect(page.getByTestId(`onb-${n}`)).toBeVisible();
+    await geenOverloop(page, `onboarding ${n}`);
+  }
+});
+
+test('rol verzorger: alleen tijden en budget, geen inhoud en geen route erheen', async ({ page }) => {
+  const fouten = await open(page, 'rol=verzorger');
+  await expect(page.getByTestId('dashboard')).toBeVisible();
+  await expect(page.getByTestId('vandaag')).toBeVisible();
+  await expect(page.getByTestId('tijden')).toBeVisible();
+  await page.getByTestId('extra-vraag').click();
+  await expect(page.getByTestId('vandaag-tekst')).toHaveText('3 van 6 vragen gebruikt');
+  for (const id of ['banner-melding', 'deze-week', 'opener', 'gesprekken', 'kosten', 'apparaten', 'wijzigingen', 'naar-gezinslaag', 'naar-instellingen', 'kind-toevoegen', 'sleutel-intrekken']) {
+    await expect(page.getByTestId(id), id).toHaveCount(0);
+  }
+  const tekst = await page.locator('body').innerText();
+  expect(tekst).not.toMatch(/Ruimte|Vulkanen|lucht blauw|pesten|OpenRouter|€ 2,10|iPad woonkamer/);
+  await geenOverloop(page, 'verzorger');
+  expect(fouten).toEqual([]);
+});
+
+test('rol ouder: ziet inhoud en instellingen, maar niet sleutel, rollen of verwijderen', async ({ page }) => {
+  await open(page, 'rol=ouder');
+  await expect(page.getByTestId('gesprekken')).toBeVisible();
+  await expect(page.getByTestId('banner-melding')).toBeVisible();
+  await expect(page.getByTestId('sleutel-intrekken')).toHaveCount(0);
+  await page.getByTestId('naar-instellingen').click();
+  await expect(page.getByTestId('bewaartermijn')).toBeVisible();
+  await expect(page.getByTestId('rollen')).toHaveCount(0);
+  await expect(page.getByTestId('verwijder-start')).toHaveCount(0);
+});
+
+test('rol beheerder: ziet sleutel, rollen en verwijderen', async ({ page }) => {
+  await open(page, 'rol=beheerder');
+  await expect(page.getByTestId('sleutel-intrekken')).toBeVisible();
+  await page.getByTestId('naar-instellingen').click();
+  await expect(page.getByTestId('rollen')).toBeVisible();
+  await expect(page.getByTestId('verwijder-start')).toBeVisible();
+});

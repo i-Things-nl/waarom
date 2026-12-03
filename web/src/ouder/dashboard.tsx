@@ -5,10 +5,11 @@ import { kindZietInzage } from '../gemeen/ouder-regels.ts';
 import { Kaart, Slot, Symbool, Waarschuwing } from './onderdelen.tsx';
 
 export function Kopbalk(p: { gezin: Gezin; actief: string | null; onKind: (id: string) => void; onNieuwKind: () => void; onInstellingen: () => void }): JSX.Element {
+  const rol = p.gezin.ikBen.rol;
   return (
-    <header class="kop">
+    <header class="kop" data-testid="kopbalk" data-rol={rol}>
       <div>
-        <span class="merk"><Symbool />Waarom <span class="klein" style={{ fontWeight: 400 }}>voor ouders</span></span>
+        <span class="merk"><Symbool /><span class="merk-tekst">Waarom <span class="klein" style={{ fontWeight: 400 }}>voor ouders</span></span></span>
         <nav class="tabs" aria-label="Kinderen">
           {p.gezin.kinderen.map((k) => (
             <button key={k.id} type="button" class="tab" data-testid={`tab-${k.id}`} aria-current={p.actief === k.id ? 'page' : undefined} onClick={() => p.onKind(k.id)}>
@@ -16,12 +17,13 @@ export function Kopbalk(p: { gezin: Gezin; actief: string | null; onKind: (id: s
               {k.meldingen > 0 && <span class="stip" role="img" aria-label={`${k.meldingen} melding`} />}
             </button>
           ))}
-          <button type="button" class="tab" style={{ color: 'var(--o-tekst-gedempt)' }} data-testid="kind-toevoegen" onClick={p.onNieuwKind}>+ Kind</button>
+          {rol !== 'verzorger' && <button type="button" class="tab" style={{ color: 'var(--o-tekst-gedempt)' }} data-testid="kind-toevoegen" onClick={p.onNieuwKind}>+ Kind</button>}
         </nav>
-        <button type="button" class="tab" data-testid="naar-instellingen" onClick={p.onInstellingen}>Gezin en instellingen</button>
-        <span style={{ width: '38px', height: '38px', borderRadius: '50%', background: '#1c1c1a', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 600 }} aria-label={`Ingelogd als ${p.gezin.ikBen.naam.toLowerCase()}`}>
-          {p.gezin.ikBen.naam.charAt(0)}
-        </span>
+        {rol !== 'verzorger' && (
+          <button type="button" class="tab icoon" aria-label="Gezin en instellingen" data-testid="naar-instellingen" onClick={p.onInstellingen}>
+            <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+          </button>
+        )}
       </div>
     </header>
   );
@@ -49,17 +51,20 @@ export function Dashboard(p: {
 
   const melding = p.gezin.meldingen[0];
   const ai = p.gezin.ai.status;
+  const rol = p.gezin.ikBen.rol;
+  // Verzorger: alleen tijden en het vragenbudget van vandaag. De server levert hem ook geen inhoud.
+  const alleenBudget = rol === 'verzorger';
 
   return (
     <main class="pagina" data-testid="dashboard" data-kind={kind.id}>
-      {ai === 'weg' && (
+      {!alleenBudget && ai === 'weg' && (
         <div class="banner rood" role="alert" data-testid="banner-ai-weg">
           <Waarschuwing />
           <span><strong>Waarom staat stil:</strong> de koppeling met de AI werkt niet. Je kinderen kunnen nu geen vragen stellen.</span>
-          <button type="button" onClick={p.onAi}>Koppeling herstellen</button>
+          {rol === 'beheerder' && <button type="button" onClick={p.onAi}>Koppeling herstellen</button>}
         </div>
       )}
-      {ai === 'laag-tegoed' && (
+      {!alleenBudget && ai === 'laag-tegoed' && (
         <div class="banner geel" data-testid="banner-laag-tegoed">
           <Waarschuwing />
           <span>Je tegoed bij OpenRouter is bijna op. Daarna stopt Waarom.</span>
@@ -80,17 +85,20 @@ export function Dashboard(p: {
 
       <div class="kopregel" style={{ justifyContent: 'flex-start', gap: '16px' }}>
         <h1 style={{ fontSize: '30px' }}>{kind.bijnaam}</h1>
+        {!alleenBudget && (
         <span class="klein">
           Profiel {kind.groep === '12+' ? '12+' : kind.groep.replace('-', '–')} jaar ·{' '}
           {d?.zichtbaarheid === 'hele-gesprekken' ? 'je ziet hele gesprekken' : d?.zichtbaarheid === 'samenvatting-en-heel' ? 'je ziet samenvattingen en onderwerpen' : 'je ziet onderwerpen en wat je kind deelt'}
         </span>
-        <button type="button" class="knop" style={{ marginLeft: 'auto' }} data-testid="naar-gezinslaag" onClick={p.onGezinslaag}>Hoe praat Waarom met {kind.bijnaam}?</button>
+        )}
+        {!alleenBudget && <button type="button" class="knop" style={{ marginLeft: 'auto' }} data-testid="naar-gezinslaag" onClick={p.onGezinslaag}>Hoe praat Waarom met {kind.bijnaam}?</button>}
       </div>
 
       {!d ? (
         <p class="klein" role="status">Laden…</p>
       ) : (
         <div class="kolommen">
+          {!alleenBudget && (
           <div class="hoofd">
             <Kaart titel="Deze week" groot testid="deze-week">
               <div class="kopregel" style={{ marginTop: '-30px' }}>
@@ -143,6 +151,7 @@ export function Dashboard(p: {
             </Kaart>
           </div>
 
+          )}
           <aside class="zij">
             <Kaart titel="Vandaag" testid="vandaag">
               <div class="bolletjes" role="img" aria-label={`${d.vandaag.gebruikt} van ${d.vandaag.totaal} vragen gebruikt`}>
@@ -152,6 +161,7 @@ export function Dashboard(p: {
               <button type="button" class="knop" style={{ alignSelf: 'flex-start' }} data-testid="extra-vraag" onClick={() => void api.geefExtraVraag(kind.id).then(() => laad())}>Eén vraag extra geven</button>
             </Kaart>
 
+            {!alleenBudget && (
             <Kaart titel="AI-kosten deze maand" testid="kosten">
               <div class="rij" style={{ alignItems: 'baseline' }}>
                 <span style={{ fontSize: '28px', fontWeight: 700 }}>€ {d.kosten.totaalEuro.toFixed(2).replace('.', ',')}</span>
@@ -160,9 +170,11 @@ export function Dashboard(p: {
               <div class="balk" role="img" aria-label={`${Math.round((d.kosten.totaalEuro / d.kosten.maxEuro) * 100)} procent van het budget gebruikt`}><div style={{ width: `${(d.kosten.totaalEuro / d.kosten.maxEuro) * 100}%` }} /></div>
               <span class="klein">{d.kosten.perKind.map((k) => `${k.naam} € ${k.euro.toFixed(2).replace('.', ',')}`).join(' · ')}. Betaald via je eigen OpenRouter-account.</span>
               {ai === 'actief' && <span class="klein goed" data-testid="ai-status">✓ Gekoppeld · maximum € {p.gezin.ai.limietEuro ?? '—'} per maand</span>}
-              <div class="rij">
-                <button type="button" class="knop gevaar" data-testid="sleutel-intrekken" onClick={() => zetSleutel(true)}>Sleutel intrekken</button>
-              </div>
+              {rol === 'beheerder' && (
+                <div class="rij">
+                  <button type="button" class="knop gevaar" data-testid="sleutel-intrekken" onClick={() => zetSleutel(true)}>Sleutel intrekken</button>
+                </div>
+              )}
               {sleutelIntrekken && (
                 <div class="waarsch" role="alertdialog" aria-label="Sleutel intrekken" data-testid="sleutel-modaal">
                   Waarom kan dan geen vragen meer beantwoorden tot je opnieuw koppelt. Je kunt de sleutel ook bij OpenRouter verwijderen.
@@ -174,11 +186,15 @@ export function Dashboard(p: {
               )}
             </Kaart>
 
+            )}
+
             <Kaart titel="Wanneer werkt Waarom" testid="tijden">
               {d.tijden.map((t) => <span key={t} style={{ color: '#3f3e3a' }}>{t}</span>)}
               <span style={{ color: '#3f3e3a' }}>{d.leermodus}</span>
             </Kaart>
 
+            {!alleenBudget && (
+              <>
             <Kaart titel="Apparaten" testid="apparaten">
               {d.apparaten.map((a) => (
                 <div class="apparaat" key={a.id} data-testid={`apparaat-${a.id}`}>
@@ -205,6 +221,8 @@ export function Dashboard(p: {
               ))}
               <span class="klein">Zijn jullie het niet eens? Dan geldt de strengste instelling.</span>
             </Kaart>
+              </>
+            )}
           </aside>
         </div>
       )}

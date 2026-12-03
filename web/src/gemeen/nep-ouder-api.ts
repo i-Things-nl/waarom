@@ -19,11 +19,13 @@ export interface NepOuderOpties {
   gezin: 'nieuw' | 'bestaand';
   melding: 'normaal' | 'generiek';
   ai: Gezin['ai']['status'];
+  /** rol van de ingelogde persoon; de server dwingt dit later zelf af */
+  rol: Rol;
   /** pauze tussen gestreamde zinnen (ms) */
   pauzeMs: number;
 }
 
-export const STANDAARD_NEP_OUDER: NepOuderOpties = { gezin: 'bestaand', melding: 'normaal', ai: 'actief', pauzeMs: 60 };
+export const STANDAARD_NEP_OUDER: NepOuderOpties = { gezin: 'bestaand', melding: 'normaal', ai: 'actief', rol: 'beheerder', pauzeMs: 60 };
 
 const ONDERWERPEN: Onderwerp[] = ['dood', 'seks-en-lichaam', 'oorlog-en-geweld', 'geloof', 'enge-dingen', 'nieuws'];
 
@@ -63,7 +65,7 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
   const o = { ...STANDAARD_NEP_OUDER, ...opties };
   const bestaand = o.gezin === 'bestaand';
 
-  const ik = { id: 'o1', naam: 'Papa', rol: 'beheerder' as Rol };
+  const ik = { id: 'o1', naam: 'Papa', rol: o.rol };
   const gezin: Gezin = {
     naam: 'Gezin Voorbeeld',
     ikBen: ik,
@@ -78,7 +80,8 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
       : [],
     ai: bestaand ? { status: o.ai, limietEuro: 10, vervaltOp: '2027-12-03' } : { status: 'geen', limietEuro: null, vervaltOp: null },
     toestemmingVersie: bestaand ? '2026-12-01' : null,
-    meldingen: bestaand
+    // verzorger krijgt geen meldingen (geen inhoud, ook geen onderwerp)
+    meldingen: bestaand && o.rol !== 'verzorger'
       ? [
           {
             id: 'm1',
@@ -138,7 +141,8 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
       const k = kind(kindId);
       const extraVraag = extra.get(kindId) ?? 0;
       const sam = k.id === 'k1';
-      return {
+      const geenInhoud = o.rol === 'verzorger';
+      const vol: Dashboard = {
         kind: { ...k },
         zichtbaarheid: zichtbaarheid(k.groep),
         periode: '26 nov – 3 dec',
@@ -173,6 +177,9 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
           { wie: 'Jij', wat: 'gaf Sam één vraag extra', wanneer: 'ma 17:40' },
         ],
       };
+      // Verzorger: alleen tijden en het vragenbudget van vandaag. Geen onderwerpen, gesprekken, kosten, apparaten.
+      if (!geenInhoud) return vol;
+      return { ...vol, vragenDezeWeek: 0, onderwerpen: [], opener: '', gesprekken: [], kosten: { totaalEuro: 0, maxEuro: 0, perKind: [] }, apparaten: [], wijzigingen: [] };
     },
     async geefExtraVraag(kindId) {
       extra.set(kindId, (extra.get(kindId) ?? 0) + 1);

@@ -94,13 +94,17 @@ pre.instructie { white-space: pre-wrap; background: #f6f5f1; border: 1px solid v
 .pil { align-self: flex-start; font-size: 13px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: #fbd9a5; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-/* telefoon: kopbalk in twee rijen, tabs scrollen zonder af te breken */
-.tab { white-space: nowrap; min-height: 44px; box-sizing: border-box; }
+/* mobiel-eerst: kopbalk is altijd één rij; de kinderen scrollen zijwaarts binnen de balk */
+.kop > div { flex-wrap: nowrap; gap: 12px; }
+.merk { flex: none; }
+.tabs { flex: 1 1 0; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.tab { white-space: nowrap; min-height: 44px; box-sizing: border-box; flex: none; }
+.tab.icoon { width: 44px; padding: 0; justify-content: center; }
 @media (max-width: 640px) {
-  .kop > div { padding: 10px 16px; gap: 8px 12px; }
-  .merk { flex: 1; }
-  .tabs { order: 3; flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; }
-  .kop > div > button.tab { order: 2; }
-  .pagina { padding: 20px 16px 40px; }
+  .kop > div { padding: 8px 12px; gap: 8px; }
+  .merk-tekst { display: none; }
+  .pagina { padding: 16px 16px 40px; gap: 18px; }
+  h1 { overflow-wrap: anywhere; }
 }
+.klein, .uitleg, .chip, .gesprek .inhoud { overflow-wrap: anywhere; }
 .keuze { height: auto; min-height: 48px; padding: 6px 8px; line-height: 1.25; }

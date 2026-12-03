@@ -5,11 +5,11 @@ import { Bovenrij, Keuzes } from './onderdelen.tsx';
 
 const ROLLEN: { waarde: Rol; tekst: string; uitleg: string }[] = [
   { waarde: 'beheerder', tekst: 'Beheerder', uitleg: 'Alles, ook de AI-sleutel en verwijderen' },
-  { waarde: 'ouder', tekst: 'Ouder', uitleg: 'Instellingen en meldingen, niet de sleutel' },
-  { waarde: 'verzorger', tekst: 'Verzorger', uitleg: 'Alleen vandaag en een extra vraag' },
+  { waarde: 'ouder', tekst: 'Ouder', uitleg: 'Instellingen en meldingen, niet de sleutel, rollen of verwijderen' },
+  { waarde: 'verzorger', tekst: 'Verzorger', uitleg: 'Alleen tijden en het vragenbudget van vandaag, geen inhoud' },
 ];
 
-export function Instellingen(p: { api: OuderApi; gezinNaam: string; onTerug: () => void }): JSX.Element {
+export function Instellingen(p: { api: OuderApi; gezinNaam: string; rol: Rol; onTerug: () => void }): JSX.Element {
   const [i, zetI] = useState<OuderInstellingen | null>(null);
   const [uitnodiging, zetUitnodiging] = useState<{ link: string } | null>(null);
   const [rolUitnodiging, zetRolUitnodiging] = useState<Rol>('ouder');
@@ -41,6 +41,7 @@ export function Instellingen(p: { api: OuderApi; gezinNaam: string; onTerug: () 
         {bewaard && <span class="klein goed" role="status" data-testid="termijn-bewaard">Bewaard.</span>}
       </section>
 
+      {p.rol === 'beheerder' && (
       <section class="kaart" data-testid="rollen">
         <h2>Wie hoort erbij</h2>
         {i.ouders.map((o) => (
@@ -63,12 +64,13 @@ export function Instellingen(p: { api: OuderApi; gezinNaam: string; onTerug: () 
         <button type="button" class="knop" style={{ alignSelf: 'flex-start' }} data-testid="nodig-uit" onClick={() => void p.api.nodigUit(rolUitnodiging).then(zetUitnodiging)}>Uitnodiging maken</button>
         {uitnodiging && <span class="klein" data-testid="uitnodiging">Stuur deze link (48 uur geldig, één keer te gebruiken): <b>{uitnodiging.link}</b></span>}
       </section>
+      )}
 
       <section class="kaart" data-testid="gegevens">
         <h2>Jouw gegevens</h2>
         <button type="button" class="knop" style={{ alignSelf: 'flex-start' }} data-testid="exporteer" onClick={() => void p.api.exporteer().then((r) => zetExp(r.bestand))}>Exporteren</button>
         {exp && <span class="klein goed" role="status" data-testid="export-klaar">Klaar: {exp}</span>}
-        <button type="button" class="knop gevaar" style={{ alignSelf: 'flex-start' }} data-testid="verwijder-start" onClick={() => zetVerwijder(true)}>Alles verwijderen…</button>
+        {p.rol === 'beheerder' && <button type="button" class="knop gevaar" style={{ alignSelf: 'flex-start' }} data-testid="verwijder-start" onClick={() => zetVerwijder(true)}>Alles verwijderen…</button>}
         {verwijder && (
           <div class="waarsch" role="alertdialog" aria-label="Alles verwijderen" data-testid="verwijder-modaal">
             Dit wist het hele gezin: kinderen, gesprekken, meldingen en de AI-sleutel. Dit kan niet ongedaan worden gemaakt. Typ de naam van het gezin (<b>{p.gezinNaam}</b>) om te bevestigen.

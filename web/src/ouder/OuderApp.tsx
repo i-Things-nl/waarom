@@ -67,7 +67,7 @@ export function OuderApp({ api }: { api: OuderApi }): JSX.Element {
     case 'melding':
       return <Melding api={api} id={scherm.id} onTerug={naarDashboard} />;
     case 'instellingen':
-      return <Instellingen api={api} gezinNaam={gezin.naam} onTerug={naarDashboard} />;
+      return <Instellingen api={api} gezinNaam={gezin.naam} rol={gezin.ikBen.rol} onTerug={naarDashboard} />;
     case 'gezinslaag':
     case 'proef':
     case 'instructie': {
