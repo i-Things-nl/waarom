@@ -21,6 +21,13 @@ export interface Config {
   /** Map met de gebouwde webapp (`web/dist`). Leeg = geen webapp serveren (alleen in tests). */
   readonly webMap: string | undefined;
   readonly logNiveau: LogNiveau;
+  /**
+   * Het adres waarop ouders en kinderen Waarom openen, zonder pad (bijv. `https://waarom.thuis.ts.net`).
+   * Passkeys horen bij dit adres, en verzoeken met cookies moeten van precies dit adres komen (CSRF).
+   */
+  readonly origin: string;
+  /** Tijdzone voor schermtijden en "vandaag" (IANA-naam). */
+  readonly tijdzone: string;
 }
 
 export class ConfigFout extends Error {
@@ -76,9 +83,32 @@ export function leesConfig(env: Omgeving): Config {
     logNiveau = logTekst;
   }
 
+  const originTekst = leesTekst(env, 'WAAROM_ORIGIN') ?? `http://localhost:${poortTekst}`;
+  let origin = originTekst;
+  try {
+    const url = new URL(originTekst);
+    const lokaal = url.hostname === 'localhost' || url.hostname === '127.0.0.1';
+    if (url.protocol !== 'https:' && !(url.protocol === 'http:' && lokaal)) {
+      fouten.push(`WAAROM_ORIGIN="${originTekst}" moet met https:// beginnen (http mag alleen voor localhost).`);
+    }
+    if (url.pathname !== '/' || url.search || url.hash || url.username || url.password) {
+      fouten.push(`WAAROM_ORIGIN="${originTekst}" mag alleen schema, host en poort bevatten.`);
+    }
+    origin = url.origin;
+  } catch {
+    fouten.push(`WAAROM_ORIGIN="${originTekst}" is geen geldig adres.`);
+  }
+
+  const tijdzone = leesTekst(env, 'WAAROM_TIJDZONE') ?? 'Europe/Amsterdam';
+  try {
+    new Intl.DateTimeFormat('nl-NL', { timeZone: tijdzone });
+  } catch {
+    fouten.push(`WAAROM_TIJDZONE="${tijdzone}" is geen geldige tijdzone (bijv. Europe/Amsterdam).`);
+  }
+
   if (fouten.length > 0 || modus === undefined) {
     throw new ConfigFout(`Waarom start niet: de configuratie klopt niet.\n- ${fouten.join('\n- ')}`);
   }
 
-  return { modus, dataMap, poort, host, webMap, logNiveau };
+  return { modus, dataMap, poort, host, webMap, logNiveau, origin, tijdzone };
 }
