@@ -1,0 +1,83 @@
+/* Waarom – ontwerptokens. Bron: ontwerp/thema-tokens.json.
+ *
+ * Kind-app:   --w-*  (kleuren van de gekozen wereld; runtime gezet door paletNaarCssVars(), zie kleur.ts)
+ *             --k-*  (maten, vast)
+ * Ouder:      --o-*  (vast, rustig en zakelijk)
+ * De waarden van --w-* hieronder zijn alleen de uitgangspositie (wereld Ruimte, uit paletStrikt()):
+ * ze voorkomen een lege flits vóór de JavaScript draait. Rekenen doet kleur.ts, niet CSS.
+ */
+
+:root {
+  /* ---- kind: wereld Ruimte als start ---- */
+  --w-sky: #15133a;
+  --w-btn: #ff8a3d;
+  --w-glow: #fde68a;
+  --w-deco: #ffffff;
+  --w-text: #ffffff;
+  --w-btn-text: #16181d;
+  --w-btn-shadow: #b3612b; /* btn 30% gemengd met zwart */
+  --w-surface: #333254; /* sky 13% gemengd met wit (donkere lucht) */
+  --w-surface-text: #ffffff;
+  --w-glow-soft: #958766; /* glans 45% gemengd met lucht (donkere lucht) */
+  --w-glow-soft-text: #16181d;
+
+  /* ---- kind: maten ---- */
+  --k-tikdoel-min: 112px;
+  --k-ruimte-min: 16px;
+  --k-ruimte-max: 24px;
+  --k-mic: 240px;
+  --k-mic-ring: 300px;
+  --k-kleurvlak: 92px;
+  --k-wereldknop: 88px;
+  --k-antwoord-tekst: 30px;
+  --k-tekst-6-8-min: 24px;
+  --k-tekst-9-12-min: 20px;
+  --k-knop-schaduw: 14px; /* knop heeft een rechte schaduw naar beneden, geen blur */
+  --k-font: 'Nunito', system-ui, sans-serif; /* gewichten 700–900 */
+  --k-letterafstand-extra: 0.01em; /* standaardwaarde bij "extra letter-/woordafstand" */
+  --k-woordafstand-extra: 0.08em;
+
+  /* ---- ouder ---- */
+  --o-bg: #f6f5f1;
+  --o-tekst: #1c1c1a;
+  --o-tekst-gedempt: #5c5b55;
+  --o-rand: #e4e2da;
+  --o-accent: #2f55d4;
+  --o-accent-zacht: #eaeffd;
+  --o-waarschuwing-bg: #fef3e2;
+  --o-waarschuwing-rand: #f2c78a;
+  --o-waarschuwing-tekst: #5a2a04;
+  --o-goed: #1f6b35;
+  --o-gevaar: #9b2c1c;
+  --o-font: 'Inter', system-ui, sans-serif; /* gewichten 400–700 */
+}
+
+/* ---- de vier toestanden van de microfoonknop: beweging (vorm staat in de markup) ---- */
+@keyframes wq-pulse {
+  0% { transform: scale(1); opacity: 0.55; }
+  100% { transform: scale(1.35); opacity: 0; }
+}
+@keyframes wq-bar {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
+}
+@keyframes wq-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes wq-breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.04); }
+}
+
+.wq-ring { animation: wq-pulse 1.4s ease-out infinite; }
+.wq-bar { animation: wq-bar 0.9s ease-in-out infinite; transform-origin: center; }
+.wq-bar2 { animation-delay: 0.15s; }
+.wq-bar3 { animation-delay: 0.3s; }
+.wq-bar4 { animation-delay: 0.45s; }
+.wq-bar5 { animation-delay: 0.6s; }
+.wq-spin { animation: wq-spin 1.6s linear infinite; }
+.wq-breathe { animation: wq-breathe 4s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .wq-ring, .wq-bar, .wq-spin, .wq-breathe { animation: none; }
+}
