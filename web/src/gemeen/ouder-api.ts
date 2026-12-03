@@ -134,7 +134,12 @@ export interface Instructie {
   gezin: string;
 }
 
+export type Sessie = 'ingelogd' | 'uit' | 'installatie';
+export type MeldingenStatus = 'aan' | 'uit' | 'geweigerd' | 'niet-mogelijk';
+
 export interface OuderInstellingen {
+  /** e-mailadres voor de terugval bij een zorgmelding (zonder inhoud); null = geen */
+  email: string | null;
   bewaartermijn: { gesprekkenDagen: number; meldingenDagen: number; verbruikMaanden: number };
   ouders: OuderPersoon[];
 }
@@ -151,6 +156,27 @@ export interface NieuwKind {
 }
 
 export interface OuderApi {
+  /**
+   * Wie ben ik? 'installatie' = er is nog geen gezin. Alle fouten hieronder zijn `Error` met een Nederlandse
+   * `message` die de UI direct toont (nooit technische tekst).
+   */
+  sessie(): Promise<Sessie>;
+  /** eerste ouder: maakt het gezin, een passkey en geeft de herstelcode voor de herstelkaart */
+  installeer(p: { installatiecode: string; gezinsnaam: string; naam: string }): Promise<{ herstelcode: string }>;
+  /** inloggen met de passkey van dit apparaat */
+  login(): Promise<void>;
+  /** verloren passkey: met de herstelcode een nieuwe passkey en een nieuwe herstelcode */
+  herstel(herstelcode: string): Promise<{ herstelcode: string; gezinsnaam: string }>;
+  /** uitnodiging uit `#uitnodiging=<token>` accepteren */
+  accepteerUitnodiging(token: string, naam: string): Promise<{ rol: Rol; herstelcode: string; gezinsnaam: string }>;
+  uitloggen(): Promise<void>;
+  /** staat de pushmelding op dit apparaat aan? 'niet-mogelijk': geen PWA op het beginscherm (iOS) of geen ondersteuning */
+  meldingenStatus(): Promise<MeldingenStatus>;
+  /** vraagt het browserverzoek: pas aanroepen NA het uitlegscherm */
+  zetMeldingenAan(apparaatNaam: string): Promise<MeldingenStatus>;
+  /** stuurt een testmelding naar alle ouderapparaten */
+  testMeldingen(): Promise<{ apparaten: number; gelukt: number }>;
+  zetEmail(email: string | null): Promise<void>;
   gezin(): Promise<Gezin>;
   /** voorlopig: toestemming vastleggen met de versie van de privacyverklaring */
   geefToestemming(versie: string): Promise<void>;

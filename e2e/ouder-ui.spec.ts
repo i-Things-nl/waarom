@@ -358,3 +358,77 @@ test('terug van OpenRouter zonder gelukte koppeling: melding op de AI-uitleg', a
   await page.getByTestId('toestemming-geven').click();
   await expect(page.getByTestId('ai-koppel-fout')).toHaveCount(0);
 });
+
+test('installatie: gezin maken, herstelkaart met uitleg en controle, daarna het dashboard', async ({ page }) => {
+  const fouten = await open(page, 'sessie=installatie');
+  await expect(page.getByTestId('scherm-installatie')).toBeVisible();
+  await expect(page.getByTestId('installeer')).toBeDisabled();
+  await page.getByTestId('installatiecode').fill('ABCD-1234');
+  await page.getByTestId('gezinsnaam').fill('Gezin Bakker');
+  await page.getByTestId('ouder-naam').fill('Joeri');
+  await page.getByTestId('installeer').click();
+  await expect(page.getByTestId('herstelkaart-uitleg')).toBeVisible();
+  await expect(page.getByTestId('toon-kaart')).toBeDisabled();
+  await page.getByTestId('vink-herstel-begrepen').check();
+  await page.getByTestId('toon-kaart').click();
+  await expect(page.getByTestId('herstelkaart-kaart')).toContainText('Herstelkaart Waarom · Gezin Bakker');
+  await expect(page.getByTestId('herstelcode-tekst').locator('span')).toHaveCount(8);
+  await page.getByTestId('kaart-bewaard').click();
+  await page.getByTestId('groep-3').fill('xxxx');
+  await page.getByTestId('groep-6').fill('yyyy');
+  await page.getByTestId('controleer-kaart').click();
+  await expect(page.getByTestId('groep-fout')).toBeVisible();
+  await page.getByTestId('groep-3').fill('9trb');
+  await page.getByTestId('groep-6').fill('3jza');
+  await page.getByTestId('controleer-kaart').click();
+  await expect(page.getByTestId('dashboard')).toBeVisible();
+  expect(fouten).toEqual([]);
+});
+
+test('inloggen met passkey, herstellen met code en foutmelding in gewone taal', async ({ page }) => {
+  await open(page, 'sessie=uit&authfout=1');
+  await page.getByTestId('login').click();
+  await expect(page.getByTestId('toegang-fout')).toHaveText('Je hebt het inloggen afgebroken. Probeer het nog eens.');
+  await open(page, 'sessie=uit');
+  await page.getByTestId('login').click();
+  await expect(page.getByTestId('dashboard')).toBeVisible();
+  await open(page, 'sessie=uit');
+  await page.getByTestId('naar-herstel').click();
+  await page.getByTestId('herstelcode').fill('kort');
+  await page.getByTestId('herstel').click();
+  await expect(page.getByTestId('toegang-fout')).toContainText('herstelcode klopt niet');
+  await page.getByTestId('herstelcode').fill('K7QM-2XPD-9TRB-4WNF-H6VC-3JZA-8LEY-5SUG');
+  await page.getByTestId('herstel').click();
+  await expect(page.getByTestId('herstelkaart-uitleg')).toBeVisible();
+});
+
+test('uitnodiging: token uit de adresbalk, naam, herstelkaart', async ({ page }) => {
+  await open(page, 'sessie=uit');
+  await page.goto('/ouder/?pauze=0&sessie=uit#uitnodiging=abc123');
+  await page.reload();
+  await expect(page.getByTestId('scherm-uitnodiging')).toBeVisible();
+  expect(page.url()).not.toContain('uitnodiging=');
+  await page.getByTestId('uitnodiging-naam').fill('Mama');
+  await page.getByTestId('uitnodiging-accepteer').click();
+  await expect(page.getByTestId('herstelkaart-uitleg')).toBeVisible();
+});
+
+test('push: uitleg na onboarding, oranje regel bij geweigerd en niet-mogelijk, test en e-mail in instellingen', async ({ page }) => {
+  await open(page, 'push=uit&pushweigert=1');
+  await expect(page.getByTestId('meldingen-regel')).toContainText('Meldingen staan uit');
+  await page.getByTestId('meldingen-oplossen').click();
+  await expect(page.getByTestId('scherm-push-uitleg')).toContainText('Zo hoor je het als er iets ernstigs is');
+  await page.getByTestId('push-aan').click();
+  await expect(page.getByTestId('push-oranje')).toContainText('Meldingen staan uit op dit apparaat');
+  await page.getByTestId('push-verder').click();
+  await expect(page.getByTestId('dashboard')).toBeVisible();
+  await open(page, 'push=niet-mogelijk');
+  await expect(page.getByTestId('meldingen-regel')).toContainText('beginscherm');
+  await expect(page.getByTestId('meldingen-oplossen')).toHaveCount(0);
+  await page.getByTestId('naar-instellingen').click();
+  await page.getByTestId('email').fill('ouder@example.nl');
+  await page.getByTestId('bewaar-email').click();
+  await expect(page.getByTestId('email-bewaard')).toBeVisible();
+  await page.getByTestId('test-meldingen').click();
+  await expect(page.getByTestId('test-uitkomst')).toContainText('Op 1 van de 2 apparaten');
+});

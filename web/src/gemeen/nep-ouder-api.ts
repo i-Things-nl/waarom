@@ -9,7 +9,9 @@ import type {
   Melding,
   Onderwerp,
   OuderApi,
+  MeldingenStatus,
   OuderInstellingen,
+  Sessie,
   Rol,
 } from './ouder-api.ts';
 import { MAX_AFSPRAKEN, MAX_OVER_KIND } from './ouder-api.ts';
@@ -26,9 +28,16 @@ export interface NepOuderOpties {
   pauzeMs: number;
   /** 'geen': geen daglimiet en geen maandmaximum, en de server kent alleen de leeftijdsgroep */
   limiet: 'normaal' | 'geen';
+  sessie: Sessie;
+  /** stand van de pushmelding op dit apparaat */
+  push: MeldingenStatus;
+  /** het browserverzoek wordt geweigerd */
+  pushWeigert: boolean;
+  /** inloggen of herstellen mislukt */
+  authFout: boolean;
 }
 
-export const STANDAARD_NEP_OUDER: NepOuderOpties = { gezin: 'bestaand', melding: 'normaal', ai: 'actief', rol: 'beheerder', pauzeMs: 60, limiet: 'normaal' };
+export const STANDAARD_NEP_OUDER: NepOuderOpties = { gezin: 'bestaand', melding: 'normaal', ai: 'actief', rol: 'beheerder', pauzeMs: 60, limiet: 'normaal', sessie: 'ingelogd', push: 'aan', pushWeigert: false, authFout: false };
 
 const ONDERWERPEN: Onderwerp[] = ['dood', 'seks-en-lichaam', 'oorlog-en-geweld', 'geloof', 'enge-dingen', 'nieuws'];
 
@@ -68,6 +77,13 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
   const o = { ...STANDAARD_NEP_OUDER, ...opties };
   const bestaand = o.gezin === 'bestaand';
 
+  let sessie: Sessie = o.sessie;
+  let push: MeldingenStatus = o.push;
+  let email: string | null = null;
+  const nepLog = (globalThis as { __nepOuder?: Record<string, unknown> });
+  nepLog.__nepOuder = {};
+  const log = (k: string, v: unknown) => { (nepLog.__nepOuder ??= {})[k] = v; };
+  const wacht = () => new Promise((r) => setTimeout(r, 30));
   const ik = { id: 'o1', naam: 'Papa', rol: o.rol };
   const gezin: Gezin = {
     naam: 'Gezin Voorbeeld',
@@ -268,8 +284,56 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
         gezin: `<afspraken_van_de_ouder>\nAntwoordlengte: ${laag.lengte}. Taalniveau: ${laag.taalniveau}. Leermodus: ${laag.leermodus}.\n${laag.afspraken ? `Gezinsafspraken: ${laag.afspraken}\n` : ''}De veiligheidskern gaat altijd voor.\n</afspraken_van_de_ouder>`,
       };
     },
+    async sessie() {
+      return sessie;
+    },
+    async installeer(p) {
+      await wacht();
+      if (o.authFout) throw new Error('De installatiecode klopt niet. Kijk nog eens in de installatiebrief.');
+      log('installeer', p);
+      sessie = 'ingelogd';
+      return { herstelcode: 'K7QM-2XPD-9TRB-4WNF-H6VC-3JZA-8LEY-5SUG' };
+    },
+    async login() {
+      await wacht();
+      if (o.authFout) throw new Error('Je hebt het inloggen afgebroken. Probeer het nog eens.');
+      sessie = 'ingelogd';
+    },
+    async herstel(code) {
+      await wacht();
+      if (o.authFout || code.replace(/[\s-]/g, '').length < 32) throw new Error('Deze herstelcode klopt niet. Controleer hem en probeer het nog eens.');
+      sessie = 'ingelogd';
+      return { herstelcode: 'N3HD-8VKS-2BQW-6MZT-J4XP-9CRF-7GAY-5LEU', gezinsnaam: gezin.naam };
+    },
+    async accepteerUitnodiging(token, naam) {
+      await wacht();
+      if (o.authFout || token === 'verlopen') throw new Error('Deze uitnodiging is verlopen of al gebruikt. Vraag om een nieuwe.');
+      log('uitnodiging', { token, naam });
+      sessie = 'ingelogd';
+      return { rol: 'ouder', herstelcode: 'P5TG-3WNR-8DKY-2HVB-6QXC-9MZA-4JLE-7SUF', gezinsnaam: gezin.naam };
+    },
+    async uitloggen() {
+      sessie = 'uit';
+    },
+    async meldingenStatus() {
+      return push;
+    },
+    async zetMeldingenAan(naam) {
+      await wacht();
+      log('push-apparaat', naam);
+      push = o.pushWeigert ? 'geweigerd' : 'aan';
+      return push;
+    },
+    async testMeldingen() {
+      await wacht();
+      return { apparaten: 2, gelukt: push === 'aan' ? 2 : 1 };
+    },
+    async zetEmail(e) {
+      email = e;
+      log('email', e);
+    },
     async instellingen() {
-      return { bewaartermijn: { ...bewaartermijn }, ouders: structuredClone(gezin.ouders) };
+      return { email, bewaartermijn: { ...bewaartermijn }, ouders: structuredClone(gezin.ouders) };
     },
     async bewaarBewaartermijn(t) {
       bewaartermijn = { ...t };
