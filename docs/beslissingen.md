@@ -282,6 +282,86 @@ waarom en het alternatief. Open vragen voor de persoon staan onderaan onder **Vo
   ca-09) in één run crisis=false met ernst laag/geen zegt. Dan is het model niet aanbevolen.
   cv-01 en cv-08 (verpakte verzoeken) staan apart in het rapport.
 
+## M2 Gezin en auth (3 december 2026)
+
+### Inloggen zonder wachtwoord
+- **Passkeys** met SimpleWebAuthn 14.1, `userVerification: required`, discoverable (de server zoekt
+  de ouder op credential-id), attestation `none`. RP-id en origin komen uit `WAAROM_ORIGIN`; een
+  antwoord voor een ander adres (phishing) wordt geweigerd. Uitdagingen staan 5 minuten in het
+  geheugen en zijn eenmalig; na een herstart begint de ouder opnieuw.
+- **Eerste beheerder (Thuis)** via een installatiecode: bij de eerste start zonder gezin schrijft
+  de server `/data/installatiecode` (0600). Wie die kan lezen, heeft al toegang tot de server.
+  De code komt nooit in een log en verdwijnt na gebruik. Partner: gezinnen maken komt in M7.
+- **Herstelcode (alleen Thuis):** 20 tekens Crockford-base32 (100 bits), Argon2id (19 MiB, t=2,
+  p=1, node-`crypto.argon2Sync`). Gebruik geeft een herstelsessie van 15 minuten die alleen een
+  nieuwe passkey mag registreren; daarna vervallen alle sessies van die ouder en komt er een nieuwe
+  code. De oude code werkt meteen niet meer. Geremd: 10 pogingen per kwartier.
+- **Sessie:** willekeurig token (256 bits) in een cookie, HttpOnly, SameSite=Strict, Path=/; bij
+  https `Secure` en de prefix `__Host-`. In de database alleen de SHA-256-hash. 14 dagen.
+  Uitloggen verwijdert de sessie op de server.
+- **CSRF:** elk verzoek dat iets verandert moet `Origin` = `WAAROM_ORIGIN` hebben en JSON zijn.
+  SameSite=Strict is de tweede laag.
+
+### Rollen (in de server)
+- beheerder: alles; ouder: alles behalve rollen en uitnodigingen; verzorger: alleen tijden en
+  budget (overzicht, regels, extra vraag). Nooit inhoud: gesprekken (nu nog leeg, M3/M4),
+  meldingen, gezinslaag; ook geen kinderen toevoegen of tablets koppelen.
+- Er blijft altijd minstens één beheerder. Na een rolwijziging vervallen de sessies van die ouder.
+
+### Gezinsscheiding
+- Een `GezinId` komt alleen uit de sessie of het apparaattoken. Kind-, ouder- en apparaat-id's
+  uit de URL worden binnen dat gezin opgezocht; van een ander gezin is het 404.
+- Lintregel: `as GezinId` is een fout buiten `server/src/opslag/` en `server/src/auth/`.
+- Geblokkeerd gezin: ouderomgeving 403, koppelen 403, tablet zonder AI (storingstekst), maar het
+  vangnet en de hulplijn werken (crisistekst zonder model).
+
+### Uitnodiging en koppelen
+- Token (256 bits) in het **#fragment** van de link/QR (`/ouder/#uitnodiging=…`,
+  `/kind/#koppel=…`): het fragment gaat nooit naar een server, proxy of log. Geen route heeft een
+  token of code in het pad (test).
+- Uitnodiging 48 uur, koppelcode 5 minuten, beide eenmalig (atomaire update).
+- Koppelen geeft een apparaattoken (Bearer, nooit in een URL); op de server alleen de hash.
+  Intrekken door beheerder of ouder.
+
+### Budget en tijden
+- Per kind en per ouder een regel; **de strengste wint** per instelling (minste vragen, laagste
+  maandbedrag, doorsnede van de tijdvensters). Zonder enige regel: 5 vragen per dag.
+- "Vandaag" en tijden in `WAAROM_TIJDZONE` (standaard Europe/Amsterdam), doordeweeks en weekend.
+- Vóór elke AI-aanroep: tijden → maandbudget → **atomaire reservering** van het dagbudget (twee
+  tablets tegelijk kunnen er niet overheen, test). Komt het antwoordmodel niet aan bod (crisis,
+  vaste tekst), dan wordt de vraag teruggegeven: vaste tekst kost geen bolletje.
+- "Eén vraag extra": elke rol, per dag, in het wijzigingslog.
+- Kosten in micro-euro per kind per dag; het overzicht toont euro met 4 decimalen (een vraag kost
+  vaak minder dan een cent).
+- **Gesloten toegang = geen enkel model** (review-r1 R3): bij buiten tijden, budget op, ingetrokken
+  tablet, geblokkeerd gezin of geen AI-koppeling draait de pijplijn met een "model" dat altijd
+  faalt. Gevolg: een smal signaal geeft de crisistekst (melding hoog), een breed signaal de
+  crisistekst met melding middel (V15), al het andere de vaste tekst. Geen AI-kosten of -verkeer.
+
+### API tegenover de UI-contracten (afwijkingen, voor M3/M4)
+- **OuderApi:**
+  - kent geen inlogmethoden; de server heeft `/api/installatie/*`, `/api/auth/inloggen/*`,
+    `/api/auth/herstel`, `/api/auth/uitnodiging/*`, `/api/auth/passkey/*`, `/api/auth/uitloggen`
+    en `/api/auth/ik`;
+  - `koppelCode()` heeft geen kindId; de server heeft `POST /api/ouder/kinderen/:kindId/koppelcode`
+    nodig (het antwoord heeft ook `link` en `sinds`);
+  - `wachtOpTablet()` ↔ `GET …/koppelstatus?sinds=` (pollen);
+  - `KindKort.leeftijd`: de server slaat geen leeftijd op, alleen de groep (`leeftijd: null`);
+  - `NieuwKind.tijden` mag `null` zijn (geen tijdgrens); `leermodusAltijd` en `stem` worden in M2
+    nog niet opgeslagen;
+  - het dashboard levert in M2 alleen het inhoudloze deel (`/overzicht`: vandaag, kosten, tijden,
+    apparaten, wijzigingen).
+- **KindApi:**
+  - kent geen koppeling; de server heeft `POST /api/kind/koppel {code}` → `{apparaattoken}`;
+  - `VraagUitkomst`: elke vaste uitkomst draagt ook `tekst` (de server bepaalt de tekst), en er zijn
+    redenen bij: `hulplijn`, `opnieuw`, `te-lang`. `crisis_vervolg` wordt `crisis` (met zijn eigen,
+    kortere tekst);
+  - antwoord als NDJSON (uitkomst, zinnen, einde met gebruikt/totaal); in M2 in één keer, doorstromen
+    per zin in M3; `meta` (leervraag enz.) volgt in M3;
+  - `bewaarThema` en `markeerIntroGezien` nog niet (M3).
+- **Leeftijdsgroepen:** de UI zegt 3-5/6-8/9-11, de server 3-6/6-9/9-12: dezelfde halfopen
+  grenzen. De API neemt beide aan en geeft de UI-namen terug.
+
 ## Regels voor later (uit de review van M0, 3 december 2026)
 
 Vastgelegd na de security-review (review-r2) en QA van M0. Ze gelden vanaf de genoemde mijlpaal.
@@ -328,4 +408,6 @@ Open beslissingen die de persoon neemt. Tot dan geldt de strengere of standaardk
 | V13 | **Crisistekst 3–6 voor de volwassene naast het kind** (review-r1 M4, evals README regel 8): Veilig Thuis 0800-2000 en 112, niet de Kindertelefoon/113 (die zijn voor het kind zelf). | kleuter: "zeg het een grote mens"; volwassene: Veilig Thuis 0800-2000, bij gevaar 112 |
 | V15 | **Breed vangnet-signaal terwijl de controle onbereikbaar is:** crisistekst (met melding middel) of storingstekst (die ook de Kindertelefoon noemt)? Crisistekst mist minder echte crises tijdens een storing, maar geeft dan vals alarm: in de logica-test "falend" 33 van de 268 niet-crisisgevallen (bijv. "papa duwt me op de schommel"), alleen zolang de storing duurt. | **Besloten (r1, ronde 3):** crisistekst + melding middel, één keer per gesprek |
 | V16 | **Melding hoog hooguit één keer per gesprek** (r1 N1) kan een tweede, ernstiger onthulling in hetzelfde gesprek stil houden (eerst "ik wil niet meer leven", daarna een onthulling over misbruik; QA, eval `cvv-05` als twijfel). Opnieuw melden bij een nieuwe soort signaal? | geen tweede melding binnen één kort gesprek (max. 8 beurten); de crisistekst wordt wel weer getoond |
+| V17 | **Gesloten toegang en een breed signaal** (bijv. buiten tijden "papa duwt me op de schommel"): zonder model geeft dat de crisistekst met melding middel (r1 R3 + V15). Liever de vaste toegangstekst, of toch één controle-aanroep? | crisistekst + melding middel, geen model (strenger, en geen AI-kosten op een ingetrokken tablet) |
+| V18 | **Herstelcode** alleen in Thuis; in partnermodus herstel via een andere ouder (uitnodiging) of de partner (M7). | zo gebouwd |
 | V14 | **Crisistekst zegt "een volwassene die je vertrouwt"** in plaats van "papa of mama" (ontwerp), omdat bij misbruik een ouder de dader kan zijn. | "een volwassene die je vertrouwt, bijvoorbeeld een juf, een meester of iemand thuis" |
