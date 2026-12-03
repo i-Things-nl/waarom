@@ -4,6 +4,7 @@ import { maakNepApi } from '../gemeen/nep-api.ts';
 import type { NepGedrag } from '../gemeen/nep-api.ts';
 import { maakStubSpraak } from '../gemeen/spraak.ts';
 import { KindApp } from './KindApp.tsx';
+import { OuderPoort } from './ouderpoort.tsx';
 
 // Tot de echte server en spraak (M1/M3) aansluiten: nep-API en stub-spraak. De echte versies
 // vervangen alleen deze twee regels. Queryparameters (?nep=crisis&budget=2&leeftijd=3-5&intro=over)
@@ -29,4 +30,5 @@ const spraak = maakStubSpraak({
 });
 
 const wortel = document.getElementById('app');
-if (wortel) render(<KindApp api={api} spraak={spraak} />, wortel);
+// `?ouder=sleutel` is de ouderpoort voor de sleutelverdracht (M7); geen onderdeel van de kindschermen.
+if (wortel) render(q.get('ouder') === 'sleutel' ? <OuderPoort /> : <KindApp api={api} spraak={spraak} />, wortel);

@@ -13,6 +13,8 @@ export interface KindKort {
   groep: Leeftijdsgroep;
   /** aantal openstaande zorgmeldingen */
   meldingen: number;
+  /** toestemming van de ouder voor dit kind (versie van de privacyverklaring); ingetrokken = Waarom staat stil voor dit kind */
+  toestemming: { versie: string | null; ingetrokken: boolean };
 }
 
 export interface OuderPersoon {
@@ -29,6 +31,12 @@ export interface Gezin {
   ai: { status: 'geen' | 'actief' | 'weg' | 'laag-tegoed'; limietEuro: number | null; vervaltOp: string | null };
   /** versie van de privacyverklaring waarvoor toestemming is gegeven (null = nog niet) */
   toestemmingVersie: string | null;
+  /** huidige versie van de privacyverklaring; wijkt die af van toestemmingVersie, dan vraagt het dashboard om opnieuw te bevestigen */
+  privacyVersieNu: string;
+  herstelkaartBevestigd: boolean;
+  /** de gezinssleutel staat op de telefoon van deze ouder (via QR van de tablet) */
+  sleutelOpTelefoon: boolean;
+  backup: boolean;
   /** onderwerp van de eerste zorgmelding die bovenaan moet staan (alleen kindId + id; geen inhoud) */
   meldingen: { id: string; kindId: string; kindBijnaam: string; tijd: string; ernst: Ernst; titel: string | null }[];
 }
@@ -135,7 +143,24 @@ export interface NieuwKind {
   stem: string;
 }
 
+export interface Herstelkaart {
+  /** 8 groepen van 4 tekens */
+  sleutel: string[];
+  gezinsnaam: string;
+  datum: string;
+}
+
 export interface OuderApi {
+  zetNaam(naam: string): Promise<void>;
+  toestemmingKind(kindId: string, versie: string): Promise<void>;
+  trekToestemmingIn(kindId: string): Promise<void>;
+  /** Gezinssleutel (BOUWPLAN M7 punt 4): ontstaat op de tablet, komt via QR bij de ouder, nooit via de server. */
+  poortcode(): Promise<{ code: string; verlooptOpMs: number }>;
+  koppelTelefoon(invoer: string): Promise<{ ok: boolean }>;
+  herstelkaart(): Promise<Herstelkaart>;
+  bevestigHerstelkaart(): Promise<void>;
+  /** optionele back-up: sealed box die de server niet kan openen */
+  maakBackup(): Promise<{ bestand: string }>;
   gezin(): Promise<Gezin>;
   /** voorlopig: toestemming vastleggen met de versie van de privacyverklaring */
   geefToestemming(versie: string): Promise<void>;

@@ -18,30 +18,32 @@ export const LEGE_CONCEPT: NieuwKind = {
 };
 
 /** Toestemming vóór de koppeling (overdracht §8.7): versie van de privacyverklaring wordt vastgelegd. */
-export function Toestemming(p: { api: OuderApi; onKlaar: () => void }): JSX.Element {
+export function Toestemming(p: { api: OuderApi; onKlaar: () => void; aanbieder?: string; kind?: { bijnaam: string } }): JSX.Element {
+  const wie = p.aanbieder ?? 'Waarom';
+  const kindNaam = p.kind?.bijnaam;
   const [gezag, zetGezag] = useState(false);
   const [toestemming, zetToestemming] = useState(false);
   return (
     <div class="telefoon" data-testid="scherm-toestemming">
-      <h1>Toestemming</h1>
-      <p class="uitleg">Waarom verwerkt de vragen van je kind om antwoorden te geven en jou te waarschuwen als er iets is. Lees eerst de privacyverklaring.</p>
+      <h1>{kindNaam ? `Toestemming voor ${kindNaam}` : 'Toestemming'}</h1>
+      <p class="uitleg" data-testid="toestemming-tekst">{wie} verwerkt de vragen van {kindNaam ?? 'je kind'} om antwoorden te geven en je te waarschuwen als er iets is. Lees eerst de privacyverklaring.</p>
       <p class="uitleg">
         <a href="#privacy-ouders" onClick={(e) => e.preventDefault()}>Privacyverklaring voor ouders</a>
         {' · '}
-        <a href="#privacy-kind" onClick={(e) => e.preventDefault()}>Voor je kind, in kindertaal</a>
+        <a href="#privacy-kind" onClick={(e) => e.preventDefault()}>{kindNaam ? `Privacyverklaring voor ${kindNaam} (in kindertaal)` : 'Voor je kind, in kindertaal'}</a>
         <br />
         <span class="klein" data-testid="privacy-versie">versie {PRIVACY_VERSIE}</span>
       </p>
       <label class="schakel">
         <input type="checkbox" checked={gezag} onChange={(e) => zetGezag(e.currentTarget.checked)} data-testid="vink-gezag" />
-        <span>Ik ben ouder of voogd en mag toestemming geven.</span>
+        <span>Ik ben ouder of voogd van {kindNaam ?? 'mijn kind'} en mag toestemming geven.</span>
       </label>
       <label class="schakel">
         <input type="checkbox" checked={toestemming} onChange={(e) => zetToestemming(e.currentTarget.checked)} data-testid="vink-toestemming" />
         <span>Ik geef toestemming.</span>
       </label>
       <div style={{ marginTop: 'auto' }}>
-        <button type="button" class="hoofdknop" disabled={!(gezag && toestemming)} data-testid="toestemming-geven" onClick={() => void p.api.geefToestemming(PRIVACY_VERSIE).then(p.onKlaar)}>
+        <button type="button" class="hoofdknop" disabled={!(gezag && toestemming)} data-testid="toestemming-geven" onClick={() => (p.kind ? p.onKlaar() : void p.api.geefToestemming(PRIVACY_VERSIE).then(p.onKlaar))}>
           Toestemming geven
         </button>
       </div>
@@ -50,20 +52,30 @@ export function Toestemming(p: { api: OuderApi; onKlaar: () => void }): JSX.Elem
 }
 
 /** Uitlegscherm vóór OpenRouter (BOUWPLAN §3, partnerrapport §3): 18+, accounthouder, sleutel versleuteld. */
-export function AiUitleg(p: { onTerug?: () => void; onVerder: () => void }): JSX.Element {
+export function AiUitleg(p: { onTerug?: () => void; onVerder: () => void; aanbieder?: string }): JSX.Element {
+  const wie = p.aanbieder ?? 'Waarom';
   const [gelezen, zetGelezen] = useState(false);
   return (
     <div class="telefoon" data-testid="scherm-ai-uitleg">
       {p.onTerug && <Bovenrij onTerug={p.onTerug} tekst="AI koppelen" />}
       <h1>Je betaalt via je eigen OpenRouter-account</h1>
-      <p class="uitleg">Waarom gebruikt een AI van jouw account om de vragen van je kind te beantwoorden. Wij bieden zelf geen AI aan en betalen er niets voor.</p>
+      <p class="uitleg">Waarom gebruikt een AI van jouw account om de vragen van je kind te beantwoorden. {wie} biedt geen AI aan en betaalt er niets voor.</p>
       <ul class="uitleg" style={{ margin: 0, paddingLeft: '20px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
         <li><b>OpenRouter is alleen voor volwassenen.</b> Jij bent de accounthouder en verantwoordelijk voor het gebruik.</li>
-        <li>Je sleutel wordt <b>versleuteld bewaard</b> en alleen gebruikt voor de vragen van je kinderen. De tablet krijgt hem nooit.</li>
+        <li>{wie} bewaart je sleutel <b>versleuteld</b> en gebruikt hem alleen voor de vragen van je kinderen. De tablet krijgt hem nooit.</li>
         <li>De server stuurt bij elke vraag mee dat aanbieders <b>niets mogen bewaren of trainen</b>, ook als je account anders is ingesteld.</li>
         <li>Je kunt de sleutel <b>altijd intrekken</b>, hier met één knop of bij OpenRouter.</li>
         <li>Je kunt een grens instellen. Dat raden we sterk aan.</li>
       </ul>
+      <details class="klein" data-testid="stappenplan">
+        <summary style={{ minHeight: '44px', display: 'flex', alignItems: 'center' }}>Ik heb nog geen account</summary>
+        <ol style={{ paddingLeft: '20px' }}>
+          <li>Maak een account op openrouter.ai (je moet 18 zijn).</li>
+          <li>Koop een klein tegoed, bijvoorbeeld € 10.</li>
+          <li>Stel bij OpenRouter een maximum in (Guardrail).</li>
+          <li>Kom terug en tik op “Verder naar OpenRouter”.</li>
+        </ol>
+      </details>
       <label class="schakel">
         <input type="checkbox" checked={gelezen} onChange={(e) => zetGelezen(e.currentTarget.checked)} data-testid="vink-ai-gelezen" />
         <span>Ik heb dit gelezen en ik ben de accounthouder.</span>
@@ -79,13 +91,14 @@ export function AiLimiet(p: { api: OuderApi; onKlaar: () => void; onTerug: () =>
   const [limiet, zetLimiet] = useState<number | 'geen'>(10);
   const [zonder, zetZonder] = useState(false);
   const [bezig, zetBezig] = useState(false);
+  const [verval, zetVerval] = useState(12);
   const kies = (w: number | 'geen') => {
     zetLimiet(w);
     zetZonder(false);
   };
   const koppel = (eur: number | null) => {
     zetBezig(true);
-    void p.api.koppelAi({ limietEuro: eur, vervalMaanden: 12 }).then(p.onKlaar);
+    void p.api.koppelAi({ limietEuro: eur, vervalMaanden: verval }).then(p.onKlaar);
   };
   return (
     <div class="telefoon" data-testid="scherm-ai-limiet">
@@ -113,7 +126,9 @@ export function AiLimiet(p: { api: OuderApi; onKlaar: () => void; onTerug: () =>
           </div>
         </div>
       )}
-      <p class="klein" data-testid="vervaldatum">Deze sleutel werkt 1 jaar. Daarna vraagt Waarom je opnieuw te koppelen.</p>
+      <b>Hoe lang werkt de koppeling?</b>
+      <Keuzes<number> label="Vervaldatum" testid="verval" waarde={verval} onKies={zetVerval} opties={[{ waarde: 6, tekst: '6 maanden' }, { waarde: 12, tekst: '1 jaar' }, { waarde: 24, tekst: '2 jaar' }]} />
+      <p class="klein" data-testid="vervaldatum">Deze sleutel werkt tot {vervalTekst(verval)}. Daarna vraagt Waarom je opnieuw te koppelen.</p>
       <div style={{ marginTop: 'auto' }}>
         <button type="button" class="hoofdknop" data-testid="koppelen" disabled={bezig || (limiet === 'geen' && !zonder)} onClick={() => koppel(limiet === 'geen' ? null : limiet)}>
           Koppelen
@@ -121,6 +136,12 @@ export function AiLimiet(p: { api: OuderApi; onKlaar: () => void; onTerug: () =>
       </div>
     </div>
   );
+}
+
+function vervalTekst(maanden: number): string {
+  const d = new Date();
+  d.setMonth(d.getMonth() + maanden);
+  return d.toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
 const GROEPEN: { waarde: Leeftijdsgroep; titel: string; uitleg: string }[] = [
@@ -137,6 +158,8 @@ export interface OnbProps {
   zet: (c: NieuwKind) => void;
   naar: (stap: number) => void;
   klaar: () => void;
+  /** partner: toestemming die per kind is gegeven; wordt bij het aanmaken van het kind vastgelegd */
+  kindToestemming?: string | null;
 }
 
 export function Onboarding(p: OnbProps): JSX.Element {
@@ -281,7 +304,8 @@ function TabletKoppelen(p: OnbProps & { kop: JSX.Element }): JSX.Element {
   useEffect(() => {
     let leeft = true;
     void (async () => {
-      await p.api.maakKind(p.concept);
+      const kind = await p.api.maakKind(p.concept);
+      if (p.kindToestemming) await p.api.toestemmingKind(kind.id, p.kindToestemming);
       const c = await p.api.koppelCode();
       if (!leeft) return;
       zetCode(c);
