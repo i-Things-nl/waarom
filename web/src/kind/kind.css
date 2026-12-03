@@ -61,7 +61,7 @@ button:focus-visible { outline: 4px solid var(--w-text); outline-offset: 3px; }
 /* Ik hoorde */
 .hoorde { position: absolute; left: 0; right: 0; top: 190px; display: flex; flex-direction: column; align-items: center; gap: 36px; }
 .rustig { margin: 0; max-width: min(820px, calc(100% - 64px)); font-size: 26px; font-weight: 700; line-height: 1.35; text-align: center; opacity: 0.95; }
-.voorlees-fout { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 20; max-width: calc(100% - 64px); padding: 16px 28px; border-radius: 24px; background: var(--w-surface); color: var(--w-surface-text); font-size: 26px; font-weight: 800; text-align: center; }
+.voorlees-fout { pointer-events: none; position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 20; max-width: calc(100% - 64px); padding: 16px 28px; border-radius: 24px; background: var(--w-surface); color: var(--w-surface-text); font-size: 26px; font-weight: 800; text-align: center; }
 .hoorde .kaart { width: min(820px, calc(100% - 64px)); padding: 40px 48px; display: flex; flex-direction: column; gap: 14px; align-items: center; text-align: center; }
 .hoorde .klein { font-size: 26px; font-weight: 800; opacity: 0.75; }
 .hoorde .groot { font-size: 48px; font-weight: 900; line-height: 1.15; }

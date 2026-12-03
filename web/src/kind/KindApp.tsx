@@ -31,6 +31,7 @@ export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
   const eerste = useRef(true);
   const langzaamRef = useRef(false);
   langzaamRef.current = s.langzaam;
+  const leesCrisisRef = useRef<(tekst: string | null, jong: boolean) => void>(() => undefined);
   const leeftijdRef = useRef(s.leeftijd);
   leeftijdRef.current = s.leeftijd;
   /** voorlezen met een vaste melding bij 3–5 als het niet lukt (de tekst staat nog in beeld, maar 3–5 leest niet zelf) */
@@ -41,10 +42,21 @@ export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
       }),
     [spraak],
   );
+  /** de crisistekst regel voor regel: de wachtrij houdt de volgorde en /zin weigert een zin boven 400 tekens */
+  const leesCrisis = (tekst: string | null, jong: boolean) => {
+    for (const regel of voorleesRegels(crisisRegels(tekst, jong), jong)) void lees(regel, false);
+  };
+  leesCrisisRef.current = leesCrisis;
 
   // Laden. Eerst een eventuele koppelcode uit `#koppel=<code>`: eenmalig lezen en meteen uit de adresbalk halen
   // (replaceState, geen herlaad: de microfoontoestemming blijft staan). Daarna het profiel; zonder token het koppelscherm.
   const [laadPoging, zetLaadPoging] = useState(0);
+  // De melding "ik kan niet voorlezen" blijft kort staan en is nooit een blokkade (.voorlees-fout heeft pointer-events: none).
+  useEffect(() => {
+    if (!s.voorleesFout) return;
+    const t = setTimeout(() => dispatch({ t: 'voorleesFoutWeg' }), 8000);
+    return () => clearTimeout(t);
+  }, [s.voorleesFout]);
   useEffect(() => {
     let weg = false;
     const laad = () =>
@@ -102,7 +114,7 @@ export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
         dispatch({ t: 'crisis', tekst: uit.tekst });
         // 3–5 en 6–8: de vraag kwam via spraak, dus de crisistekst vanzelf voorlezen. Vanaf 9 alleen op de knop.
         const l = leeftijdRef.current;
-        if (l === '3-5' || l === '6-8') void lees(voorleesRegels(crisisRegels(uit.tekst, l === '3-5'), l === '3-5').join(' '), false);
+        if (l === '3-5' || l === '6-8') leesCrisisRef.current(uit.tekst, l === '3-5');
         return;
       }
       if (uit.soort === 'vast') return dispatch(uit.vanaf ? { t: 'vast', reden: uit.reden, tekst: uit.tekst, vanaf: uit.vanaf } : { t: 'vast', reden: uit.reden, tekst: uit.tekst });
@@ -362,7 +374,7 @@ export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
           jong={s.leeftijd === '3-5'}
           tekst={s.crisisTekst}
           onTerug={() => dispatch({ t: 'naarStart' })}
-          onLeesVoor={() => void lees(voorleesRegels(crisisRegels(s.crisisTekst, s.leeftijd === '3-5'), s.leeftijd === '3-5').join(' '), false)}
+          onLeesVoor={() => leesCrisis(s.crisisTekst, s.leeftijd === '3-5')}
         />
       )}
 

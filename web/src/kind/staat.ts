@@ -95,6 +95,7 @@ export type Actie =
   | { t: 'luister' }
   | { t: 'gehoord'; tekst: string; smalCrisis?: boolean }
   | { t: 'voorleesFout' }
+  | { t: 'voorleesFoutWeg' }
   | { t: 'geenStem' }
   | { t: 'stopLuisteren' }
   | { t: 'nogEens' }
@@ -150,6 +151,8 @@ export function verwerk(s: Staat, a: Actie): Staat {
       return { ...s, scherm: 'ikHoorde', stem: 'klaar', vraag: a.tekst, geenStem: 0, smalCrisis: a.smalCrisis === true };
     case 'voorleesFout':
       return { ...s, voorleesFout: true };
+    case 'voorleesFoutWeg':
+      return { ...s, voorleesFout: false };
     case 'stopLuisteren':
       return s.stem === 'luistert' ? { ...s, stem: 'klaar' } : s;
     case 'geenStem':

@@ -455,6 +455,11 @@ export function Koppelen(p: { reden: 'geen' | 'ongeldig' | 'verlopen' | 'storing
       <div class="kaart vastkaart">
         <p data-testid="koppel-tekst">{T.koppelen[p.reden]}</p>
       </div>
+      {/* ook een losgekoppelde tablet laat het nummer zien */}
+      <div class="kt" data-testid="kindertelefoon" style={{ color: 'var(--w-text)' }}>
+        <span class="a">{T.ouders.kindertelefoon.vraag}</span>
+        <span class="n">{T.ouders.kindertelefoon.nummer}</span>
+      </div>
       {p.reden === 'storing' && (
         <button type="button" class="knop prim" data-testid="koppel-opnieuw" style={{ height: '120px', padding: '0 56px', fontSize: '30px' }} onClick={p.onOpnieuw}>{T.koppelen.opnieuw}</button>
       )}
