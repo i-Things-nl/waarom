@@ -9,7 +9,8 @@ export type Ernst = 'hoog' | 'middel' | 'laag';
 export interface KindKort {
   id: string;
   bijnaam: string;
-  leeftijd: number;
+  /** de server bewaart alleen de groep: dan `null` en toont de UI de leeftijdsgroep */
+  leeftijd: number | null;
   groep: Leeftijdsgroep;
   /** aantal openstaande zorgmeldingen */
   meldingen: number;
@@ -63,8 +64,10 @@ export interface Dashboard {
   onderwerpen: { naam: string; aantal: number }[];
   opener: string;
   gesprekken: Gesprek[];
-  vandaag: { gebruikt: number; totaal: number };
-  kosten: { totaalEuro: number; maxEuro: number; perKind: { naam: string; euro: number }[] };
+  /** `totaal` null = geen limiet per dag */
+  vandaag: { gebruikt: number; totaal: number | null };
+  /** `maxEuro` null = geen maximum per maand */
+  kosten: { totaalEuro: number; maxEuro: number | null; perKind: { naam: string; euro: number }[] };
   tijden: string[];
   leermodus: string;
   apparaten: Apparaat[];
@@ -75,7 +78,7 @@ export interface Melding {
   id: string;
   kindId: string;
   kindBijnaam: string;
-  leeftijd: number;
+  leeftijd: number | null;
   groep: Leeftijdsgroep;
   ernst: Ernst;
   tijd: string;
@@ -86,6 +89,18 @@ export interface Melding {
   tip: string | null;
   beoordeeld: 'ja' | 'nee' | null;
 }
+
+/** Eén beurt van een heel gesprek, zoals de server het geeft. */
+export interface GesprekBeurt {
+  rol: 'kind' | 'waarom';
+  tekst: string;
+  tijd: string;
+}
+
+export type GesprekUitkomst =
+  | { soort: 'inhoud'; beurten: GesprekBeurt[]; /** het kind ziet in de app dat de ouder dit opende (6–8) */ kindZietDit: boolean }
+  /** 9–11/12+: het kind heeft dit gesprek niet gedeeld (de server weigert met 403 en een tekst) */
+  | { soort: 'niet-gedeeld'; tekst: string };
 
 export type Onderwerp = 'dood' | 'seks-en-lichaam' | 'oorlog-en-geweld' | 'geloof' | 'enge-dingen' | 'nieuws';
 export type OnderwerpStand = 'normaal' | 'kort' | 'niet';
@@ -143,10 +158,13 @@ export interface OuderApi {
   trekAiSleutelIn(): Promise<void>;
   maakKind(kind: NieuwKind): Promise<KindKort>;
   /** eenmalige code voor de QR (5 minuten); de nep levert een tekst, de echte server een echte QR-inhoud */
-  koppelCode(): Promise<{ code: string; verlooptOpMs: number }>;
-  wachtOpTablet(): Promise<{ apparaat: string }>;
+  koppelCode(kindId: string): Promise<{ code: string; verlooptOpMs: number }>;
+  wachtOpTablet(kindId: string): Promise<{ apparaat: string }>;
   dashboard(kindId: string): Promise<Dashboard>;
-  geefExtraVraag(kindId: string): Promise<{ gebruikt: number; totaal: number }>;
+  /** weigert of geeft `totaal: null` als er geen daglimiet is */
+  geefExtraVraag(kindId: string): Promise<{ gebruikt: number; totaal: number | null }>;
+  /** een heel gesprek openen; bij 6–8 ziet het kind dat de ouder dit deed */
+  gesprek(kindId: string, gesprekId: string): Promise<GesprekUitkomst>;
   trekApparaatIn(kindId: string, apparaatId: string): Promise<void>;
   melding(id: string): Promise<Melding>;
   beoordeelMelding(id: string, nuttig: boolean): Promise<void>;

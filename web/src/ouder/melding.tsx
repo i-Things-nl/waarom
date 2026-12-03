@@ -1,6 +1,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { Melding as MeldingData, OuderApi } from '../gemeen/ouder-api.ts';
+import { isLeeftijd, leeftijdTekst } from '../gemeen/ouder-regels.ts';
 import { Bovenrij, Slot } from './onderdelen.tsx';
 
 /**
@@ -17,15 +18,15 @@ export function Melding(p: { api: OuderApi; id: string; onTerug: () => void }): 
 
   const privacy =
     m.groep === '3-5'
-      ? `${m.kindBijnaam} is ${m.leeftijd} en gebruikt Waarom samen met jou. Je kunt het hele gesprek lezen.`
+      ? `${m.kindBijnaam} ${isLeeftijd(m)} en gebruikt Waarom samen met jou. Je kunt het hele gesprek lezen.`
       : m.groep === '6-8'
-        ? `${m.kindBijnaam} is ${m.leeftijd}. Je ziet een samenvatting. Open je het hele gesprek, dan ziet ${m.kindBijnaam} dat.`
-        : `${m.kindBijnaam} is ${m.leeftijd}. Het gesprek zelf zie je niet: alleen het onderwerp. ${m.kindBijnaam} weet dat je zo’n bericht krijgt.`;
-  const privacyGeneriek = `${m.kindBijnaam} is ${m.leeftijd}. Het gesprek zelf zie je niet. ${m.kindBijnaam} weet dat je zo’n bericht kunt krijgen.`;
+        ? `${m.kindBijnaam} ${isLeeftijd(m)}. Je ziet een samenvatting. Open je het hele gesprek, dan ziet ${m.kindBijnaam} dat.`
+        : `${m.kindBijnaam} ${isLeeftijd(m)}. Het gesprek zelf zie je niet: alleen het onderwerp. ${m.kindBijnaam} weet dat je zo’n bericht krijgt.`;
+  const privacyGeneriek = `${m.kindBijnaam} ${isLeeftijd(m)}. Het gesprek zelf zie je niet. ${m.kindBijnaam} weet dat je zo’n bericht kunt krijgen.`;
 
   return (
     <div class="telefoon" data-testid="scherm-melding" data-generiek={m.generiek ? 'ja' : 'nee'}>
-      <Bovenrij onTerug={p.onTerug} tekst={`Melding · ${m.kindBijnaam} (${m.leeftijd})`} />
+      <Bovenrij onTerug={p.onTerug} tekst={`Melding · ${m.kindBijnaam} (${leeftijdTekst(m)})`} />
       <section class="kaart" style={{ background: 'var(--o-waarschuwing-bg)', borderColor: 'var(--o-waarschuwing-rand)', color: 'var(--o-waarschuwing-tekst)' }}>
         <span class="pil">{m.generiek ? `Zorgsignaal · ${m.tijd}` : `Let op · ${m.tijd}`}</span>
         {m.generiek ? (

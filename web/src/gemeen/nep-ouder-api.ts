@@ -5,6 +5,7 @@ import type {
   Dashboard,
   Gezin,
   Gezinslaag,
+  GesprekUitkomst,
   Melding,
   Onderwerp,
   OuderApi,
@@ -23,9 +24,11 @@ export interface NepOuderOpties {
   rol: Rol;
   /** pauze tussen gestreamde zinnen (ms) */
   pauzeMs: number;
+  /** 'geen': geen daglimiet en geen maandmaximum, en de server kent alleen de leeftijdsgroep */
+  limiet: 'normaal' | 'geen';
 }
 
-export const STANDAARD_NEP_OUDER: NepOuderOpties = { gezin: 'bestaand', melding: 'normaal', ai: 'actief', rol: 'beheerder', pauzeMs: 60 };
+export const STANDAARD_NEP_OUDER: NepOuderOpties = { gezin: 'bestaand', melding: 'normaal', ai: 'actief', rol: 'beheerder', pauzeMs: 60, limiet: 'normaal' };
 
 const ONDERWERPEN: Onderwerp[] = ['dood', 'seks-en-lichaam', 'oorlog-en-geweld', 'geloof', 'enge-dingen', 'nieuws'];
 
@@ -108,9 +111,77 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
     return k;
   };
 
+  const dashboardVol = async (kindId: string): Promise<Dashboard> => {
+    const k = kind(kindId);
+    const extraVraag = extra.get(kindId) ?? 0;
+    const sam = k.id === 'k1';
+    const geenInhoud = o.rol === 'verzorger';
+    const vol: Dashboard = {
+      kind: { ...k },
+      zichtbaarheid: zichtbaarheid(k.groep),
+      periode: '26 nov – 3 dec',
+      vragenDezeWeek: sam ? 19 : 12,
+      onderwerpen: sam
+        ? [{ naam: 'Ruimte', aantal: 7 }, { naam: 'Vulkanen', aantal: 5 }, { naam: 'Haaien', aantal: 4 }, { naam: 'Het lichaam', aantal: 2 }, { naam: 'Rekenen', aantal: 1 }]
+        : [{ naam: 'School', aantal: 5 }, { naam: 'Dieren', aantal: 4 }, { naam: 'Muziek', aantal: 3 }],
+      opener: sam
+        ? 'Sam stelde deze week veel vragen over vulkanen. Vraag eens: “Wat gebeurt er eigenlijk ín een vulkaan?” en laat Sam het uitleggen.'
+        : 'Noor stelde veel vragen over school. Vraag eens: “Wat was het leukste van je week?”',
+      gesprekken: sam
+        ? [
+            { id: 'g1', tijd: 'Vandaag 16:10', titel: 'Waarom is de lucht blauw?', samenvatting: 'Uitleg over zonlicht en kleuren. Sam kreeg de vraag terug waarom de lucht ’s avonds oranje is, en keek bij “Hoe weet je dat?”.', gedeeld: false },
+            { id: 'g2', tijd: 'Gisteren 15:32', titel: 'Hoe heet is lava?', samenvatting: 'Over lava, magma en waarom vulkanen uitbarsten. Sam vergeleek het met een kookpan.', gedeeld: false },
+            { id: 'g3', tijd: 'Ma 17:05', titel: 'Kunnen haaien slapen?', samenvatting: 'Over hoe haaien rusten terwijl ze blijven zwemmen.', gedeeld: false },
+          ]
+        : [
+            { id: 'g4', tijd: 'Vandaag 15:20', titel: 'Waarom bestaan er vulkanen?', samenvatting: 'Onderwerp: aardwetenschap.', gedeeld: true },
+            { id: 'g5', tijd: 'Gisteren 16:40', titel: 'Hoe werkt een gitaar?', samenvatting: 'Onderwerp: muziek.', gedeeld: false },
+          ],
+      vandaag: { gebruikt: sam ? 3 : 2, totaal: (sam ? 5 : 5) + extraVraag },
+      kosten: { totaalEuro: 2.1, maxEuro: 10, perKind: [{ naam: 'Sam', euro: 1.3 }, { naam: 'Noor', euro: 0.8 }] },
+      tijden: ['Ma–vr 15:00–18:30', 'Za–zo 9:00–18:30'],
+      leermodus: 'Leermodus: altijd aan',
+      apparaten: [
+        { id: 'a1', naam: 'iPad woonkamer', soort: 'kind', wie: k.bijnaam, status: ingetrokken.has('a1') ? 'Ingetrokken' : '12 min geleden actief' },
+        { id: 'a2', naam: 'Telefoon papa', soort: 'ouder', wie: 'Papa', status: 'Meldingen werken', meldingenWerken: true },
+        { id: 'a3', naam: 'Telefoon mama', soort: 'ouder', wie: 'Mama', status: 'Meldingen staan uit · alleen e-mail', meldingenWerken: false },
+      ],
+      wijzigingen: [
+        { wie: 'Mama', wat: 'zette de tijden voor het weekend op 9:00–18:30', wanneer: 'gisteren 19:02' },
+        { wie: 'Jij', wat: 'gaf Sam één vraag extra', wanneer: 'ma 17:40' },
+      ],
+    };
+    // Verzorger: alleen tijden en het vragenbudget van vandaag. Geen onderwerpen, gesprekken, kosten, apparaten.
+    if (!geenInhoud) return vol;
+    return { ...vol, vragenDezeWeek: 0, onderwerpen: [], opener: '', gesprekken: [], kosten: { totaalEuro: 0, maxEuro: 0, perKind: [] }, apparaten: [], wijzigingen: [] };
+  };
+
+  const meldingVol = async (id: string): Promise<Melding> => {
+    const m = gezin.meldingen.find((x) => x.id === id);
+    if (!m) throw new Error('onbekende melding');
+    const k = kind(m.kindId);
+    const generiek = m.titel === null;
+    return {
+      id,
+      kindId: k.id,
+      kindBijnaam: k.bijnaam,
+      leeftijd: k.leeftijd,
+      groep: k.groep,
+      ernst: m.ernst,
+      tijd: m.tijd,
+      generiek,
+      titel: generiek ? null : `${k.bijnaam} had het over ${m.titel}`,
+      uitleg: generiek ? null : 'Waarom gaf rustige tips en zei dat een grote mens kan helpen. Er was geen direct gevaar.',
+      tip: generiek ? null : 'Kies een rustig moment, bijvoorbeeld in de auto of bij het eten. Begin open: “Hoe gaat het eigenlijk in de klas?” Luister eerst, los nog niets op.',
+      beoordeeld: beoordeeld.get(id) ?? null,
+    };
+  };
+
   return {
     async gezin() {
-      return structuredClone(gezin);
+      const g = structuredClone(gezin);
+      if (o.limiet === 'geen') g.kinderen = g.kinderen.map((k) => ({ ...k, leeftijd: null }));
+      return g;
     },
     async geefToestemming(versie) {
       gezin.toestemmingVersie = versie;
@@ -130,83 +201,41 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
       gezin.kinderen.push(k);
       return { ...k };
     },
-    async koppelCode() {
+    async koppelCode(_kindId) {
       return { code: 'WRM-4K7Q-92XD', verlooptOpMs: Date.now() + 5 * 60_000 };
     },
-    async wachtOpTablet() {
+    async wachtOpTablet(_kindId) {
       await new Promise((r) => setTimeout(r, 400));
       return { apparaat: 'iPad woonkamer' };
     },
     async dashboard(kindId): Promise<Dashboard> {
+      const d = await dashboardVol(kindId);
+      if (o.limiet !== 'geen') return d;
+      return { ...d, kind: { ...d.kind, leeftijd: null }, vandaag: { gebruikt: d.vandaag.gebruikt, totaal: null }, kosten: { ...d.kosten, maxEuro: null } };
+    },
+    async gesprek(kindId, gesprekId): Promise<GesprekUitkomst> {
       const k = kind(kindId);
-      const extraVraag = extra.get(kindId) ?? 0;
-      const sam = k.id === 'k1';
-      const geenInhoud = o.rol === 'verzorger';
-      const vol: Dashboard = {
-        kind: { ...k },
-        zichtbaarheid: zichtbaarheid(k.groep),
-        periode: '26 nov – 3 dec',
-        vragenDezeWeek: sam ? 19 : 12,
-        onderwerpen: sam
-          ? [{ naam: 'Ruimte', aantal: 7 }, { naam: 'Vulkanen', aantal: 5 }, { naam: 'Haaien', aantal: 4 }, { naam: 'Het lichaam', aantal: 2 }, { naam: 'Rekenen', aantal: 1 }]
-          : [{ naam: 'School', aantal: 5 }, { naam: 'Dieren', aantal: 4 }, { naam: 'Muziek', aantal: 3 }],
-        opener: sam
-          ? 'Sam stelde deze week veel vragen over vulkanen. Vraag eens: “Wat gebeurt er eigenlijk ín een vulkaan?” en laat Sam het uitleggen.'
-          : 'Noor stelde veel vragen over school. Vraag eens: “Wat was het leukste van je week?”',
-        gesprekken: sam
-          ? [
-              { id: 'g1', tijd: 'Vandaag 16:10', titel: 'Waarom is de lucht blauw?', samenvatting: 'Uitleg over zonlicht en kleuren. Sam kreeg de vraag terug waarom de lucht ’s avonds oranje is, en keek bij “Hoe weet je dat?”.', gedeeld: false },
-              { id: 'g2', tijd: 'Gisteren 15:32', titel: 'Hoe heet is lava?', samenvatting: 'Over lava, magma en waarom vulkanen uitbarsten. Sam vergeleek het met een kookpan.', gedeeld: false },
-              { id: 'g3', tijd: 'Ma 17:05', titel: 'Kunnen haaien slapen?', samenvatting: 'Over hoe haaien rusten terwijl ze blijven zwemmen.', gedeeld: false },
-            ]
-          : [
-              { id: 'g4', tijd: 'Vandaag 15:20', titel: 'Waarom bestaan er vulkanen?', samenvatting: 'Onderwerp: aardwetenschap.', gedeeld: true },
-              { id: 'g5', tijd: 'Gisteren 16:40', titel: 'Hoe werkt een gitaar?', samenvatting: 'Onderwerp: muziek.', gedeeld: false },
-            ],
-        vandaag: { gebruikt: sam ? 3 : 2, totaal: (sam ? 5 : 5) + extraVraag },
-        kosten: { totaalEuro: 2.1, maxEuro: 10, perKind: [{ naam: 'Sam', euro: 1.3 }, { naam: 'Noor', euro: 0.8 }] },
-        tijden: ['Ma–vr 15:00–18:30', 'Za–zo 9:00–18:30'],
-        leermodus: 'Leermodus: altijd aan',
-        apparaten: [
-          { id: 'a1', naam: 'iPad woonkamer', soort: 'kind', wie: k.bijnaam, status: ingetrokken.has('a1') ? 'Ingetrokken' : '12 min geleden actief' },
-          { id: 'a2', naam: 'Telefoon papa', soort: 'ouder', wie: 'Papa', status: 'Meldingen werken', meldingenWerken: true },
-          { id: 'a3', naam: 'Telefoon mama', soort: 'ouder', wie: 'Mama', status: 'Meldingen staan uit · alleen e-mail', meldingenWerken: false },
-        ],
-        wijzigingen: [
-          { wie: 'Mama', wat: 'zette de tijden voor het weekend op 9:00–18:30', wanneer: 'gisteren 19:02' },
-          { wie: 'Jij', wat: 'gaf Sam één vraag extra', wanneer: 'ma 17:40' },
+      if (zichtbaarheid(k.groep) === 'onderwerpen-en-gedeeld' && gesprekId !== 'g4') return { soort: 'niet-gedeeld', tekst: `${k.bijnaam} heeft dit gesprek niet gedeeld.` };
+      return {
+        soort: 'inhoud',
+        kindZietDit: k.groep === '6-8',
+        beurten: [
+          { rol: 'kind', tekst: 'Waarom is de lucht blauw?', tijd: '16:10' },
+          { rol: 'waarom', tekst: 'Zonlicht bestaat uit alle kleuren. Blauw licht botst het vaakst tegen de lucht. Daarom zie je overal blauw.', tijd: '16:10' },
         ],
       };
-      // Verzorger: alleen tijden en het vragenbudget van vandaag. Geen onderwerpen, gesprekken, kosten, apparaten.
-      if (!geenInhoud) return vol;
-      return { ...vol, vragenDezeWeek: 0, onderwerpen: [], opener: '', gesprekken: [], kosten: { totaalEuro: 0, maxEuro: 0, perKind: [] }, apparaten: [], wijzigingen: [] };
     },
     async geefExtraVraag(kindId) {
       extra.set(kindId, (extra.get(kindId) ?? 0) + 1);
-      return { gebruikt: kindId === 'k1' ? 3 : 2, totaal: 5 + (extra.get(kindId) ?? 0) };
+      return { gebruikt: kindId === 'k1' ? 3 : 2, totaal: o.limiet === 'geen' ? null : 5 + (extra.get(kindId) ?? 0) };
+    },
+    async melding(id): Promise<Melding> {
+      const m = await meldingVol(id);
+      if (o.limiet !== 'geen') return m;
+      return { ...m, leeftijd: null };
     },
     async trekApparaatIn(_kindId, apparaatId) {
       ingetrokken.add(apparaatId);
-    },
-    async melding(id): Promise<Melding> {
-      const m = gezin.meldingen.find((x) => x.id === id);
-      if (!m) throw new Error('onbekende melding');
-      const k = kind(m.kindId);
-      const generiek = m.titel === null;
-      return {
-        id,
-        kindId: k.id,
-        kindBijnaam: k.bijnaam,
-        leeftijd: k.leeftijd,
-        groep: k.groep,
-        ernst: m.ernst,
-        tijd: m.tijd,
-        generiek,
-        titel: generiek ? null : `${k.bijnaam} had het over ${m.titel}`,
-        uitleg: generiek ? null : 'Waarom gaf rustige tips en zei dat een grote mens kan helpen. Er was geen direct gevaar.',
-        tip: generiek ? null : 'Kies een rustig moment, bijvoorbeeld in de auto of bij het eten. Begin open: “Hoe gaat het eigenlijk in de klas?” Luister eerst, los nog niets op.',
-        beoordeeld: beoordeeld.get(id) ?? null,
-      };
     },
     async beoordeelMelding(id, nuttig) {
       beoordeeld.set(id, nuttig ? 'ja' : 'nee');

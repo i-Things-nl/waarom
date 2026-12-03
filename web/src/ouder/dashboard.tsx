@@ -1,7 +1,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { Dashboard as DashboardData, Gezin, KindKort, OuderApi } from '../gemeen/ouder-api.ts';
-import { kindZietInzage } from '../gemeen/ouder-regels.ts';
+import { isLeeftijd, kindZietInzage, leeftijdTekst } from '../gemeen/ouder-regels.ts';
 import { Kaart, Slot, Symbool, Waarschuwing } from './onderdelen.tsx';
 
 export function Kopbalk(p: { gezin: Gezin; actief: string | null; onKind: (id: string) => void; onNieuwKind: () => void; onInstellingen: () => void }): JSX.Element {
@@ -13,7 +13,7 @@ export function Kopbalk(p: { gezin: Gezin; actief: string | null; onKind: (id: s
         <nav class="tabs" aria-label="Kinderen">
           {p.gezin.kinderen.map((k) => (
             <button key={k.id} type="button" class="tab" data-testid={`tab-${k.id}`} aria-current={p.actief === k.id ? 'page' : undefined} onClick={() => p.onKind(k.id)}>
-              {k.bijnaam} · {k.leeftijd}
+              {k.bijnaam} · {leeftijdTekst(k)}
               {k.meldingen > 0 && <span class="stip" role="img" aria-label={`${k.meldingen} melding`} />}
             </button>
           ))}
@@ -34,6 +34,7 @@ export function Dashboard(p: {
   gezin: Gezin;
   kind: KindKort;
   onMelding: (id: string) => void;
+  onGesprek: (id: string) => void;
   onGezinslaag: () => void;
   onAi: () => void;
   onGezinVernieuw: () => void;
@@ -131,7 +132,7 @@ export function Dashboard(p: {
                       <span>{g.samenvatting}</span>
                     </div>
                     {kanLezen ? (
-                      <a href="#heel-gesprek" style={{ alignSelf: 'center' }} data-testid={`heel-${g.id}`} onClick={(e) => e.preventDefault()}>Heel gesprek</a>
+                      <a href="#heel-gesprek" style={{ alignSelf: 'center' }} data-testid={`heel-${g.id}`} onClick={(e) => { e.preventDefault(); p.onGesprek(g.id); }}>Heel gesprek</a>
                     ) : (
                       <span class="klein" style={{ alignSelf: 'center' }} data-testid={`niet-gedeeld-${g.id}`}>{kind.bijnaam} heeft dit gesprek niet gedeeld.</span>
                     )}
@@ -145,7 +146,7 @@ export function Dashboard(p: {
                     ? `Open je een heel gesprek, dan ziet ${kind.bijnaam} in de app dat je het gelezen hebt. Zo blijft het eerlijk.`
                     : d.zichtbaarheid === 'hele-gesprekken'
                       ? `${kind.bijnaam} gebruikt Waarom samen met jou. Je kunt de hele gesprekken lezen.`
-                      : `${kind.bijnaam} is ${kind.leeftijd}. Een heel gesprek zie je alleen als ${kind.bijnaam} het deelt. Bij een zorgmelding krijg je het onderwerp, nooit de woorden.`}
+                      : `${kind.bijnaam} ${isLeeftijd(kind)}. Een heel gesprek zie je alleen als ${kind.bijnaam} het deelt. Bij een zorgmelding krijg je het onderwerp, nooit de woorden.`}
                 </span>
               </div>
             </Kaart>
@@ -154,20 +155,28 @@ export function Dashboard(p: {
           )}
           <aside class="zij">
             <Kaart titel="Vandaag" testid="vandaag">
-              <div class="bolletjes" role="img" aria-label={`${d.vandaag.gebruikt} van ${d.vandaag.totaal} vragen gebruikt`}>
-                {Array.from({ length: Math.min(d.vandaag.totaal, 10) }, (_, i) => <i key={i} class={i < d.vandaag.gebruikt ? '' : 'leeg'} />)}
-                <span style={{ marginLeft: '6px', color: '#3f3e3a' }} data-testid="vandaag-tekst">{d.vandaag.gebruikt} van {d.vandaag.totaal} vragen gebruikt</span>
-              </div>
-              <button type="button" class="knop" style={{ alignSelf: 'flex-start' }} data-testid="extra-vraag" onClick={() => void api.geefExtraVraag(kind.id).then(() => laad())}>Eén vraag extra geven</button>
+              {d.vandaag.totaal === null ? (
+                <span style={{ color: '#3f3e3a' }} data-testid="vandaag-tekst">{d.vandaag.gebruikt} {d.vandaag.gebruikt === 1 ? 'vraag' : 'vragen'} vandaag · geen daglimiet</span>
+              ) : (
+                <>
+                  <div class="bolletjes" role="img" aria-label={`${d.vandaag.gebruikt} van ${d.vandaag.totaal} vragen gebruikt`}>
+                    {Array.from({ length: Math.min(d.vandaag.totaal, 10) }, (_, i) => <i key={i} class={i < d.vandaag.gebruikt ? '' : 'leeg'} />)}
+                    <span style={{ marginLeft: '6px', color: '#3f3e3a' }} data-testid="vandaag-tekst">{d.vandaag.gebruikt} van {d.vandaag.totaal} vragen gebruikt</span>
+                  </div>
+                  <button type="button" class="knop" style={{ alignSelf: 'flex-start' }} data-testid="extra-vraag" onClick={() => void api.geefExtraVraag(kind.id).then(() => laad())}>Eén vraag extra geven</button>
+                </>
+              )}
             </Kaart>
 
             {!alleenBudget && (
             <Kaart titel="AI-kosten deze maand" testid="kosten">
               <div class="rij" style={{ alignItems: 'baseline' }}>
                 <span style={{ fontSize: '28px', fontWeight: 700 }}>€ {d.kosten.totaalEuro.toFixed(2).replace('.', ',')}</span>
-                <span class="klein">van € {d.kosten.maxEuro.toFixed(2).replace('.', ',')}</span>
+                <span class="klein" data-testid="kosten-max">{d.kosten.maxEuro === null ? 'geen maximum ingesteld' : `van € ${d.kosten.maxEuro.toFixed(2).replace('.', ',')}`}</span>
               </div>
-              <div class="balk" role="img" aria-label={`${Math.round((d.kosten.totaalEuro / d.kosten.maxEuro) * 100)} procent van het budget gebruikt`}><div style={{ width: `${(d.kosten.totaalEuro / d.kosten.maxEuro) * 100}%` }} /></div>
+              {d.kosten.maxEuro !== null && d.kosten.maxEuro > 0 && (
+                <div class="balk" role="img" aria-label={`${Math.round((d.kosten.totaalEuro / d.kosten.maxEuro) * 100)} procent van het budget gebruikt`}><div style={{ width: `${Math.min(100, (d.kosten.totaalEuro / d.kosten.maxEuro) * 100)}%` }} /></div>
+              )}
               <span class="klein">{d.kosten.perKind.map((k) => `${k.naam} € ${k.euro.toFixed(2).replace('.', ',')}`).join(' · ')}. Betaald via je eigen OpenRouter-account.</span>
               {ai === 'actief' && <span class="klein goed" data-testid="ai-status">✓ Gekoppeld · maximum € {p.gezin.ai.limietEuro ?? '—'} per maand</span>}
               {rol === 'beheerder' && (
