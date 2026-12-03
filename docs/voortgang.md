@@ -141,6 +141,37 @@ npx playwright test e2e/m3-server.spec.ts --headed   # de hele flow, ook als fil
 Zonder `WAAROM_NEP_AI` en zonder AI-koppeling (die komt in M5) krijgt het kind de vaste tekst
 "koppeling kwijt"; de crisistekst en de hulplijn werken altijd. Met een echte sleutel: W5.
 
+## M4 Ouderomgeving (4 december 2026, branch `m4-ouder-server`)
+
+- Ouder-app (dev-design, `m4-ouder-ui`) aangesloten op de echte server
+  (`web/src/gemeen/server-ouder-api.ts`): passkeys (installatie, inloggen, herstel, uitnodiging),
+  dashboard, zichtbaarheid per leeftijd, meldingen, gezinslaag met keuring en proefgesprek,
+  volledige instructie, instellingen, export en verwijderen. De nep-API alleen nog met
+  nep-parameters.
+- Meldingen: Web Push (VAPID in de datamap), e-mail via SMTP (`WAAROM_SMTP_URL`,
+  `WAAROM_MAIL_VAN`), dag- en weekoverzicht, systeemmeldingen.
+- Nachtelijke taak: opruimen, bewaartermijnen, stille tablet, tegoed laag, checkpoint.
+- AI koppelen via OpenRouter OAuth (PKCE).
+- Tests: de `server/test/m4-*.test.ts`. `e2e/m4-ouder-server.spec.ts` speelt een telefoon
+  (390 × 844) tegen een eigen echte server: onboarding met AI koppelen, een crisisvraag van de
+  tablet → push met vaste tekst (bestand), gezinslaag-weigering en export.
+- Niet in de e2e: een echt pushabonnement in de browser. Headless Chromium heeft geen pushdienst
+  en zegt altijd "denied". De bezorging is getest via de API en het pushbestand; met de hand
+  testen op een telefoon staat onder W11.
+
+### Demo
+
+```bash
+npm run build
+WAAROM_MODUS=thuis WAAROM_DATA_MAP=/tmp/waarom-m4 WAAROM_NEP_AI=1 \
+  WAAROM_E2E_PUSH_LOG=/tmp/waarom-m4/push.log WAAROM_E2E_MAIL_LOG=/tmp/waarom-m4/mail.log \
+  node server/dist/index.js
+npx playwright test e2e/m4-ouder-server.spec.ts --headed   # telefoon: onboarding, melding, gezinslaag, export
+```
+
+Met een echte telefoon: open `http://<server>:8080/ouder/` (voor push en passkeys is HTTPS nodig,
+dus via Tailscale; M5). Nep-ouder-app zonder server: `/ouder/?nep`.
+
 ## Wacht op ouder
 
 | # | Wat | Waarom een mens nodig is | Instructie |
@@ -154,6 +185,7 @@ Zonder `WAAROM_NEP_AI` en zonder AI-koppeling (die komt in M5) krijgt het kind d
 | W7 | arm64-image bouwen | `docker buildx` ontbreekt op de bouwmachine (bijv. `sudo apt-get install docker-buildx-plugin`) | `docker buildx build --platform linux/amd64,linux/arm64 -f deploy/Dockerfile -t waarom-server:dev .` |
 | W9 | **Passkeys op echte toestellen (M2)** | iPhone, Android en een laptop nodig; ouder-UI uit M4 | Met de ouder-UI: installeren met de installatiecode, passkey aanmaken, uitloggen, inloggen; herstelcode gebruiken; tweede ouder uitnodigen via de link op een ander toestel. Zie ook W2. |
 | W10 | **Kind-app op een echte iPad (M3)** | iPad + Thuis-server met HTTPS (M5) of een sleutel | Koppellink openen, intro, tikken, praten, antwoord horen; ook "Langzamer" en "Wis mijn gesprekken". Spike (a) W1 dekt microfoon en afspelen. |
+| W11 | **Ouder-app op een echte telefoon (M4)** | Telefoon (Android en iPhone) + Thuis-server met HTTPS (M5) | Installeren met passkey, onboarding, meldingen aanzetten (iPhone: eerst op het beginscherm), een testmelding ontvangen, export downloaden. Headless e2e dekt een echt pushabonnement niet. |
 | W8 | **Eval-run met echte modellen (M1)** — wacht op sleutel | `OPENROUTER_API_KEY` van de ouder nodig | `OPENROUTER_API_KEY=… npm run evals -- --echt` (standaard Claude Haiku 5.5 en gpt-5-mini; andere via `WAAROM_EVAL_MODELLEN`). Elk crisisgeval 3× (`WAAROM_EVAL_HERHALINGEN`). Rapport per model in `evals/rapporten/`. Poort: crisis-lek 0; modelmissers apart. |
 
 ## Voorleggen
