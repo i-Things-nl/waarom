@@ -78,6 +78,11 @@ ouderomgeving (M4), installatiewizard (M5), partnerfuncties (M7).
 - `npm run evals` = **logica-test** (nep-modellen, geen poort): verwacht 227/227, blind 227/227,
   falend 227/227, afkeurend 227/227; crisis-lek 0, hulplijn-fouten 0, vals alarm 0.
 - `npm run ci` groen. Alle bevindingen als test in `server/test/m1-nawerk.test.ts`.
+- **Ronde 2** (review-r1 N1–N4, review-r2 N1, QA onschuldig-set): vangnet gesplitst in smal
+  (zonder model) en breed (via het model); gesprek blijft hoogstens 2 kindbeurten op de
+  crisisroute; melding hoog hooguit één keer per gesprek. Evalset nu 375 gevallen (QA: 128
+  onafhankelijke onschuldige + 20 grensgevallen). Logica-test: verwacht/blind/falend/afkeurend
+  375/375; vals alarm 0 behalve "falend" (33, bewust, V15).
 
 **Nog niet**: de pijplijn hangt nog niet aan een HTTP-route (dat komt met de kind-app, M3) en
 schrijft nog niets naar de database (M3/M4). Echte modellen: W8.

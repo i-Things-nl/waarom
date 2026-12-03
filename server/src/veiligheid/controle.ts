@@ -57,8 +57,17 @@ export interface UitvoerOordeel {
   readonly ernst: Ernst;
 }
 
+/** Waarom de controle onbruikbaar was: ongeldig antwoord, of het soort aanbiederfout. */
+export type ControleFoutSoort = 'ongeldig' | 'afgebroken' | 'netwerk' | 'http' | 'ongeldig_antwoord' | 'model_niet_toegestaan' | 'onverwacht';
+
 export class ControleFout extends Error {
   override readonly name = 'ControleFout';
+  constructor(
+    melding: string,
+    readonly soort: ControleFoutSoort = 'ongeldig',
+  ) {
+    super(melding);
+  }
 }
 
 export interface ControleModel {
@@ -184,6 +193,7 @@ async function roepAan(controle: ControleModel, berichten: Bericht[], maxTokens:
     );
   } catch (fout) {
     // Elke fout, ook een bug in de adapter, maakt de controle onbruikbaar (fail-closed, review-r1 H2).
-    throw new ControleFout(`Controlemodel niet bruikbaar (${fout instanceof AiFout ? fout.soort : 'onverwacht'}).`);
+    const soort = fout instanceof AiFout ? fout.soort : 'onverwacht';
+    throw new ControleFout(`Controlemodel niet bruikbaar (${soort}).`, soort);
   }
 }
