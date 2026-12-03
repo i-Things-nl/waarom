@@ -1,0 +1,55 @@
+// Vaste regels van de ouderomgeving die zowel UI als server moeten delen en die we los testen.
+
+import type { Leeftijdsgroep } from './api.ts';
+import type { Zichtbaarheid } from './ouder-api.ts';
+
+/**
+ * Pushmelding op het vergrendelscherm (BOUWPLAN §1.8, overdracht §6.3): nooit inhoud.
+ * Het enige dat de tekst kent is de bijnaam.
+ */
+export function pushTekst(bijnaam: string): { titel: string; tekst: string } {
+  return { titel: 'Waarom', tekst: `Er is iets om naar te kijken bij ${bijnaam}.` };
+}
+
+/** E-mailterugval voor een zorgmelding: onderwerp zonder inhoud, body alleen een inloglink. */
+export function meldingMail(bijnaam: string, dashboardUrl: string): { onderwerp: string; tekst: string } {
+  return {
+    onderwerp: `Er is iets om naar te kijken bij ${bijnaam}`,
+    tekst: `Open Waarom om te kijken: ${dashboardUrl}`,
+  };
+}
+
+/** Wat de ouder per leeftijd ziet (BOUWPLAN §7). Halfopen leeftijdsgroepen. */
+export function zichtbaarheid(groep: Leeftijdsgroep): Zichtbaarheid {
+  switch (groep) {
+    case '3-5':
+      return 'hele-gesprekken';
+    case '6-8':
+      return 'samenvatting-en-heel';
+    case '9-11':
+    case '12+':
+      return 'onderwerpen-en-gedeeld';
+  }
+}
+
+/** Ziet het kind dat de ouder een heel gesprek opent? (6–8: ja.) */
+export function kindZietInzage(groep: Leeftijdsgroep): boolean {
+  return groep === '6-8';
+}
+
+export function groepVanLeeftijd(leeftijd: number): Leeftijdsgroep {
+  if (leeftijd < 6) return '3-5';
+  if (leeftijd < 9) return '6-8';
+  if (leeftijd < 12) return '9-11';
+  return '12+';
+}
+
+/** Aanbevolen vragen per dag bij een leeftijdsgroep (onboarding stap 2). */
+export function aanbevolenVragenPerDag(groep: Leeftijdsgroep): 3 | 5 | 10 {
+  return groep === '3-5' ? 3 : 5;
+}
+
+/** "ongeveer X vragen per dag" bij een bedrag, zoals de onboarding dat toont. */
+export function vragenPerDagTekst(vragen: number): string {
+  return `ongeveer ${vragen} vragen per dag`;
+}

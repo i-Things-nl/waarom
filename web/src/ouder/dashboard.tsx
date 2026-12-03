@@ -1,0 +1,213 @@
+import type { JSX } from 'preact';
+import { useEffect, useState } from 'preact/hooks';
+import type { Dashboard as DashboardData, Gezin, KindKort, OuderApi } from '../gemeen/ouder-api.ts';
+import { kindZietInzage } from '../gemeen/ouder-regels.ts';
+import { Kaart, Slot, Symbool, Waarschuwing } from './onderdelen.tsx';
+
+export function Kopbalk(p: { gezin: Gezin; actief: string | null; onKind: (id: string) => void; onNieuwKind: () => void; onInstellingen: () => void }): JSX.Element {
+  return (
+    <header class="kop">
+      <div>
+        <span class="merk"><Symbool />Waarom <span class="klein" style={{ fontWeight: 400 }}>voor ouders</span></span>
+        <nav class="tabs" aria-label="Kinderen">
+          {p.gezin.kinderen.map((k) => (
+            <button key={k.id} type="button" class="tab" data-testid={`tab-${k.id}`} aria-current={p.actief === k.id ? 'page' : undefined} onClick={() => p.onKind(k.id)}>
+              {k.bijnaam} · {k.leeftijd}
+              {k.meldingen > 0 && <span class="stip" role="img" aria-label={`${k.meldingen} melding`} />}
+            </button>
+          ))}
+          <button type="button" class="tab" style={{ color: 'var(--o-tekst-gedempt)' }} data-testid="kind-toevoegen" onClick={p.onNieuwKind}>+ Kind</button>
+        </nav>
+        <button type="button" class="tab" data-testid="naar-instellingen" onClick={p.onInstellingen}>Gezin en instellingen</button>
+        <span style={{ width: '38px', height: '38px', borderRadius: '50%', background: '#1c1c1a', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 600 }} aria-label={`Ingelogd als ${p.gezin.ikBen.naam.toLowerCase()}`}>
+          {p.gezin.ikBen.naam.charAt(0)}
+        </span>
+      </div>
+    </header>
+  );
+}
+
+export function Dashboard(p: {
+  api: OuderApi;
+  gezin: Gezin;
+  kind: KindKort;
+  onMelding: (id: string) => void;
+  onGezinslaag: () => void;
+  onAi: () => void;
+  onGezinVernieuw: () => void;
+}): JSX.Element {
+  const [d, zetD] = useState<DashboardData | null>(null);
+  const [intrekken, zetIntrekken] = useState<string | null>(null);
+  const [sleutelIntrekken, zetSleutel] = useState(false);
+  const { api, kind } = p;
+
+  const laad = () => void api.dashboard(kind.id).then(zetD);
+  useEffect(() => {
+    zetD(null);
+    laad();
+  }, [kind.id]);
+
+  const melding = p.gezin.meldingen[0];
+  const ai = p.gezin.ai.status;
+
+  return (
+    <main class="pagina" data-testid="dashboard" data-kind={kind.id}>
+      {ai === 'weg' && (
+        <div class="banner rood" role="alert" data-testid="banner-ai-weg">
+          <Waarschuwing />
+          <span><strong>Waarom staat stil:</strong> de koppeling met de AI werkt niet. Je kinderen kunnen nu geen vragen stellen.</span>
+          <button type="button" onClick={p.onAi}>Koppeling herstellen</button>
+        </div>
+      )}
+      {ai === 'laag-tegoed' && (
+        <div class="banner geel" data-testid="banner-laag-tegoed">
+          <Waarschuwing />
+          <span>Je tegoed bij OpenRouter is bijna op. Daarna stopt Waarom.</span>
+          <a class="l" href="https://openrouter.ai/credits" rel="noreferrer noopener" target="_blank">Tegoed bekijken</a>
+        </div>
+      )}
+      {melding && (
+        <a class="banner" href="#melding" data-testid="banner-melding" onClick={(e) => { e.preventDefault(); p.onMelding(melding.id); }}>
+          <Waarschuwing />
+          {/* Banner noemt geen onderwerp bij een generiek zorgsignaal */}
+          <span>
+            <strong>Er is iets om naar te kijken bij {melding.kindBijnaam}.</strong>
+            {melding.titel ? ` Onderwerp: ${melding.titel} · ${melding.tijd}` : ` Zorgsignaal · ${melding.tijd}`}
+          </span>
+          <span style={{ flex: 'none', minWidth: 0, fontWeight: 600, textDecoration: 'underline' }}>Bekijken</span>
+        </a>
+      )}
+
+      <div class="kopregel" style={{ justifyContent: 'flex-start', gap: '16px' }}>
+        <h1 style={{ fontSize: '30px' }}>{kind.bijnaam}</h1>
+        <span class="klein">
+          Profiel {kind.groep === '12+' ? '12+' : kind.groep.replace('-', '–')} jaar ·{' '}
+          {d?.zichtbaarheid === 'hele-gesprekken' ? 'je ziet hele gesprekken' : d?.zichtbaarheid === 'samenvatting-en-heel' ? 'je ziet samenvattingen en onderwerpen' : 'je ziet onderwerpen en wat je kind deelt'}
+        </span>
+        <button type="button" class="knop" style={{ marginLeft: 'auto' }} data-testid="naar-gezinslaag" onClick={p.onGezinslaag}>Hoe praat Waarom met {kind.bijnaam}?</button>
+      </div>
+
+      {!d ? (
+        <p class="klein" role="status">Laden…</p>
+      ) : (
+        <div class="kolommen">
+          <div class="hoofd">
+            <Kaart titel="Deze week" groot testid="deze-week">
+              <div class="kopregel" style={{ marginTop: '-30px' }}>
+                <span />
+                <span class="klein">{d.periode} · {d.vragenDezeWeek} vragen</span>
+              </div>
+              <div class="chips">
+                {d.onderwerpen.map((o) => (
+                  <span class="chip" key={o.naam}>{o.naam} <i>· {o.aantal}</i></span>
+                ))}
+              </div>
+              <div class="opener" data-testid="opener">
+                <div>
+                  <b>Gespreksopener</b>
+                  <br />
+                  {d.opener}
+                </div>
+              </div>
+            </Kaart>
+
+            <Kaart titel="Gesprekken" groot testid="gesprekken">
+              <span class="klein" style={{ marginTop: '-12px' }}>Worden na 30 dagen gewist</span>
+              {d.gesprekken.map((g) => {
+                const kanLezen = d.zichtbaarheid !== 'onderwerpen-en-gedeeld' || g.gedeeld;
+                return (
+                  <div class="gesprek" key={g.id} data-testid={`gesprek-${g.id}`}>
+                    <span class="tijd">{g.tijd}</span>
+                    <div class="inhoud">
+                      <b>{g.titel}</b>
+                      <span>{g.samenvatting}</span>
+                    </div>
+                    {kanLezen ? (
+                      <a href="#heel-gesprek" style={{ alignSelf: 'center' }} data-testid={`heel-${g.id}`} onClick={(e) => e.preventDefault()}>Heel gesprek</a>
+                    ) : (
+                      <span class="klein" style={{ alignSelf: 'center' }} data-testid={`niet-gedeeld-${g.id}`}>{kind.bijnaam} heeft dit gesprek niet gedeeld.</span>
+                    )}
+                  </div>
+                );
+              })}
+              <div class="slot" style={{ background: '#f6f5f1' }} data-testid="inzage-uitleg">
+                <Slot />
+                <span>
+                  {kindZietInzage(kind.groep)
+                    ? `Open je een heel gesprek, dan ziet ${kind.bijnaam} in de app dat je het gelezen hebt. Zo blijft het eerlijk.`
+                    : d.zichtbaarheid === 'hele-gesprekken'
+                      ? `${kind.bijnaam} gebruikt Waarom samen met jou. Je kunt de hele gesprekken lezen.`
+                      : `${kind.bijnaam} is ${kind.leeftijd}. Een heel gesprek zie je alleen als ${kind.bijnaam} het deelt. Bij een zorgmelding krijg je het onderwerp, nooit de woorden.`}
+                </span>
+              </div>
+            </Kaart>
+          </div>
+
+          <aside class="zij">
+            <Kaart titel="Vandaag" testid="vandaag">
+              <div class="bolletjes" role="img" aria-label={`${d.vandaag.gebruikt} van ${d.vandaag.totaal} vragen gebruikt`}>
+                {Array.from({ length: Math.min(d.vandaag.totaal, 10) }, (_, i) => <i key={i} class={i < d.vandaag.gebruikt ? '' : 'leeg'} />)}
+                <span style={{ marginLeft: '6px', color: '#3f3e3a' }} data-testid="vandaag-tekst">{d.vandaag.gebruikt} van {d.vandaag.totaal} vragen gebruikt</span>
+              </div>
+              <button type="button" class="knop" style={{ alignSelf: 'flex-start' }} data-testid="extra-vraag" onClick={() => void api.geefExtraVraag(kind.id).then(() => laad())}>Eén vraag extra geven</button>
+            </Kaart>
+
+            <Kaart titel="AI-kosten deze maand" testid="kosten">
+              <div class="rij" style={{ alignItems: 'baseline' }}>
+                <span style={{ fontSize: '28px', fontWeight: 700 }}>€ {d.kosten.totaalEuro.toFixed(2).replace('.', ',')}</span>
+                <span class="klein">van € {d.kosten.maxEuro.toFixed(2).replace('.', ',')}</span>
+              </div>
+              <div class="balk" role="img" aria-label={`${Math.round((d.kosten.totaalEuro / d.kosten.maxEuro) * 100)} procent van het budget gebruikt`}><div style={{ width: `${(d.kosten.totaalEuro / d.kosten.maxEuro) * 100}%` }} /></div>
+              <span class="klein">{d.kosten.perKind.map((k) => `${k.naam} € ${k.euro.toFixed(2).replace('.', ',')}`).join(' · ')}. Betaald via je eigen OpenRouter-account.</span>
+              {ai === 'actief' && <span class="klein goed" data-testid="ai-status">✓ Gekoppeld · maximum € {p.gezin.ai.limietEuro ?? '—'} per maand</span>}
+              <div class="rij">
+                <button type="button" class="knop gevaar" data-testid="sleutel-intrekken" onClick={() => zetSleutel(true)}>Sleutel intrekken</button>
+              </div>
+              {sleutelIntrekken && (
+                <div class="waarsch" role="alertdialog" aria-label="Sleutel intrekken" data-testid="sleutel-modaal">
+                  Waarom kan dan geen vragen meer beantwoorden tot je opnieuw koppelt. Je kunt de sleutel ook bij OpenRouter verwijderen.
+                  <div class="rij" style={{ marginTop: '10px' }}>
+                    <button type="button" class="knop gevaar" data-testid="sleutel-ja" onClick={() => void api.trekAiSleutelIn().then(() => { zetSleutel(false); p.onGezinVernieuw(); })}>Ja, intrekken</button>
+                    <button type="button" class="knop" onClick={() => zetSleutel(false)}>Nee, laat staan</button>
+                  </div>
+                </div>
+              )}
+            </Kaart>
+
+            <Kaart titel="Wanneer werkt Waarom" testid="tijden">
+              {d.tijden.map((t) => <span key={t} style={{ color: '#3f3e3a' }}>{t}</span>)}
+              <span style={{ color: '#3f3e3a' }}>{d.leermodus}</span>
+            </Kaart>
+
+            <Kaart titel="Apparaten" testid="apparaten">
+              {d.apparaten.map((a) => (
+                <div class="apparaat" key={a.id} data-testid={`apparaat-${a.id}`}>
+                  <div class="naam">{a.naam}<span class={a.soort === 'ouder' ? (a.meldingenWerken ? 'goed' : 'let-op') : ''}>{a.soort === 'kind' ? `${a.wie} · ${a.status}` : a.status}</span></div>
+                  {a.soort === 'kind' && a.status !== 'Ingetrokken' && (
+                    intrekken === a.id ? (
+                      <span class="rij">
+                        <button type="button" class="knop gevaar" data-testid={`intrekken-ja-${a.id}`} onClick={() => void api.trekApparaatIn(kind.id, a.id).then(() => { zetIntrekken(null); laad(); })}>Ja, intrekken</button>
+                        <button type="button" class="knop" onClick={() => zetIntrekken(null)}>Nee</button>
+                      </span>
+                    ) : (
+                      <button type="button" class="knop gevaar" data-testid={`intrekken-${a.id}`} onClick={() => zetIntrekken(a.id)}>Intrekken</button>
+                    )
+                  )}
+                  {a.soort === 'ouder' && a.meldingenWerken === false && <a href="#oplossen" style={{ fontSize: '14px' }} onClick={(e) => e.preventDefault()}>Oplossen</a>}
+                </div>
+              ))}
+              <a class="knop blauw" style={{ alignSelf: 'flex-start', textDecoration: 'none' }} href="#koppelen" data-testid="tablet-koppelen" onClick={(e) => e.preventDefault()}>Tablet koppelen (QR)</a>
+            </Kaart>
+
+            <Kaart titel="Wijzigingen" testid="wijzigingen">
+              {d.wijzigingen.map((w) => (
+                <span class="klein" style={{ color: '#3f3e3a' }} key={w.wanneer + w.wat}><strong>{w.wie}</strong> {w.wat} · {w.wanneer}</span>
+              ))}
+              <span class="klein">Zijn jullie het niet eens? Dan geldt de strengste instelling.</span>
+            </Kaart>
+          </aside>
+        </div>
+      )}
+    </main>
+  );
+}

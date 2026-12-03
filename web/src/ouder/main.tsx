@@ -1,13 +1,19 @@
 import { render } from 'preact';
+import { maakNepOuderApi, type NepOuderOpties } from '../gemeen/nep-ouder-api.ts';
+import { OuderApp } from './OuderApp.tsx';
+import './ouder.css';
 
-function OuderApp() {
-  return (
-    <main>
-      <h1>Waarom voor ouders</h1>
-      <p>Hier komt de ouderomgeving.</p>
-    </main>
-  );
-}
+// Tot de echte server (M2/M4) er is: nep-API, gestuurd met queryparameters:
+//   ?gezin=nieuw  leeg gezin (onboarding)   ?melding=generiek  zorgsignaal zonder onderwerp
+//   ?ai=weg|laag-tegoed|geen                 ?pauze=0  geen vertraging in het proefgesprek
+const q = new URLSearchParams(location.search);
+const opties: Partial<NepOuderOpties> = {};
+if (q.get('gezin') === 'nieuw') opties.gezin = 'nieuw';
+if (q.get('melding') === 'generiek') opties.melding = 'generiek';
+const ai = q.get('ai');
+if (ai === 'weg' || ai === 'laag-tegoed' || ai === 'geen' || ai === 'actief') opties.ai = ai;
+const pauze = Number(q.get('pauze'));
+if (q.has('pauze') && Number.isFinite(pauze)) opties.pauzeMs = pauze;
 
 const wortel = document.getElementById('app');
-if (wortel) render(<OuderApp />, wortel);
+if (wortel) render(<OuderApp api={maakNepOuderApi(opties)} />, wortel);
