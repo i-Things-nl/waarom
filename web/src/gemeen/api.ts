@@ -39,20 +39,55 @@ export interface AntwoordMeta {
   onderwerpen: string[];
 }
 
-export type VasteReden = 'buiten-tijden' | 'niet-bespreken' | 'filter' | 'budget-op' | 'storing' | 'geen-microfoon';
+/**
+ * Waarom er een vaste tekst staat. 'geen-microfoon' komt alleen van de app zelf (nooit van de server);
+ * 'hulplijn', 'opnieuw' en 'te-lang' zijn er bij de server-aansluiting bijgekomen.
+ */
+export type VasteReden =
+  | 'buiten-tijden'
+  | 'niet-bespreken'
+  | 'filter'
+  | 'budget-op'
+  | 'storing'
+  | 'geen-microfoon'
+  | 'hulplijn'
+  | 'opnieuw'
+  | 'te-lang';
 
 export type VraagUitkomst =
-  | { soort: 'antwoord'; meta: AntwoordMeta; zinnen: AsyncIterable<string> }
-  /** vaste crisistekst; geen AI, geen bolletje, nooit geblokkeerd */
-  | { soort: 'crisis' }
-  /** vaste tekst zonder AI; kost geen bolletje */
-  | { soort: 'vast'; reden: VasteReden; vanaf?: string };
+  /**
+   * De zinnen komen als stroom (voorlezen start bij de eerste). `meta` volgt pas na de zinnen, omdat die na het
+   * antwoord wordt gemaakt en ook door de uitvoercontrole moet. Een mislukte `meta` breekt het antwoord niet.
+   */
+  | { soort: 'antwoord'; zinnen: AsyncIterable<string>; meta: Promise<AntwoordMeta> }
+  /** vaste crisistekst van de server; geen AI, geen bolletje, nooit geblokkeerd. Leeg of weg: de app gebruikt de eigen tekst. */
+  | { soort: 'crisis'; tekst: string }
+  /** vaste tekst van de server zonder AI; kost geen bolletje. Leeg of weg: de app gebruikt de eigen tekst. */
+  | { soort: 'vast'; reden: VasteReden; tekst: string; vanaf?: string };
+
+/** Er is geen (geldig) apparaattoken: de tablet moet eerst door een ouder worden gekoppeld. */
+export class NietGekoppeld extends Error {
+  constructor() {
+    super('niet-gekoppeld');
+    this.name = 'NietGekoppeld';
+  }
+}
+
+export type KoppelUitkomst = { ok: true } | { ok: false; reden: 'ongeldig' | 'verlopen' | 'storing' };
 
 export interface KindApi {
+  /** weigert met `NietGekoppeld` als de tablet nog niet is gekoppeld */
   profiel(): Promise<KindProfiel>;
   /** bewaart de keuze van werelden en eigen kleuren per kind (server en lokaal) */
   bewaarThema(t: Pick<KindProfiel, 'favorieteWerelden' | 'actieveWereld' | 'eigenKleuren'>): Promise<void>;
   markeerIntroGezien(): Promise<void>;
   /** de bevestigde vraagtekst (na "Ik hoorde: …" → Ja) */
   vraag(tekst: string): Promise<VraagUitkomst>;
+  /**
+   * Koppelt deze tablet met de code uit `#koppel=<code>`. De implementatie bewaart zelf het apparaattoken;
+   * de UI raakt het nooit aan. Daarna weigert `profiel()` niet meer met `NietGekoppeld`.
+   */
+  koppel(code: string): Promise<KoppelUitkomst>;
+  /** wist alle gesprekken van dit kind ("Wis mijn gesprekken"); weigert bij een fout */
+  wisGesprekken(): Promise<void>;
 }

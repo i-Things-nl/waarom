@@ -15,6 +15,22 @@ export const T = {
     geenStemTwee: 'Het lukt nog niet. Vraag het aan een grote mens, of probeer het straks nog eens.',
     denkt: 'Even denken…',
   },
+  koppelen: {
+    geen: 'Deze tablet is nog niet gekoppeld. Vraag een grote mens.',
+    ongeldig: 'Deze koppelcode werkt niet. Vraag een grote mens om een nieuwe.',
+    verlopen: 'Deze koppelcode is verlopen. Vraag een grote mens om een nieuwe.',
+    storing: 'Het koppelen lukte niet. Vraag een grote mens, of probeer het straks nog eens.',
+    opnieuw: 'Probeer nog eens',
+  },
+  wis: {
+    tegel: 'Wis mijn gesprekken',
+    vraag: 'Weg is weg. Alles wat je tot nu toe vroeg, wordt gewist. Zeker weten?',
+    ouders: 'Je ouders zien alleen dát je ze hebt gewist, niet wat erin stond.',
+    ja: 'Ja, wis',
+    nee: 'Nee, laat staan',
+    klaar: 'Je gesprekken zijn gewist.',
+    fout: 'Dat lukte niet. Probeer het straks nog eens.',
+  },
   hoorde: { kop: 'Ik hoorde:', ja: 'Ja, klopt', nogEens: 'Nog eens' },
   voorlezen: { aan: 'Ik lees voor', langzaam: 'Ik lees langzaam voor', klaar: 'Klaar met voorlezen' },
   knoppen: {
@@ -99,6 +115,12 @@ export function vasteTekst(reden: VasteReden, ouders: string, vanaf?: string): s
       return `De vragen zijn voor nu op. Dat beslissen ${ouders}.`;
     case 'storing':
       return `Waarom werkt nu niet. Vraag het aan ${ouders}.`;
+    case 'hulplijn':
+      return 'Praat hierover met een grote mens die je vertrouwt.';
+    case 'opnieuw':
+      return 'Dat lukte niet. Probeer het nog een keer.';
+    case 'te-lang':
+      return 'Dat was een lange vraag. Kun je het korter vragen?';
     case 'geen-microfoon':
       return `Ik kan je niet horen. Vraag ${ouders} om de microfoon aan te zetten.`;
   }

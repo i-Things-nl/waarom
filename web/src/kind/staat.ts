@@ -15,7 +15,8 @@ export type Scherm =
   | 'ouders'
   | 'afgerond'
   | 'crisis'
-  | 'vast';
+  | 'vast'
+  | 'koppelen';
 
 /** de vier standen van de microfoonknop (praat = het antwoord wordt voorgelezen) */
 export type Stem = 'klaar' | 'luistert' | 'denkt' | 'praat';
@@ -30,14 +31,21 @@ export interface Staat {
   vraag: string;
   geenStem: number;
   zinnen: string[];
+  /** komt pas na de zinnen binnen (of nooit, als de server die niet kon maken) */
   meta: AntwoordMeta | null;
+  /** er staat een inhoudelijk antwoord (de meta kan nog onderweg zijn) */
+  antwoord: boolean;
   /** bolletjes die nog beschikbaar zijn */
   over: number;
   budget: number;
   langzaam: boolean;
   hoe: boolean;
   voorlezen: boolean;
-  vast: { reden: VasteReden; vanaf?: string } | null;
+  vast: { reden: VasteReden; vanaf?: string; tekst?: string } | null;
+  /** tekst van de server bij een crisis; leeg = eigen terugvaltekst */
+  crisisTekst: string | null;
+  /** waarom het koppelscherm er staat */
+  koppel: 'geen' | 'ongeldig' | 'verlopen' | 'storing';
   onderwerpen: string[];
   favorieten: WereldId[];
   actief: WereldId;
@@ -54,12 +62,15 @@ export const BEGINSTAAT: Staat = {
   geenStem: 0,
   zinnen: [],
   meta: null,
+  antwoord: false,
   over: 0,
   budget: 5,
   langzaam: false,
   hoe: false,
   voorlezen: false,
   vast: null,
+  crisisTekst: null,
+  koppel: 'geen',
   onderwerpen: [],
   favorieten: ['ruimte'],
   actief: 'ruimte',
@@ -75,11 +86,14 @@ export type Actie =
   | { t: 'stopLuisteren' }
   | { t: 'nogEens' }
   | { t: 'denk' }
-  | { t: 'antwoordBegin'; meta: AntwoordMeta }
+  | { t: 'antwoordBegin' }
+  | { t: 'meta'; meta: AntwoordMeta }
+  | { t: 'gewist' }
+  | { t: 'nietGekoppeld'; reden: 'geen' | 'ongeldig' | 'verlopen' | 'storing' }
   | { t: 'zin'; zin: string }
   | { t: 'voorlezen'; aan: boolean }
-  | { t: 'crisis' }
-  | { t: 'vast'; reden: VasteReden; vanaf?: string }
+  | { t: 'crisis'; tekst?: string }
+  | { t: 'vast'; reden: VasteReden; vanaf?: string; tekst?: string }
   | { t: 'nieuweVraag' }
   | { t: 'afronden' }
   | { t: 'naarStart' }
@@ -124,18 +138,28 @@ export function verwerk(s: Staat, a: Actie): Staat {
     case 'nogEens':
       return { ...s, scherm: 'start', stem: 'luistert' };
     case 'denk':
-      return { ...s, scherm: 'start', stem: 'denkt', zinnen: [], meta: null, hoe: false };
+      return { ...s, scherm: 'start', stem: 'denkt', zinnen: [], meta: null, antwoord: false, hoe: false };
     case 'antwoordBegin':
-      // bolletje gaat pas af bij een inhoudelijk antwoord (besluit uit overdracht §2.1)
-      return { ...s, scherm: 'antwoord', stem: 'praat', meta: a.meta, over: Math.max(0, s.over - 1), onderwerpen: [...new Set([...s.onderwerpen, ...a.meta.onderwerpen])] };
+      // bolletje gaat pas af bij een inhoudelijk antwoord (besluit uit overdracht §2.1): bij de eerste zin
+      return { ...s, scherm: 'antwoord', stem: 'praat', antwoord: true, meta: null, over: Math.max(0, s.over - 1) };
+    case 'meta':
+      return s.antwoord ? { ...s, meta: a.meta, onderwerpen: [...new Set([...s.onderwerpen, ...a.meta.onderwerpen])] } : s;
+    case 'gewist':
+      return { ...s, zinnen: [], meta: null, antwoord: false, vraag: '', onderwerpen: [], hoe: false, terugNaar: 'start', vast: null };
+    case 'nietGekoppeld':
+      return { ...s, scherm: 'koppelen', stem: 'klaar', koppel: a.reden };
     case 'zin':
       return { ...s, zinnen: [...s.zinnen, a.zin] };
     case 'voorlezen':
       return { ...s, voorlezen: a.aan, stem: a.aan ? 'praat' : s.scherm === 'antwoord' ? 'klaar' : s.stem };
     case 'crisis':
-      return { ...s, scherm: 'crisis', stem: 'klaar', voorlezen: false };
-    case 'vast':
-      return { ...s, scherm: 'vast', stem: 'klaar', vast: a.vanaf ? { reden: a.reden, vanaf: a.vanaf } : { reden: a.reden } };
+      return { ...s, scherm: 'crisis', stem: 'klaar', voorlezen: false, crisisTekst: a.tekst?.trim() ? a.tekst : null };
+    case 'vast': {
+      const vast: NonNullable<Staat['vast']> = { reden: a.reden };
+      if (a.vanaf) vast.vanaf = a.vanaf;
+      if (a.tekst?.trim()) vast.tekst = a.tekst;
+      return { ...s, scherm: 'vast', stem: 'klaar', vast };
+    }
     case 'nieuweVraag':
       return s.over > 0 ? { ...s, scherm: 'start', stem: 'klaar', hoe: false, voorlezen: false } : s;
     case 'naarStart':
@@ -147,8 +171,8 @@ export function verwerk(s: Staat, a: Actie): Staat {
     case 'terug': {
       if (s.scherm === 'kleuren') return { ...s, scherm: 'werelden' };
       if (s.terugNaar === 'vast' && s.vast) return { ...s, scherm: 'vast', stem: 'klaar' };
-      if (s.terugNaar === 'antwoord' && s.meta) return { ...s, scherm: 'antwoord', stem: 'klaar' };
-      return { ...s, scherm: s.over === 0 && s.meta ? 'afgerond' : 'start', stem: 'klaar' };
+      if (s.terugNaar === 'antwoord' && s.antwoord) return { ...s, scherm: 'antwoord', stem: 'klaar' };
+      return { ...s, scherm: s.over === 0 && s.antwoord ? 'afgerond' : 'start', stem: 'klaar' };
     }
     case 'langzaam':
       return { ...s, langzaam: !s.langzaam };
