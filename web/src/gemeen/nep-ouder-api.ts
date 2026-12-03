@@ -35,9 +35,11 @@ export interface NepOuderOpties {
   pushWeigert: boolean;
   /** inloggen of herstellen mislukt */
   authFout: boolean;
+  /** toestemming geven wordt door de server geweigerd */
+  toestemmingFout: boolean;
 }
 
-export const STANDAARD_NEP_OUDER: NepOuderOpties = { gezin: 'bestaand', melding: 'normaal', ai: 'actief', rol: 'beheerder', pauzeMs: 60, limiet: 'normaal', sessie: 'ingelogd', push: 'aan', pushWeigert: false, authFout: false };
+export const STANDAARD_NEP_OUDER: NepOuderOpties = { gezin: 'bestaand', melding: 'normaal', ai: 'actief', rol: 'beheerder', pauzeMs: 60, limiet: 'normaal', sessie: 'ingelogd', push: 'aan', pushWeigert: false, authFout: false, toestemmingFout: false };
 
 const ONDERWERPEN: Onderwerp[] = ['dood', 'seks-en-lichaam', 'oorlog-en-geweld', 'geloof', 'enge-dingen', 'nieuws'];
 
@@ -200,6 +202,7 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
       return g;
     },
     async geefToestemming(versie) {
+      if (o.toestemmingFout) throw new Error('Onbekende versie van de privacyverklaring.');
       gezin.toestemmingVersie = versie;
     },
     async koppelAi({ limietEuro, vervalMaanden }) {

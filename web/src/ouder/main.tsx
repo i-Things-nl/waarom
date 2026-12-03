@@ -14,7 +14,7 @@ import './ouder.css';
 //   ?koppelfout=1  melding "Koppelen is niet gelukt" op de AI-uitleg   ?nep  nep zonder verdere opties
 // OpenRouter komt na "AI koppelen" terug met ?code=…&state=…: dat is géén nep-parameter.
 const q = new URLSearchParams(location.search);
-const NEP_PARAMS = ['nep', 'gezin', 'melding', 'ai', 'rol', 'limiet', 'pauze', 'koppelfout', 'sessie', 'push', 'pushweigert', 'authfout'];
+const NEP_PARAMS = ['nep', 'gezin', 'melding', 'ai', 'rol', 'limiet', 'pauze', 'koppelfout', 'sessie', 'push', 'pushweigert', 'authfout', 'toestemmingfout'];
 const metNep = NEP_PARAMS.some((p) => q.has(p));
 
 function nepApi() {
@@ -32,6 +32,7 @@ function nepApi() {
   if (push === 'uit' || push === 'geweigerd' || push === 'niet-mogelijk') opties.push = push;
   if (q.get('pushweigert') === '1') opties.pushWeigert = true;
   if (q.get('authfout') === '1') opties.authFout = true;
+if (q.get('toestemmingfout') === '1') opties.toestemmingFout = true;
   const pauze = Number(q.get('pauze'));
   if (q.has('pauze') && Number.isFinite(pauze)) opties.pauzeMs = pauze;
   return maakNepOuderApi(opties);

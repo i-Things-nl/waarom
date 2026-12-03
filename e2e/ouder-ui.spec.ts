@@ -448,3 +448,13 @@ test('PWA: manifest (standalone, scope /ouder/) en iconen worden geserveerd en z
     expect(r.headers()['content-type'], src).toContain('image/png');
   }
 });
+
+test('toestemming: weigert de server, dan staat de foutmelding er en kan het opnieuw', async ({ page }) => {
+  await open(page, 'gezin=nieuw&toestemmingfout=1');
+  await page.getByTestId('vink-gezag').check();
+  await page.getByTestId('vink-toestemming').check();
+  await page.getByTestId('toestemming-geven').click();
+  await expect(page.getByTestId('toestemming-fout')).toHaveText('Onbekende versie van de privacyverklaring.');
+  await expect(page.getByTestId('toestemming-geven')).toBeEnabled();
+  await expect(page.getByTestId('scherm-toestemming')).toBeVisible();
+});
