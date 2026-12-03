@@ -5,7 +5,7 @@
 // want microfoon en passkeys werken op een tablet alleen via HTTPS.
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { extname, join, normalize, resolve } from 'node:path';
+import { extname, join, normalize, resolve, sep } from 'node:path';
 
 const [mapArg, poortArg = '8090'] = process.argv.slice(2);
 if (!mapArg) {
@@ -25,7 +25,7 @@ const types = {
 createServer((req, res) => {
   const pad = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   let bestand = normalize(join(wortel, pad));
-  if (!bestand.startsWith(wortel)) {
+  if (bestand !== wortel && !bestand.startsWith(wortel + sep)) {
     res.writeHead(403).end();
     return;
   }

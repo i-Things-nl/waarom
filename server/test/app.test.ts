@@ -23,12 +23,12 @@ function maakTestApp(modus: Modus, metWeb = false) {
 }
 
 describe('app', () => {
-  it('gezondheidscheck toont status, modus en versie, zonder cache', async () => {
+  it('gezondheidscheck toont status en modus, geen versie, zonder cache', async () => {
     const { app } = maakTestApp('thuis');
     const res = await app.request('/api/gezondheid');
     expect(res.status).toBe(200);
     expect(res.headers.get('cache-control')).toBe('no-store');
-    expect(await res.json()).toMatchObject({ status: 'ok', modus: 'thuis' });
+    expect(await res.json()).toEqual({ status: 'ok', modus: 'thuis' });
   });
 
   it('zet beveiligingsheaders', async () => {
@@ -47,10 +47,32 @@ describe('app', () => {
       headers: { 'content-type': 'application/json', authorization: 'Bearer GEHEIME-SLEUTEL' },
     });
     const log = regels.join('\n');
-    expect(log).toContain('"pad":"/api/iets"');
+    expect(log).toContain('"route":"/api/*"');
     for (const geheim of ['GEHEIM-TOKEN', 'GEHEIME-VRAAG', 'GEHEIME-SLEUTEL', 'token=']) {
       expect(log).not.toContain(geheim);
     }
+  });
+
+  it('logt het routepatroon, nooit een token uit het pad', async () => {
+    const { app, regels } = maakTestApp('thuis');
+    app.get('/ouder/login/:token', (c) => c.text('ok'));
+    expect((await app.request('/ouder/login/MAGIC-TOKEN-abc123?x=QSECRET')).status).toBe(200);
+    await app.request('/bestaat/niet/GEHEIM-PADDEEL');
+    const log = regels.join('\n');
+    expect(log).toContain('"route":"/ouder/login/:token"');
+    for (const geheim of ['MAGIC-TOKEN-abc123', 'QSECRET', 'GEHEIM-PADDEEL']) expect(log).not.toContain(geheim);
+  });
+
+  it('logt bij een fout alleen het soort fout en de route', async () => {
+    const { app, regels } = maakTestApp('thuis');
+    app.get('/test/kapot/:id', () => {
+      throw new Error('GEHEIME-INHOUD in foutmelding');
+    });
+    expect((await app.request('/test/kapot/TOKEN-IN-PAD')).status).toBe(500);
+    const log = regels.join('\n');
+    expect(log).toContain('"soort":"Error"');
+    expect(log).not.toContain('GEHEIME-INHOUD');
+    expect(log).not.toContain('TOKEN-IN-PAD');
   });
 
   it('serveert kind en ouder; beheer alleen in partnermodus', async () => {
