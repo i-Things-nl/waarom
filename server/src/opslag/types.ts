@@ -138,6 +138,10 @@ export interface Gezinnen {
   maak(naam: string): Gezin;
   haal(id: GezinId): Gezin | undefined;
   aantal(): number;
+  /** Thuis: het enige gezin (of undefined vóór de installatie). In partnermodus altijd undefined. */
+  enige(): GezinId | undefined;
+  /** Blokkeren (partnerbeheer, M7) of weer vrijgeven. Een geblokkeerd gezin krijgt geen AI en geen ouderomgeving. */
+  blokkeer(id: GezinId, geblokkeerd: boolean): boolean;
 }
 
 export interface Kinderen {

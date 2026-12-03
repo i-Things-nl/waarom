@@ -11,11 +11,20 @@ import type { Config } from './config.js';
 import type { Logger } from './logger.js';
 import type { Opslag } from './opslag/index.js';
 import { soortFout } from './procesbewaking.js';
+import { laadPrompts, type Prompts } from './ai/prompts.js';
+import { authRoutes, type AuthAfhankelijkheden } from './routes/auth.js';
+import { kindRoutes, type KindAfhankelijkheden } from './routes/kind.js';
+import { ouderRoutes } from './routes/ouder.js';
 
 export interface AppAfhankelijkheden {
-  readonly config: Pick<Config, 'modus' | 'webMap'>;
+  readonly config: Pick<Config, 'modus' | 'webMap'> & Partial<Pick<Config, 'origin' | 'tijdzone'>>;
   readonly logger: Logger;
   readonly opslag: Opslag;
+  readonly nu?: () => Date;
+  /** Standaard: de prompts uit /prompts. */
+  readonly prompts?: Prompts;
+  readonly ai?: KindAfhankelijkheden['ai'];
+  readonly installatiecode?: AuthAfhankelijkheden['installatiecode'];
 }
 
 /** Webapps per modus. `/beheer` (partnerbeheer, M7) bestaat alleen in partnermodus. */
@@ -23,7 +32,9 @@ export function webappsVoorModus(modus: Config['modus']): readonly string[] {
   return modus === 'partner' ? ['kind', 'ouder', 'beheer'] : ['kind', 'ouder'];
 }
 
-export function maakApp({ config, logger, opslag }: AppAfhankelijkheden): Hono {
+export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts, ai, installatiecode }: AppAfhankelijkheden): Hono {
+  const origin = config.origin ?? 'http://localhost:8080';
+  const tijdzone = config.tijdzone ?? 'Europe/Amsterdam';
   const app = new Hono();
 
   // Request-log: methode, routepatroon, status, duur. Nooit het ruwe pad (daar kunnen tokens in
@@ -77,6 +88,10 @@ export function maakApp({ config, logger, opslag }: AppAfhankelijkheden): Hono {
     // Geen versienummer zonder login (geen fingerprinting); dat komt in de ouderomgeving.
     return c.json({ status: 'ok', modus: opslag.modus });
   });
+
+  app.route('/api', authRoutes({ opslag, logger, origin, nu, ...(installatiecode ? { installatiecode } : {}) }));
+  app.route('/api/ouder', ouderRoutes({ opslag, origin, tijdzone, nu }));
+  app.route('/api/kind', kindRoutes({ opslag, logger, prompts: prompts ?? laadPrompts(), tijdzone, nu, ...(ai ? { ai } : {}) }));
 
   app.all('/api/*', (c) => c.json({ fout: 'Niet gevonden.' }, 404));
 

@@ -22,6 +22,21 @@ export default tseslint.config(
     rules: { 'no-console': 'error' },
   },
   {
+    // Een GezinId ontstaat alleen in de opslag (database) en de auth-laag (sessie, apparaattoken);
+    // nooit uit een verzoek. Elders is `as GezinId` een fout.
+    files: ['server/src/**/*.ts'],
+    ignores: ['server/src/opslag/**', 'server/src/auth/**'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "TSAsExpression > TSTypeReference[typeName.name='GezinId']",
+          message: 'Een GezinId komt alleen uit de sessie of het apparaattoken (auth/) of de opslag.',
+        },
+      ],
+    },
+  },
+  {
     rules: {
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
     },

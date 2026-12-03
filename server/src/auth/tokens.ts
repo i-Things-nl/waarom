@@ -1,0 +1,66 @@
+/**
+ * Tokens, codes en de herstelcode. Op de server staat alleen een hash; de waarde zelf gaat één keer
+ * naar de gebruiker (cookie, QR, link-#fragment of herstelkaart) en nooit in een URL-pad of log.
+ */
+import { argon2Sync, createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+
+/** 256 bits, base64url. Voor sessies, apparaattokens, uitnodigingen en koppelcodes. */
+export function nieuwToken(): string {
+  return randomBytes(32).toString('base64url');
+}
+
+/** SHA-256 volstaat: tokens zijn 256 bits willekeur, niet te raden. */
+export function hashToken(token: string): string {
+  return createHash('sha256').update(token, 'utf8').digest('base64url');
+}
+
+/** Een token moet er als een van ons uitzien voordat we er iets mee doen (lengte en tekens). */
+export function isTokenVorm(waarde: unknown): waarde is string {
+  return typeof waarde === 'string' && /^[A-Za-z0-9_-]{43}$/.test(waarde);
+}
+
+// Crockford base32 zonder I, L, O, U: voorlezen en overtikken zonder verwarring.
+const ALFABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+
+/** Herstelcode voor de herstelkaart: 20 tekens (100 bits), in groepjes van 4. */
+export function nieuweHerstelcode(): string {
+  const bytes = randomBytes(20);
+  let code = '';
+  for (const b of bytes) code += ALFABET[b & 31];
+  return code.match(/.{4}/g)?.join('-') ?? code;
+}
+
+/** Hoofdletters, zonder spaties en streepjes; I/L → 1 en O → 0 zoals Crockford. */
+export function normaliseerHerstelcode(invoer: string): string {
+  return invoer
+    .toUpperCase()
+    .replace(/[\s-]/g, '')
+    .replace(/[IL]/g, '1')
+    .replace(/O/g, '0');
+}
+
+// Argon2id met de OWASP-minimuminstelling (19 MiB, 2 passes, 1 thread).
+const ARGON = { memory: 19456, passes: 2, parallelism: 1, tagLength: 32 } as const;
+
+export function hashHerstelcode(code: string): string {
+  const zout = randomBytes(16);
+  const hash = argon2Sync('argon2id', { message: normaliseerHerstelcode(code), nonce: zout, ...ARGON });
+  return `argon2id$m=${ARGON.memory},t=${ARGON.passes},p=${ARGON.parallelism}$${zout.toString('base64url')}$${hash.toString('base64url')}`;
+}
+
+export function kloptHerstelcode(code: string, opgeslagen: string): boolean {
+  const delen = opgeslagen.split('$');
+  const [soort, parameters, zout, hash] = delen;
+  if (delen.length !== 4 || soort !== 'argon2id' || !parameters || !zout || !hash) return false;
+  const p = Object.fromEntries(parameters.split(',').map((kv) => kv.split('='))) as Record<string, string>;
+  const verwacht = Buffer.from(hash, 'base64url');
+  const berekend = argon2Sync('argon2id', {
+    message: normaliseerHerstelcode(code),
+    nonce: Buffer.from(zout, 'base64url'),
+    memory: Number(p['m']),
+    passes: Number(p['t']),
+    parallelism: Number(p['p']),
+    tagLength: verwacht.length,
+  });
+  return berekend.length === verwacht.length && timingSafeEqual(berekend, verwacht);
+}

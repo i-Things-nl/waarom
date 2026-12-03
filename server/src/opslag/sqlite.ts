@@ -122,6 +122,15 @@ export function openSqliteOpslag(opties: SqliteOpties): Opslag {
       const rij = db.prepare('SELECT count(*) AS n FROM gezin').get();
       return Number(rij?.['n'] ?? 0);
     },
+    blokkeer(id, geblokkeerd) {
+      const r = db.prepare('UPDATE gezin SET geblokkeerd_op = ? WHERE id = ?').run(geblokkeerd ? tijd() : null, id);
+      return Number(r.changes) === 1;
+    },
+    enige() {
+      if (modus !== 'thuis') return undefined;
+      const rij = db.prepare('SELECT id FROM gezin LIMIT 1').get();
+      return rij ? (tekst(rij, 'id') as GezinId) : undefined;
+    },
   };
 
   function maakKinderen(gezinId: GezinId): Kinderen {
