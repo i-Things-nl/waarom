@@ -4,7 +4,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { gezinssleutelLeesbaar } from './opslag/gezinssleutel.js';
+import { gezinssleutel, gezinssleutelLeesbaar } from './opslag/gezinssleutel.js';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -114,14 +114,25 @@ export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts
   // Eén serversleutel voor alle routes; zonder (tests) een sleutel per proces.
   const sleutel = serversleutel ?? randomBytes(32);
 
+  // Review-r2 nit: de gezinssleutel uit M3 wordt bij het starten opnieuw ingepakt, niet via een GET.
+  if (opslag.modus === 'thuis') {
+    const gezinId = opslag.gezinnen.enige();
+    if (gezinId) {
+      try {
+        gezinssleutel(opslag.voorGezin(gezinId), sleutel, false);
+      } catch {
+        logger.fout('gezinssleutel niet te openen met deze serversleutel (/data/secret); gesprekken worden niet bewaard', {});
+      }
+    }
+  }
+
   app.get('/api/gezondheid', (c) => {
     // Geen versienummer zonder login (geen fingerprinting); dat komt in de ouderomgeving.
     // Review-r2 L2(c): een gezinssleutel die niet te openen is (andere serversleutel) is een storing,
     // geen stille toestand: de gesprekken worden dan niet bewaard.
     const gezinId = opslag.modus === 'thuis' ? opslag.gezinnen.enige() : undefined;
-    if (gezinId && !gezinssleutelLeesbaar(opslag.voorGezin(gezinId), sleutel)) {
-      return c.json({ status: 'fout', reden: 'De gezinssleutel is niet te openen met deze serversleutel (/data/secret).', modus: opslag.modus }, 503);
-    }
+    // Zonder login alleen 'fout' (review-r2 nit: geen details zonder login); de reden staat in het log.
+    if (gezinId && !gezinssleutelLeesbaar(opslag.voorGezin(gezinId), sleutel)) return c.json({ status: 'fout', modus: opslag.modus }, 503);
     return c.json({ status: 'ok', modus: opslag.modus });
   });
 

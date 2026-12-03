@@ -36,12 +36,17 @@ export function gezinssleutel(g: GezinOpslag, serversleutel: Uint8Array, maakAan
   return sleutel;
 }
 
-/** Voor de gezondheidscheck: is de gezinssleutel (als die er is) te openen? */
+/** Voor de gezondheidscheck: is de gezinssleutel (als die er is) te openen? Schrijft niets. */
 export function gezinssleutelLeesbaar(g: GezinOpslag, serversleutel: Uint8Array): boolean {
-  try {
-    gezinssleutel(g, serversleutel, false);
-    return true;
-  } catch {
-    return false;
+  const blob = g.gesprekken?.sleutel();
+  if (!blob) return true;
+  for (const [sleutel, ctx] of [[subsleutel(serversleutel), context(g.gezinId)], [serversleutel, oudeContext(g.gezinId)]] as const) {
+    try {
+      ontsleutel(sleutel, blob, ctx);
+      return true;
+    } catch {
+      /* volgende vorm */
+    }
   }
+  return false;
 }

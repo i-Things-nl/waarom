@@ -272,13 +272,24 @@ describe('M3-nawerk: gezinssleutel (review-r2 L2)', () => {
     expect(gezinssleutel(env.g, env.serversleutel)).toEqual(Buffer.from(oudeSleutel));
   });
 
+  it('migratie gebeurt bij het starten van de app, niet via de gezondheidscheck (r2 nit)', async () => {
+    const env = omgeving();
+    env.g.gesprekken?.zetSleutelAlsLeeg(versleutel(env.serversleutel, new Uint8Array(32).fill(9), `gezinssleutel|${env.gezinId}`));
+    const oud = Buffer.from(env.g.gesprekken?.sleutel() as Uint8Array);
+    expect((await env.app.request('/api/gezondheid')).status).toBe(200);
+    expect(Buffer.from(env.g.gesprekken?.sleutel() as Uint8Array).equals(oud)).toBe(true);
+    maakApp({ config: { modus: 'thuis', webMap: undefined, origin: 'http://localhost:8080', tijdzone: 'Europe/Amsterdam' }, logger: maakLogger('fout', () => {}), opslag: env.opslag, serversleutel: env.serversleutel, prompts });
+    expect(Buffer.from(env.g.gesprekken?.sleutel() as Uint8Array).equals(oud)).toBe(false);
+    expect(gezinssleutel(env.g, env.serversleutel, false)).toEqual(Buffer.alloc(32, 9));
+  });
+
   it('niet te openen (andere serversleutel) → gezondheidscheck 503, geen stille toestand', async () => {
     const env = omgeving();
     expect((await env.app.request('/api/gezondheid')).status).toBe(200);
     env.g.gesprekken?.zetSleutelAlsLeeg(versleutel(new Uint8Array(32).fill(1), new Uint8Array(32), `gezinssleutel-v1|${env.gezinId}`));
     const res = await env.app.request('/api/gezondheid');
     expect(res.status).toBe(503);
-    expect(await res.json()).toMatchObject({ status: 'fout' });
+    expect(await res.json()).toEqual({ status: 'fout', modus: 'thuis' });
   });
 });
 
