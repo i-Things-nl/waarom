@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { Gezin, NieuwKind, OuderApi } from '../gemeen/ouder-api.ts';
 import { Dashboard, Kopbalk } from './dashboard.tsx';
 import { Gezinslaag, Proefgesprek, Volledig } from './gezinslaag.tsx';
+import { Gesprek } from './gesprek.tsx';
 import { Instellingen } from './instellingen.tsx';
 import { Melding } from './melding.tsx';
 import { AiLimiet, AiUitleg, LEGE_CONCEPT, Onboarding, Toestemming } from './onboarding.tsx';
@@ -14,6 +15,7 @@ type Scherm =
   | { s: 'onboarding'; stap: number }
   | { s: 'dashboard' }
   | { s: 'melding'; id: string }
+  | { s: 'gesprek'; id: string }
   | { s: 'gezinslaag' }
   | { s: 'proef' }
   | { s: 'instructie' }
@@ -64,6 +66,8 @@ export function OuderApp({ api }: { api: OuderApi }): JSX.Element {
           klaar={() => void ververs().then((g) => { zetConcept(LEGE_CONCEPT); zetKindId(g.kinderen[g.kinderen.length - 1]?.id ?? null); zetScherm({ s: 'dashboard' }); })}
         />
       );
+    case 'gesprek':
+      return kind ? <Gesprek api={api} kind={kind} id={scherm.id} onTerug={() => zetScherm({ s: 'dashboard' })} /> : <main class="telefoon">Geen kind.</main>;
     case 'melding':
       return <Melding api={api} id={scherm.id} onTerug={naarDashboard} />;
     case 'instellingen':
@@ -87,6 +91,7 @@ export function OuderApp({ api }: { api: OuderApi }): JSX.Element {
             gezin={gezin}
             kind={kind}
             onMelding={(id) => zetScherm({ s: 'melding', id })}
+            onGesprek={(id) => zetScherm({ s: 'gesprek', id })}
             onGezinslaag={() => zetScherm({ s: 'gezinslaag' })}
             onAi={() => zetScherm({ s: 'ai-uitleg' })}
             onGezinVernieuw={() => void ververs()}

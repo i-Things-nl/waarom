@@ -37,6 +37,16 @@ export function kindZietInzage(groep: Leeftijdsgroep): boolean {
   return groep === '6-8';
 }
 
+/** "8" als de leeftijd bekend is, anders de groep ("6–8"). */
+export function leeftijdTekst(k: { leeftijd: number | null; groep: Leeftijdsgroep }): string {
+  return k.leeftijd !== null ? String(k.leeftijd) : k.groep.replace('-', '–');
+}
+
+/** "is 8" of "zit in leeftijdsgroep 6–8": past in "Sam … en gebruikt Waarom". */
+export function isLeeftijd(k: { leeftijd: number | null; groep: Leeftijdsgroep }): string {
+  return k.leeftijd !== null ? `is ${k.leeftijd}` : `zit in leeftijdsgroep ${k.groep.replace('-', '–')}`;
+}
+
 export function groepVanLeeftijd(leeftijd: number): Leeftijdsgroep {
   if (leeftijd < 6) return '3-5';
   if (leeftijd < 9) return '6-8';

@@ -281,11 +281,11 @@ function TabletKoppelen(p: OnbProps & { kop: JSX.Element }): JSX.Element {
   useEffect(() => {
     let leeft = true;
     void (async () => {
-      await p.api.maakKind(p.concept);
-      const c = await p.api.koppelCode();
+      const nieuw = await p.api.maakKind(p.concept);
+      const c = await p.api.koppelCode(nieuw.id);
       if (!leeft) return;
       zetCode(c);
-      const a = await p.api.wachtOpTablet();
+      const a = await p.api.wachtOpTablet(nieuw.id);
       if (leeft) zetApparaat(a.apparaat);
     })();
     return () => {

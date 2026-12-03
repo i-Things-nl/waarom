@@ -313,3 +313,33 @@ test('rol beheerder: ziet sleutel, rollen en verwijderen', async ({ page }) => {
   await expect(page.getByTestId('rollen')).toBeVisible();
   await expect(page.getByTestId('verwijder-start')).toBeVisible();
 });
+
+test('geen limiet en alleen de leeftijdsgroep (zoals de server die geeft): geen kapotte getallen, geen balk', async ({ page }) => {
+  const fouten = await open(page, 'limiet=geen');
+  await expect(page.getByTestId('tab-k1')).toContainText('Sam · 6–8');
+  await expect(page.getByTestId('vandaag-tekst')).toContainText('geen daglimiet');
+  await expect(page.getByTestId('extra-vraag')).toHaveCount(0);
+  await expect(page.getByTestId('kosten-max')).toHaveText('geen maximum ingesteld');
+  await expect(page.getByTestId('kosten')).not.toContainText('NaN');
+  await expect(page.getByTestId('kosten')).not.toContainText('Infinity');
+  await expect(page.getByTestId('kosten').locator('.balk')).toHaveCount(0);
+  // de zorgmelding zegt de groep in plaats van een leeftijd
+  await page.getByTestId('banner-melding').click();
+  await expect(page.getByTestId('melding-privacy')).toContainText('zit in leeftijdsgroep 9–11');
+  expect(fouten).toEqual([]);
+});
+
+test('heel gesprek openen: 6–8 met "het kind ziet dit", 9–11 alleen als gedeeld', async ({ page }) => {
+  const fouten = await open(page);
+  await page.getByTestId('heel-g1').click();
+  await expect(page.getByTestId('scherm-gesprek')).toBeVisible();
+  await expect(page.getByTestId('gesprek-kind-ziet')).toContainText('Sam ziet in de app dat je dit gesprek hebt gelezen');
+  await expect(page.getByTestId('beurt-0')).toContainText('Waarom is de lucht blauw?');
+  await expect(page.getByTestId('beurt-1')).toContainText('Daarom zie je overal blauw.');
+  await page.getByTestId('terug').click();
+  await page.getByTestId('tab-k2').click();
+  await page.getByTestId('heel-g4').click();
+  await expect(page.getByTestId('beurt-0')).toBeVisible();
+  await expect(page.getByTestId('gesprek-kind-ziet')).toHaveCount(0);
+  expect(fouten).toEqual([]);
+});
