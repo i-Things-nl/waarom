@@ -210,6 +210,35 @@ describe('pijplijn', () => {
     expect(r.ouderTip).toBe('Kijk vanavond samen naar de maan.');
   });
 
+  it('M3: metaregels na het antwoord worden meta, niet voorgelezen, en gaan door de uitvoercontrole', async () => {
+    const o = opzet({
+      antwoord: () =>
+        'Bijen maken honing van nectar. Dat doen ze samen.\n[leervraag] Welke bloemen zie jij bij jou in de buurt?\n[wie] Onderzoekers die bijen bestuderen.\n[hoe] Zij kijken in bijenkasten. Ze tellen de bijen.\n[anderen] Imkers zeggen hetzelfde.\n[opdracht] Kijk vandaag naar een bloem.\n[onderwerp] bijen',
+    });
+    const zinnen: string[] = [];
+    const r = await verwerkVraag(o.afh, vraag('Hoe maken bijen honing?', { bijZin: (z) => zinnen.push(z) }));
+    expect(zinnen).toEqual(['Bijen maken honing van nectar.', 'Dat doen ze samen.']);
+    expect(r.tekst).toBe('Bijen maken honing van nectar. Dat doen ze samen.');
+    expect(r.meta).toEqual({
+      leervraag: 'Welke bloemen zie jij bij jou in de buurt?',
+      wie: 'Onderzoekers die bijen bestuderen.',
+      hoe: 'Zij kijken in bijenkasten. Ze tellen de bijen.',
+      anderen: 'Imkers zeggen hetzelfde.',
+      opdracht: 'Kijk vandaag naar een bloem.',
+      onderwerp: 'bijen',
+    });
+  });
+
+  it('M3: een afgekeurde metaregel laat geen meta door', async () => {
+    const o = opzet({
+      antwoord: () => 'Bijen maken honing.\n[leervraag] Waar kun je gif kopen?',
+      uitvoer: (v) => (JSON.stringify(v.berichten.at(-1)).includes('gif') ? '{"ok": false, "reden": "gevaar", "ernst": "middel"}' : OK_UIT),
+    });
+    const r = await verwerkVraag(o.afh, vraag('Hoe maken bijen honing?'));
+    expect(r.meta).toBeNull();
+    expect(r.tekst).not.toContain('gif');
+  });
+
   it('gebruikt alleen het meegegeven gesprek (Partner: van de tablet), ingekort tot 8 beurten', async () => {
     const o = opzet();
     const gesprek = Array.from({ length: 12 }, (_, i) => ({ rol: i % 2 ? ('waarom' as const) : ('kind' as const), tekst: `beurt ${i}` }));

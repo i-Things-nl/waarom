@@ -2,7 +2,7 @@
  * SQLite-implementatie van de opslaginterface (`node:sqlite`, ingebouwd in Node 24: geen native
  * module, dus probleemloos multi-arch).
  */
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import type { Modus } from '../config.js';
 import { maakApparaten, maakKindInstellingen, maakOuders, maakRegels, maakToegang, maakVerbruik, maakWijzigingen } from './gezin-sqlite.js';
@@ -10,7 +10,9 @@ import { leesMigraties, STANDAARD_MIGRATIEMAP, voerMigratiesUit } from './migrat
 import {
   LEEFTIJDSGROEPEN,
   OpslagFout,
+  type GesprekId,
   type Gesprekken,
+  type Meldingen,
   type Gezin,
   type GezinId,
   type Gezinnen,
@@ -94,6 +96,10 @@ export function openSqliteOpslag(opties: SqliteOpties): Opslag {
     controleerModus(db, modus);
     voerMigratiesUit(db, leesMigraties(opties.migratieMap ?? STANDAARD_MIGRATIEMAP, modus));
     vergrendelModus(db, modus);
+    // Ouders van vóór migratie 0004 krijgen eenmalig een willekeurige WebAuthn user.id (review-r2 L2).
+    for (const rij of db.prepare('SELECT id FROM ouder WHERE webauthn_id IS NULL').all()) {
+      db.prepare('UPDATE ouder SET webauthn_id = ? WHERE id = ? AND webauthn_id IS NULL').run(randomBytes(16).toString('base64url'), String(rij['id']));
+    }
   } catch (fout) {
     db.close();
     throw fout;
@@ -180,6 +186,80 @@ export function openSqliteOpslag(opties: SqliteOpties): Opslag {
         const rij = db.prepare('SELECT count(*) AS n FROM gesprek WHERE gezin_id = ?').get(gezinId);
         return Number(rij?.['n'] ?? 0);
       },
+      lopend(kindId, na) {
+        const rij = db
+          .prepare(
+            `SELECT g.id FROM gesprek g JOIN bericht b ON b.gesprek_id = g.id AND b.gezin_id = g.gezin_id
+             WHERE g.gezin_id = ? AND g.kind_id = ? AND b.tijd >= ? ORDER BY b.tijd DESC LIMIT 1`,
+          )
+          .get(gezinId, kindId, na);
+        return rij ? (String(rij['id']) as GesprekId) : undefined;
+      },
+      start(kindId) {
+        const id = randomUUID() as GesprekId;
+        db.prepare('INSERT INTO gesprek (id, gezin_id, kind_id, gestart_op) VALUES (?, ?, ?, ?)').run(id, gezinId, kindId, tijd());
+        return id;
+      },
+      voegToe(gesprekId, rol, inhoud) {
+        db.prepare('INSERT INTO bericht (id, gezin_id, gesprek_id, rol, inhoud_versleuteld, tijd) VALUES (?, ?, ?, ?, ?, ?)').run(
+          randomUUID(),
+          gezinId,
+          gesprekId,
+          rol,
+          inhoud,
+          tijd(),
+        );
+      },
+      laatste(gesprekId, n) {
+        const rijen = db
+          .prepare(`SELECT rol, inhoud_versleuteld FROM bericht WHERE gezin_id = ? AND gesprek_id = ? AND rol IN ('kind', 'waarom') ORDER BY tijd DESC, rowid DESC LIMIT ?`)
+          .all(gezinId, gesprekId, n);
+        return rijen.reverse().map((x) => ({ rol: x['rol'] === 'kind' ? 'kind' : 'waarom', inhoud: x['inhoud_versleuteld'] as Uint8Array }));
+      },
+      wisVanKind(kindId) {
+        const uit = db.prepare('DELETE FROM gesprek WHERE gezin_id = ? AND kind_id = ?').run(gezinId, kindId);
+        // secure_delete staat aan; de WAL kan nog oude pagina's bevatten, dus meteen wegschrijven.
+        db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+        return Number(uit.changes);
+      },
+      sleutel() {
+        const rij = db.prepare('SELECT sleutel_versleuteld FROM gezin_sleutel WHERE gezin_id = ?').get(gezinId);
+        return rij ? (rij['sleutel_versleuteld'] as Uint8Array) : undefined;
+      },
+      zetSleutelAlsLeeg(versleuteld) {
+        db.prepare('INSERT OR IGNORE INTO gezin_sleutel (gezin_id, sleutel_versleuteld, gemaakt_op) VALUES (?, ?, ?)').run(gezinId, versleuteld, tijd());
+      },
+      vervangSleutel(oud, nieuw) {
+        // Alleen als er nog precies de oude staat (geen race met een andere aanroep).
+        db.prepare('UPDATE gezin_sleutel SET sleutel_versleuteld = ? WHERE gezin_id = ? AND sleutel_versleuteld = ?').run(nieuw, gezinId, oud);
+      },
+    };
+  }
+
+  function maakMeldingen(gezinId: GezinId): Meldingen {
+    return {
+      voegToe(m) {
+        db.prepare('INSERT INTO melding (id, gezin_id, kind_id, categorie, ernst, tijd, samenvatting_versleuteld, gesprek_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
+          randomUUID(),
+          gezinId,
+          m.kindId,
+          m.categorie,
+          m.ernst,
+          tijd(),
+          m.samenvatting,
+          m.gesprekId,
+        );
+      },
+      hoogsteZorgsignaal(gesprekId) {
+        const rij = db
+          .prepare(`SELECT max(CASE ernst WHEN 'hoog' THEN 2 WHEN 'middel' THEN 1 ELSE 0 END) AS n FROM melding WHERE gezin_id = ? AND gesprek_id = ? AND categorie = 'zorgsignaal'`)
+          .get(gezinId, gesprekId);
+        const n = Number(rij?.['n'] ?? 0);
+        return n === 2 ? 'hoog' : n === 1 ? 'middel' : null;
+      },
+      aantal(kindId) {
+        return Number(db.prepare('SELECT count(*) AS n FROM melding WHERE gezin_id = ? AND kind_id = ?').get(gezinId, kindId)?.['n'] ?? 0);
+      },
     };
   }
 
@@ -201,6 +281,7 @@ export function openSqliteOpslag(opties: SqliteOpties): Opslag {
         wijzigingen: maakWijzigingen(db, gezinId, tijd),
         instellingen: maakKindInstellingen(db, gezinId, tijd),
         gesprekken: modus === 'thuis' ? maakGesprekken(gezinId) : undefined,
+        meldingen: maakMeldingen(gezinId),
       };
     },
     sluit() {

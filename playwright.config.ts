@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
@@ -13,6 +13,10 @@ process.env['WAAROM_E2E_POORT'] ??= execFileSync(
   { encoding: 'utf8' },
 ).trim();
 const POORT = Number(process.env['WAAROM_E2E_POORT']);
+// Piper voor de echte stem: WAAROM_PIPER_MAP, anders de spike-cache als die er is (CI zonder Piper: alleen tekst).
+const spikePiper = join(import.meta.dirname, 'docs/spikes/d-piper/.cache');
+const PIPER = process.env['WAAROM_PIPER_MAP'] ?? (existsSync(join(spikePiper, 'piper', 'piper')) ? spikePiper : undefined);
+if (PIPER) process.env['WAAROM_PIPER_MAP'] = PIPER;
 // Elke run een verse datamap, zodat de rooktest ook de eerste start (sleutel, migraties) dekt.
 const dataMap = process.env['WAAROM_E2E_DATA_MAP'] ?? mkdtempSync(join(tmpdir(), 'waarom-e2e-'));
 process.env['WAAROM_E2E_DATA_MAP'] = dataMap;
@@ -30,7 +34,15 @@ export default defineConfig({
     baseURL: `http://127.0.0.1:${POORT}`,
     trace: 'retain-on-failure',
   },
-  projects: [{ name: 'ipad', use: { ...iPad, browserName: 'chromium' } }],
+  projects: [
+    {
+      name: 'ipad',
+      use: {
+        ...iPad,
+        browserName: 'chromium',
+      },
+    },
+  ],
   webServer: {
     command: 'node server/dist/index.js',
     url: `http://127.0.0.1:${POORT}/api/gezondheid`,
@@ -46,6 +58,9 @@ export default defineConfig({
       WAAROM_DATA_MAP: dataMap,
       WAAROM_WEB_MAP: 'web/dist',
       WAAROM_LOGNIVEAU: 'waarschuwing',
+      // M3: nep-AI en nep-spraakherkenning op de server (geen netwerk); de stem is echt als Piper er is.
+      WAAROM_NEP_AI: '1',
+      ...(PIPER ? { WAAROM_PIPER_MAP: PIPER } : {}),
     },
   },
 });

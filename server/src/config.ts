@@ -33,6 +33,10 @@ export interface Config {
    * serve/Funnel). Leeg = X-Forwarded-For negeren. Alleen voor de remmen (review-r2 H1).
    */
   readonly vertrouwdeProxies: readonly string[];
+  /** Map met Piper (`piper/piper` en de stemmen); leeg/afwezig = geen stem (de app toont dan alleen tekst). */
+  readonly piperMap: string | undefined;
+  /** Alleen voor e2e en demo's: nep-AI en nep-spraak voor elk gezin. Nooit in productie. */
+  readonly nepAi: boolean;
 }
 
 export class ConfigFout extends Error {
@@ -119,9 +123,13 @@ export function leesConfig(env: Omgeving): Config {
     if (!/^[0-9a-fA-F:.]+$/.test(p)) fouten.push(`WAAROM_VERTROUWDE_PROXIES: "${p}" is geen IP-adres.`);
   }
 
+  const piperMap = leesTekst(env, 'WAAROM_PIPER_MAP');
+  const nepAi = leesTekst(env, 'WAAROM_NEP_AI') === '1';
+  if (nepAi && env['NODE_ENV'] === 'production') fouten.push('WAAROM_NEP_AI is alleen voor tests en kan niet in productie.');
+
   if (fouten.length > 0 || modus === undefined) {
     throw new ConfigFout(`Waarom start niet: de configuratie klopt niet.\n- ${fouten.join('\n- ')}`);
   }
 
-  return { modus, dataMap, poort, host, webMap, logNiveau, origin, tijdzone, vertrouwdeProxies };
+  return { modus, dataMap, poort, host, webMap, logNiveau, origin, tijdzone, vertrouwdeProxies, piperMap, nepAi };
 }

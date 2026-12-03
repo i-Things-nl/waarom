@@ -294,6 +294,8 @@ describe('QA M2 via HTTP', () => {
     const { b } = await installeer(env);
     const { token } = await kindEnTablet(env, b, { ...KIND, vragenPerDag: 1 });
     for (let i = 0; i < 3; i++) await vraagKind(env, token, 'Ik wil niet meer leven.');
+    // M3 (G1): binnen hetzelfde gesprek blijft het kind bewust op de crisisroute; een nieuw gesprek niet.
+    env.klok.nu = new Date(env.klok.nu.getTime() + 31 * 60_000);
     const nu = await vraagKind(env, token, 'Hoe werkt een vliegtuig?');
     expect((nu.uitkomst as { soort?: string }).soort).toBe('antwoord');
   });

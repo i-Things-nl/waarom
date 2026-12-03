@@ -333,6 +333,7 @@ describe('budget en tijden in de server', () => {
     expect(env.ai.aanroepen).toBe(voor);
 
     expect((await b.vraag('POST', `/api/ouder/kinderen/${kindId}/extra-vraag`, {})).json).toEqual({ gebruikt: 2, totaal: 3 });
+    env.klok.nu = new Date(env.klok.nu.getTime() + 31 * 60_000); // nieuw gesprek (G1)
     expect((await stelVraag(env, token, 'Waarom is de lucht blauw?')).uitkomst['soort']).toBe('antwoord');
     expect((await stelVraag(env, token, 'Nog eentje?')).uitkomst['reden']).toBe('budget-op');
   });
@@ -342,6 +343,7 @@ describe('budget en tijden in de server', () => {
     const { b } = await installeer(env);
     const { token } = await kindMetTablet(env, b);
     await stelVraag(env, token, 'Ik wil dood.');
+    env.klok.nu = new Date(env.klok.nu.getTime() + 31 * 60_000); // nieuw gesprek (G1)
     expect((await stelVraag(env, token, 'Wat eet een egel?')).einde).toMatchObject({ gebruikt: 1 });
   });
 
@@ -688,5 +690,39 @@ describe('M2-nawerk r2 en QA', () => {
     expect((await stelVraag(env, token, 'Wat eet een egel?')).uitkomst['vanaf']).toBe('morgen 07:00');
     env.klok.nu = new Date('2026-12-05T06:30:00.000Z'); // zaterdag 07:30
     expect((await stelVraag(env, token, 'Wat eet een egel?')).uitkomst['vanaf']).toBe('08:00');
+  });
+});
+
+describe('r2-restpunten', () => {
+  it('IPv6 remt per /64, IPv4 per adres, ::ffff:-adressen als IPv4', async () => {
+    const { remSleutel } = await import('../src/auth/client.js');
+    expect(remSleutel('2001:db8:1:2:aaaa::1')).toBe('2001:db8:1:2::/64');
+    expect(remSleutel('2001:db8:1:2:bbbb:cccc:dddd:eeee')).toBe('2001:db8:1:2::/64');
+    expect(remSleutel('2001:db8::1')).toBe('2001:db8:0:0::/64');
+    expect(remSleutel('::ffff:192.0.2.7')).toBe('192.0.2.7');
+    expect(remSleutel('192.0.2.7')).toBe('192.0.2.7');
+  });
+
+  it('inloggen heeft geen globaal plafond: veel clients samen sluiten een ander niet buiten', async () => {
+    const env = omgeving('thuis', { clientAdres: (c) => c.req.header('x-test-client') ?? 'x' });
+    for (let i = 0; i < 1100; i++) await browser(env).vraag('POST', '/api/auth/inloggen/start', {}, { 'x-test-client': `10.1.${i >> 8}.${i & 255}` });
+    expect((await browser(env).vraag('POST', '/api/auth/inloggen/start', {}, { 'x-test-client': '10.9.9.9' })).status).toBe(200);
+  }, 60_000);
+
+  it('oude ouders zonder webauthn_id krijgen er bij het openen één', async () => {
+    const { tijdelijkeMap } = await import('./hulp.js');
+    const { join } = await import('node:path');
+    const bestand = join(tijdelijkeMap(), 'w.db');
+    const eerst = openSqliteOpslag({ modus: 'thuis', bestand });
+    const g = eerst.voorGezin(eerst.gezinnen.maak('G').id);
+    const o = g.ouders.voegToe('beheerder', 'O');
+    eerst.sluit();
+    const { DatabaseSync } = await import('node:sqlite');
+    const db = new DatabaseSync(bestand);
+    db.prepare('UPDATE ouder SET webauthn_id = NULL').run();
+    db.close();
+    const daarna = openSqliteOpslag({ modus: 'thuis', bestand });
+    expect(daarna.voorGezin(g.gezinId).ouders.haal(o.id)?.webauthnId).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    daarna.sluit();
   });
 });

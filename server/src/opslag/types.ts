@@ -20,6 +20,7 @@ export type GezinId = Gemerkt<string, 'GezinId'>;
 export type KindId = Gemerkt<string, 'KindId'>;
 export type OuderId = Gemerkt<string, 'OuderId'>;
 export type ApparaatId = Gemerkt<string, 'ApparaatId'>;
+export type GesprekId = Gemerkt<string, 'GesprekId'>;
 
 export const ROLLEN = ['beheerder', 'ouder', 'verzorger'] as const;
 export type Rol = (typeof ROLLEN)[number];
@@ -160,6 +161,36 @@ export interface Kinderen {
  */
 export interface Gesprekken {
   aantal(): number;
+  /** Het lopende gesprek van dit kind: het nieuwste met een bericht op of na `na` (ISO). */
+  lopend(kindId: KindId, na: string): GesprekId | undefined;
+  start(kindId: KindId): GesprekId;
+  voegToe(gesprekId: GesprekId, rol: 'kind' | 'waarom', inhoudVersleuteld: Uint8Array): void;
+  /** De laatste `n` berichten van een gesprek, oudste eerst (nog versleuteld). */
+  laatste(gesprekId: GesprekId, n: number): { rol: 'kind' | 'waarom'; inhoud: Uint8Array }[];
+  /** Wist alle gesprekken van een kind en schrijft de WAL weg; geeft het aantal gesprekken. */
+  wisVanKind(kindId: KindId): number;
+  /** De gezinssleutel, versleuteld met de serversleutel. */
+  sleutel(): Uint8Array | undefined;
+  /** Zet de sleutel alleen als er nog geen is (twee verzoeken tegelijk: de eerste wint). */
+  zetSleutelAlsLeeg(versleuteld: Uint8Array): void;
+  /** Pakt de gezinssleutel opnieuw in (migratie), alleen als de oude er nog staat. */
+  vervangSleutel(oud: Uint8Array, nieuw: Uint8Array): void;
+}
+
+export interface NieuweMelding {
+  readonly kindId: KindId;
+  readonly categorie: string;
+  readonly ernst: 'laag' | 'middel' | 'hoog';
+  readonly gesprekId: GesprekId | null;
+  /** Versleuteld (Thuis: gezinssleutel); in partnermodus null tot de sealed box (M7). */
+  readonly samenvatting: Uint8Array | null;
+}
+
+export interface Meldingen {
+  voegToe(m: NieuweMelding): void;
+  /** Hoogste crisismelding (`zorgsignaal`) in dit gesprek, voor het al-gemeld-niveau (review-r1 R4). */
+  hoogsteZorgsignaal(gesprekId: GesprekId): 'middel' | 'hoog' | null;
+  aantal(kindId: KindId): number;
 }
 
 export interface Ouders {
@@ -179,6 +210,8 @@ export interface Ouders {
    * pas verbruikt als de nieuwe passkey er is, en slaagt dat maar één keer (review-r2 M1).
    */
   vervangHerstelcode(ouderId: OuderId, oudeHash: string, nieuweHash: string): boolean;
+  /** Herstel afronden in één transactie: code vervangen (CAS) én de nieuwe passkey opslaan. */
+  herstelMetPasskey(ouderId: OuderId, oudeHash: string, nieuweHash: string, passkey: Omit<Passkey, 'ouderId' | 'gezinId'>): boolean;
 }
 
 export interface Apparaten {
@@ -233,6 +266,7 @@ export interface GezinOpslag {
   readonly instellingen: KindInstellingen;
   /** `undefined` in partnermodus: daar bestaat geen gespreksopslag op de server. */
   readonly gesprekken: Gesprekken | undefined;
+  readonly meldingen: Meldingen;
 }
 
 /**
