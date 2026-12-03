@@ -30,7 +30,12 @@ const GRENZEN = { gesprekkenDagen: [1, 365], meldingenDagen: [7, 730], verbruikM
 export function instellingenRoutes(app: Hono<{ Variables: AuthVariabelen }>, h: OuderHulp, a: InstellingenAfhankelijkheden): void {
   app.get('/instellingen', (c) => {
     const g = h.gezin(c);
-    return c.json({ bewaartermijn: bewaartermijn(g), ouders: g.ouders.lijst().map((o) => ({ id: o.id, naam: o.weergavenaam, rol: o.rol })) });
+    return c.json({
+      bewaartermijn: bewaartermijn(g),
+      ouders: g.ouders.lijst().map((o) => ({ id: o.id, naam: o.weergavenaam, rol: o.rol })),
+      // Alleen je eigen e-mailadres.
+      email: g.ouders.haal(c.get('ouder').ouderId)?.email ?? null,
+    });
   });
 
   app.put('/bewaartermijn', h.beheer, async (c) => {

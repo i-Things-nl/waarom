@@ -348,6 +348,8 @@ export interface PushAbonnementen {
   zet(ouderId: OuderId, a: { endpoint: string; p256dh: string; auth: string }, apparaatNaam: string): void;
   lijst(): PushAbonnement[];
   verwijder(endpoint: string): void;
+  /** Ouderapparaat met zijn abonnement weg. */
+  verwijderApparaat(id: ApparaatId): void;
   /** Ouderapparaten voor het dashboard. */
   apparaten(): { id: ApparaatId; ouderId: OuderId; naam: string; laatstGezien: string | null }[];
 }

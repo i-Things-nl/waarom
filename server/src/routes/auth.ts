@@ -115,6 +115,9 @@ export function authRoutes({ opslag, logger, origin, nu, installatiecode, client
   };
 
   // --- Installatie (Thuis, eerste beheerder) ---------------------------------------------------
+  /** Moet de eerste ouder nog installeren? (Thuis, nog geen gezin, code aanwezig.) */
+  app.get('/installatie/status', (c) => c.json({ nodig: opslag.gezinnen.aantal() === 0 && Boolean(installatiecode?.hash()) }));
+
   app.post('/installatie/start', async (c) => {
     const hash = installatiecode?.hash();
     if (!hash || opslag.gezinnen.aantal() > 0) return c.json({ fout: 'Waarom is al ingesteld.' }, 409);

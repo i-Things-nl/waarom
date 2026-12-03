@@ -10,6 +10,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@simplewebauthn/browser": "14.0.0",
     "preact": "11.2.0"
   },
   "devDependencies": {

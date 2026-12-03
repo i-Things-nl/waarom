@@ -308,6 +308,9 @@ export function maakPush(db: DatabaseSync, gezinId: GezinId, tijd: () => string)
       const r = db.prepare('SELECT apparaat_id FROM push_abonnement WHERE gezin_id = ? AND endpoint = ?').get(gezinId, endpoint);
       if (r) db.prepare('DELETE FROM apparaat WHERE id = ? AND gezin_id = ?').run(t(r, 'apparaat_id'), gezinId);
     },
+    verwijderApparaat(id) {
+      db.prepare("DELETE FROM apparaat WHERE id = ? AND gezin_id = ? AND soort = 'ouder'").run(id, gezinId);
+    },
     apparaten() {
       return db
         .prepare("SELECT a.id, a.ouder_id, a.naam, a.laatst_gezien FROM apparaat a WHERE a.gezin_id = ? AND a.soort = 'ouder' AND a.ingetrokken_op IS NULL ORDER BY a.gemaakt_op")

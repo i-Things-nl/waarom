@@ -26,7 +26,7 @@ describe('M4 instellingen', () => {
     const r = await env.anna.vraag('GET', '/export?formaat=json');
     expect(r.status).toBe(200);
     const d = r.json as { ouders: { naam: string; email: string | null }[]; kinderen: { gesprekken: { berichten: { tekst: string }[] | null; onderwerpen: string[] }[] }[]; aiKoppeling: Record<string, unknown> };
-    expect(d.ouders[0]).toMatchObject({ naam: 'Anna', email: 'anna@example.nl' });
+    expect(d.ouders.find((o) => o.naam === 'Anna')).toMatchObject({ email: 'anna@example.nl' });
     expect(d.kinderen[0]!.gesprekken[0]!.berichten!.map((b) => b.tekst)).toEqual(['Wat eet een egel?', 'Een egel eet insecten. Ook slakken en wormen.']);
     expect(d.kinderen[0]!.gesprekken[0]!.onderwerpen).toEqual(['egels']);
     expect(Object.keys(d.aiKoppeling)).not.toContain('sleutel');

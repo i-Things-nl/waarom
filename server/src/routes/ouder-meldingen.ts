@@ -40,6 +40,16 @@ export function meldingRoutes(app: Hono<{ Variables: AuthVariabelen }>, h: Ouder
     return c.json({ ok: true });
   });
 
+  /** Een ouderapparaat (push) intrekken: je eigen, of als beheerder elk. */
+  app.delete('/ouder-apparaten/:apparaatId', h.inhoud, (c) => {
+    const g = h.gezin(c);
+    const a = g.push.apparaten().find((x) => x.id === (c.req.param('apparaatId') as string));
+    if (!a || (a.ouderId !== c.get('ouder').ouderId && c.get('ouder').rol !== 'beheerder')) return h.fout(c, 404, 'Niet gevonden.');
+    g.push.verwijderApparaat(a.id);
+    h.log(c, `Meldingen uitgezet op ${a.naam}`);
+    return c.json({ ok: true });
+  });
+
   /** "Werken meldingen?": een vaste testmelding naar je eigen apparaten. */
   app.post('/push/test', h.inhoud, async (c) => {
     if (!bezorger?.push) return h.fout(c, 503, 'Pushmeldingen zijn op deze server niet ingesteld.');
