@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>Waarom – kind-app</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;800;900&amp;display=swap">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+button{font-family:inherit;cursor:pointer}
+@keyframes wq-pulse{0%{transform:scale(1);opacity:.55}100%{transform:scale(1.35);opacity:0}}
+@keyframes wq-bar{0%,100%{transform:scaleY(.35)}50%{transform:scaleY(1)}}
+@keyframes wq-spin{to{transform:rotate(360deg)}}
+@keyframes wq-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
+.wq-ring{animation:wq-pulse 1.4s ease-out infinite}
+.wq-bar{animation:wq-bar .9s ease-in-out infinite;transform-origin:center}
+.wq-bar2{animation-delay:.15s}.wq-bar3{animation-delay:.3s}.wq-bar4{animation-delay:.45s}.wq-bar5{animation-delay:.6s}
+.wq-spin{animation:wq-spin 1.6s linear infinite}
+.wq-breathe{animation:wq-breathe 4s ease-in-out infinite}
+@media (prefers-reduced-motion: reduce){.wq-ring,.wq-bar,.wq-spin,.wq-breathe{animation:none}}
+</style>
+</helmet>
+<div style="width: 1180px; height: 820px; position: relative; overflow: hidden; box-sizing: border-box; background: {{t.sky}}; color: {{t.text}}; font-family: Nunito, system-ui, sans-serif; transition: background .4s">
+
+<sc-if value="{{deco.ruimte}}" hint-placeholder-val="{{ true }}">
+<svg aria-hidden="true" width="1180" height="820" viewBox="0 0 1180 820" style="position: absolute; inset: 0; pointer-events: none">
+<g fill="{{t.deco}}" opacity="0.8"><circle cx="90" cy="150" r="3"></circle><circle cx="210" cy="90" r="2"></circle><circle cx="330" cy="210" r="2.5"></circle><circle cx="860" cy="130" r="3"></circle><circle cx="1010" cy="240" r="2"></circle><circle cx="140" cy="560" r="2.5"></circle><circle cx="300" cy="700" r="2"></circle><circle cx="1090" cy="520" r="3"></circle><circle cx="760" cy="740" r="2"></circle><circle cx="560" cy="80" r="2"></circle></g>
+<circle cx="1050" cy="720" r="110" fill="{{t.glow}}" opacity="0.35"></circle>
+<ellipse cx="1050" cy="720" rx="190" ry="34" fill="none" stroke="{{t.glow}}" stroke-width="6" opacity="0.5" transform="rotate(-18 1050 720)"></ellipse>
+<circle cx="120" cy="300" r="38" fill="{{t.glow}}" opacity="0.22"></circle>
+</svg>
+</sc-if>
+<sc-if value="{{deco.zee}}" hint-placeholder-val="{{ false }}">
+<svg aria-hidden="true" width="1180" height="820" viewBox="0 0 1180 820" style="position: absolute; inset: 0; pointer-events: none">
+<path d="M0 690 C 150 650 280 730 440 690 S 760 650 900 690 S 1100 730 1180 690 L1180 820 L0 820 Z" fill="{{t.deco}}" opacity="0.55"></path>
+<path d="M0 740 C 170 710 300 780 470 745 S 800 705 960 745 S 1120 780 1180 750 L1180 820 L0 820 Z" fill="{{t.deco}}" opacity="0.8"></path>
+<g fill="none" stroke="{{t.deco}}" stroke-width="4"><circle cx="120" cy="420" r="18"></circle><circle cx="160" cy="350" r="10"></circle><circle cx="1060" cy="380" r="22"></circle><circle cx="1010" cy="300" r="12"></circle><circle cx="1090" cy="240" r="7"></circle></g>
+</svg>
+</sc-if>
+<sc-if value="{{deco.bos}}" hint-placeholder-val="{{ false }}">
+<svg aria-hidden="true" width="1180" height="820" viewBox="0 0 1180 820" style="position: absolute; inset: 0; pointer-events: none">
+<g fill="{{t.deco}}"><path d="M-20 820 C 40 640 160 600 220 560 C 200 680 120 760 -20 820 Z"></path><path d="M60 820 C 120 700 230 690 300 660 C 260 760 170 800 60 820 Z" opacity="0.7"></path><path d="M1200 820 C 1140 650 1030 610 960 580 C 990 700 1070 770 1200 820 Z"></path><path d="M1200 200 C 1110 190 1050 130 1030 60 C 1110 70 1170 120 1200 200 Z" opacity="0.7"></path></g>
+<circle cx="1000" cy="170" r="14" fill="{{t.glow}}" opacity="0.7"></circle><circle cx="170" cy="200" r="10" fill="{{t.glow}}" opacity="0.6"></circle>
+</svg>
+</sc-if>
+<sc-if value="{{deco.zon}}" hint-placeholder-val="{{ false }}">
+<svg aria-hidden="true" width="1180" height="820" viewBox="0 0 1180 820" style="position: absolute; inset: 0; pointer-events: none">
+<circle cx="1060" cy="120" r="78" fill="{{t.deco}}"></circle>
+<g stroke="{{t.deco}}" stroke-width="10" stroke-linecap="round"><path d="M1060 10 V-10"></path><path d="M940 120 H920"></path><path d="M975 35 L960 20"></path><path d="M975 205 L960 220"></path><path d="M1060 230 V250"></path></g>
+<g fill="{{t.glow}}" opacity="0.55"><path d="M60 700 a50 50 0 0 1 90 -30 a40 40 0 0 1 70 20 a35 35 0 0 1 10 68 H70 a40 40 0 0 1 -10 -58z"></path><path d="M880 720 a40 40 0 0 1 72 -24 a32 32 0 0 1 56 16 a28 28 0 0 1 8 54 H888 a32 32 0 0 1 -8 -46z"></path></g>
+</svg>
+</sc-if>
+<sc-if value="{{deco.bloemen}}" hint-placeholder-val="{{ false }}">
+<svg aria-hidden="true" width="1180" height="820" viewBox="0 0 1180 820" style="position: absolute; inset: 0; pointer-events: none">
+<g fill="{{t.deco}}"><circle cx="110" cy="690" r="30"></circle><circle cx="160" cy="720" r="30"></circle><circle cx="145" cy="775" r="30"></circle><circle cx="80" cy="775" r="30"></circle><circle cx="62" cy="722" r="30"></circle></g>
+<circle cx="112" cy="735" r="22" fill="{{t.glow}}"></circle>
+<g fill="{{t.deco}}" opacity="0.8"><circle cx="1060" cy="120" r="22"></circle><circle cx="1094" cy="142" r="22"></circle><circle cx="1082" cy="180" r="22"></circle><circle cx="1040" cy="180" r="22"></circle><circle cx="1028" cy="142" r="22"></circle></g>
+<circle cx="1061" cy="152" r="16" fill="{{t.glow}}"></circle>
+<g fill="{{t.deco}}" opacity="0.6"><circle cx="1010" cy="700" r="14"></circle><circle cx="1050" cy="740" r="10"></circle><circle cx="220" cy="140" r="12"></circle></g>
+</svg>
+</sc-if>
+<sc-if value="{{deco.rustig}}" hint-placeholder-val="{{ false }}">
+<svg aria-hidden="true" width="1180" height="820" viewBox="0 0 1180 820" style="position: absolute; inset: 0; pointer-events: none">
+<circle cx="80" cy="760" r="220" fill="{{t.deco}}" opacity="0.6"></circle>
+<circle cx="1120" cy="60" r="180" fill="{{t.deco}}" opacity="0.6"></circle>
+</svg>
+</sc-if>
+
+<sc-if value="{{showTopBar}}" hint-placeholder-val="{{ true }}">
+<div style="position: absolute; left: 0; right: 0; top: 0; box-sizing: border-box; padding: 28px 32px 0; display: flex; align-items: flex-start; justify-content: space-between; gap: 24px">
+<div style="display: flex; align-items: center; gap: 12px; padding: 12px 20px 12px 14px; border-radius: 999px; background: {{t.surface}}; color: {{t.surfaceText}}">
+<svg aria-hidden="true" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.7"></path><circle cx="12" cy="17" r=".6"></circle></svg>
+<span style="font-size: 22px; font-weight: 800">Waarom</span>
+<span style="font-size: 18px; font-weight: 700; padding: 4px 12px; border-radius: 999px; border: 2px solid currentColor">computer</span>
+</div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 10px; padding-top: 8px" aria-label="{{dotsLabel}}" role="img">
+<div style="display: flex; gap: 12px">
+<sc-for list="{{dots}}" as="d" hint-placeholder-count="5">
+<span style="display: block; width: 26px; height: 26px; border-radius: 50%; box-sizing: border-box; {{d.css}}"></span>
+</sc-for>
+</div>
+<span style="font-size: 20px; font-weight: 800">{{dotsLabel}}</span>
+</div>
+<div style="display: flex; gap: 16px">
+<button type="button" onClick="{{goThemes}}" aria-label="Mijn wereld kiezen" style="width: 112px; height: 112px; border: none; border-radius: 28px; background: {{t.surface}}; color: {{t.surfaceText}}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px">
+<svg aria-hidden="true" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.9 1.2-1.8-.5-1-.2-2.2 1.2-2.2H17a4 4 0 0 0 4-4c0-5-4-10-9-10z"></path><circle cx="7.5" cy="11" r="1.2"></circle><circle cx="10" cy="7" r="1.2"></circle><circle cx="15" cy="7.5" r="1.2"></circle></svg>
+<span style="font-size: 18px; font-weight: 800">Wereld</span>
+</button>
+<button type="button" onClick="{{goParent}}" aria-label="Wat ziet papa of mama?" style="width: 112px; height: 112px; border: none; border-radius: 28px; background: {{t.surface}}; color: {{t.surfaceText}}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px">
+<svg aria-hidden="true" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+<span style="font-size: 18px; font-weight: 800">Ouders</span>
+</button>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{scr.home}}" hint-placeholder-val="{{ true }}">
+<div style="position: absolute; left: 0; right: 0; top: 170px; bottom: 0; display: flex; flex-direction: column; align-items: center; gap: 28px">
+<div style="position: relative; width: 300px; height: 300px; display: flex; align-items: center; justify-content: center">
+<span class="{{ringClass}}" style="position: absolute; inset: 20px; border-radius: 50%; background: {{t.glow}}; opacity: .55"></span>
+<sc-if value="{{v.listening}}" hint-placeholder-val="{{ false }}">
+<span class="wq-ring" style="position: absolute; inset: 20px; border-radius: 50%; border: 10px solid {{t.glow}}; animation-delay: .7s"></span>
+</sc-if>
+<button type="button" onClick="{{onMic}}" aria-label="{{micLabel}}" style="position: relative; width: 240px; height: 240px; border-radius: 50%; border: none; background: {{t.btn}}; color: {{t.btnText}}; display: flex; align-items: center; justify-content: center; box-shadow: 0 14px 0 {{t.btnShadow}}">
+<sc-if value="{{v.ready}}" hint-placeholder-val="{{ true }}">
+<svg aria-hidden="true" width="104" height="104" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.5" width="6" height="11.5" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0"></path><path d="M12 18v3.5"></path></svg>
+</sc-if>
+<sc-if value="{{v.listening}}" hint-placeholder-val="{{ false }}">
+<span style="display: flex; align-items: center; gap: 12px; height: 110px">
+<span class="wq-bar" style="width: 18px; height: 70px; border-radius: 9px; background: currentColor"></span>
+<span class="wq-bar wq-bar2" style="width: 18px; height: 110px; border-radius: 9px; background: currentColor"></span>
+<span class="wq-bar wq-bar3" style="width: 18px; height: 90px; border-radius: 9px; background: currentColor"></span>
+<span class="wq-bar wq-bar4" style="width: 18px; height: 110px; border-radius: 9px; background: currentColor"></span>
+<span class="wq-bar wq-bar5" style="width: 18px; height: 70px; border-radius: 9px; background: currentColor"></span>
+</span>
+</sc-if>
+<sc-if value="{{v.thinking}}" hint-placeholder-val="{{ false }}">
+<span class="wq-spin" style="position: relative; display: block; width: 120px; height: 120px">
+<span style="position: absolute; left: 48px; top: 0; width: 24px; height: 24px; border-radius: 50%; background: currentColor"></span>
+<span style="position: absolute; left: 4px; top: 76px; width: 24px; height: 24px; border-radius: 50%; background: currentColor; opacity: .7"></span>
+<span style="position: absolute; right: 4px; top: 76px; width: 24px; height: 24px; border-radius: 50%; background: currentColor; opacity: .45"></span>
+</span>
+</sc-if>
+</button>
+</div>
+<p style="margin: 0; font-size: 36px; font-weight: 900; text-align: center">{{micTitle}}</p>
+<sc-if value="{{v.thinking}}" hint-placeholder-val="{{ false }}">
+<p style="margin: 0; font-size: 24px; font-weight: 700; padding: 16px 28px; border-radius: 24px; background: {{t.surface}}; color: {{t.surfaceText}}">Jij vroeg: “Waarom is de lucht blauw?”</p>
+</sc-if>
+<sc-if value="{{v.listening}}" hint-placeholder-val="{{ false }}">
+<p style="margin: 0; font-size: 24px; font-weight: 700; opacity: .85">Tik op de knop als je klaar bent</p>
+</sc-if>
+</div>
+<sc-if value="{{showSwitcher}}" hint-placeholder-val="{{ true }}">
+<div style="position: absolute; left: 32px; bottom: 32px; display: flex; align-items: center; gap: 14px; padding: 12px; border-radius: 999px; background: {{t.surface}}">
+<sc-for list="{{favs}}" as="f" hint-placeholder-count="3">
+<button type="button" onClick="{{f.pick}}" aria-label="{{f.label}}" aria-pressed="{{f.active}}" style="width: 88px; height: 88px; border-radius: 50%; border: none; padding: 0; background: {{f.sky}}; box-shadow: {{f.ring}}; display: flex; align-items: center; justify-content: center">
+<span style="display: block; width: 36px; height: 36px; border-radius: 50%; background: {{f.btn}}"></span>
+</button>
+</sc-for>
+</div>
+</sc-if>
+</sc-if>
+
+<sc-if value="{{scr.heard}}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; left: 0; right: 0; top: 190px; display: flex; flex-direction: column; align-items: center; gap: 36px">
+<div style="width: 820px; box-sizing: border-box; padding: 40px 48px; border-radius: 36px; background: {{t.surface}}; color: {{t.surfaceText}}; display: flex; flex-direction: column; gap: 14px; align-items: center; text-align: center">
+<span style="font-size: 26px; font-weight: 800; opacity: .75">Ik hoorde:</span>
+<span style="font-size: 48px; font-weight: 900; line-height: 1.15">“Waarom is de lucht blauw?”</span>
+</div>
+<div style="display: flex; gap: 28px">
+<button type="button" onClick="{{yes}}" style="width: 320px; height: 128px; border: none; border-radius: 32px; background: {{t.btn}}; color: {{t.btnText}}; display: flex; align-items: center; justify-content: center; gap: 16px; font-size: 32px; font-weight: 900">
+<svg aria-hidden="true" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>Ja, klopt
+</button>
+<button type="button" onClick="{{no}}" style="width: 320px; height: 128px; border: 4px solid {{t.surfaceText}}; border-radius: 32px; background: {{t.surface}}; color: {{t.surfaceText}}; display: flex; align-items: center; justify-content: center; gap: 16px; font-size: 32px; font-weight: 900">
+<svg aria-hidden="true" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"></path><path d="M3 4v5h5"></path></svg>Nog eens
+</button>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{scr.answer}}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; left: 0; right: 0; top: 168px; bottom: 32px; display: flex; flex-direction: column; align-items: center; gap: 22px">
+<sc-if value="{{showAnswerCard}}" hint-placeholder-val="{{ true }}">
+<div style="width: 1000px; box-sizing: border-box; padding: 30px 40px; border-radius: 36px; background: {{t.surface}}; color: {{t.surfaceText}}; display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 16px">
+<span style="font-size: 22px; font-weight: 800; opacity: .75">Jij vroeg: Waarom is de lucht blauw?</span>
+<span style="display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 800; padding: 6px 14px; border-radius: 999px; background: {{t.glowSoft}}; color: {{t.glowSoftText}}">
+<svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z"></path><path d="M16 9a4 4 0 0 1 0 6"></path></svg>{{speakLabel}}
+</span>
+</div>
+<p style="margin: 0; font-size: 30px; font-weight: 700; line-height: 1.45; letter-spacing: .01em; word-spacing: .08em">Zonlicht lijkt wit, maar er zitten alle kleuren in. Als het licht door de lucht gaat, botst het tegen heel kleine deeltjes. Blauw licht kaatst daarbij het meest alle kanten op. Daarom zie je overal blauw.</p>
+<div style="padding: 18px 24px; border-radius: 24px; background: {{t.glowSoft}}; color: {{t.glowSoftText}}; font-size: 26px; font-weight: 800; line-height: 1.35">Wat denk jij: waarom is de lucht ’s avonds soms oranje?</div>
+</div>
+</sc-if>
+<sc-if value="{{showHow}}" hint-placeholder-val="{{ false }}">
+<div style="width: 1000px; box-sizing: border-box; padding: 30px 40px; border-radius: 36px; background: {{t.surface}}; color: {{t.surfaceText}}; display: flex; flex-direction: column; gap: 16px">
+<span style="font-size: 32px; font-weight: 900">Hoe weet je dat?</span>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px">
+<div style="padding: 20px; border-radius: 24px; background: {{t.glowSoft}}; color: {{t.glowSoftText}}; display: flex; flex-direction: column; gap: 8px"><span style="font-size: 24px; font-weight: 900">1. Wie zegt dit?</span><span style="font-size: 22px; font-weight: 700; line-height: 1.4">Wetenschappers die licht onderzoeken.</span></div>
+<div style="padding: 20px; border-radius: 24px; background: {{t.glowSoft}}; color: {{t.glowSoftText}}; display: flex; flex-direction: column; gap: 8px"><span style="font-size: 24px; font-weight: 900">2. Hoe weten zij dat?</span><span style="font-size: 22px; font-weight: 700; line-height: 1.4">Ze doen proeven met licht en meten welke kleuren alle kanten op gaan.</span></div>
+<div style="padding: 20px; border-radius: 24px; background: {{t.glowSoft}}; color: {{t.glowSoftText}}; display: flex; flex-direction: column; gap: 8px"><span style="font-size: 24px; font-weight: 900">3. Wat zeggen anderen?</span><span style="font-size: 22px; font-weight: 700; line-height: 1.4">Zoek op Wikikids naar “lucht”, of vraag het aan je juf.</span></div>
+</div>
+<span style="font-size: 20px; font-weight: 700; opacity: .8">Ik ben een computer. Ik kan het mis hebben, dus kijk ook ergens anders.</span>
+</div>
+</sc-if>
+<div style="display: flex; gap: 18px; margin-top: auto">
+<button type="button" onClick="{{replay}}" style="width: 196px; height: 116px; border: none; border-radius: 28px; background: {{t.surface}}; color: {{t.surfaceText}}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 22px; font-weight: 900">
+<svg aria-hidden="true" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"></path><path d="M3 4v5h5"></path></svg>Nog eens
+</button>
+<button type="button" onClick="{{toggleSlow}}" aria-pressed="{{slow}}" style="width: 196px; height: 116px; border: none; border-radius: 28px; background: {{slowBg}}; color: {{slowFg}}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 22px; font-weight: 900">
+<svg aria-hidden="true" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17a8 8 0 1 1 16 0"></path><path d="M12 17l-4.5-4"></path></svg>Langzamer
+</button>
+<button type="button" onClick="{{toggleHow}}" aria-pressed="{{showHow}}" style="width: 196px; height: 116px; border: none; border-radius: 28px; background: {{howBg}}; color: {{howFg}}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 22px; font-weight: 900; line-height: 1.1">
+<svg aria-hidden="true" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>Hoe weet je dat?
+</button>
+<sc-if value="{{hasLeft}}" hint-placeholder-val="{{ true }}">
+<button type="button" onClick="{{newQuestion}}" style="width: 236px; height: 116px; border: none; border-radius: 28px; background: {{t.btn}}; color: {{t.btnText}}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 22px; font-weight: 900">
+<svg aria-hidden="true" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.5" width="6" height="11.5" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0"></path><path d="M12 18v3.5"></path></svg>Nieuwe vraag
+</button>
+</sc-if>
+<sc-if value="{{noneLeft}}" hint-placeholder-val="{{ false }}">
+<a href="Klaar.dc.html" style="width: 236px; height: 116px; box-sizing: border-box; border-radius: 28px; background: {{t.btn}}; color: {{t.btnText}}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 22px; font-weight: 900; text-decoration: none">
+<svg aria-hidden="true" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>Klaar voor vandaag
+</a>
+</sc-if>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{scr.themes}}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; box-sizing: border-box; padding: 32px 48px; display: flex; flex-direction: column; gap: 22px">
+<div style="display: flex; align-items: center; gap: 24px">
+<button type="button" onClick="{{goHome}}" aria-label="Terug" style="width: 104px; height: 104px; flex-shrink: 0; border: none; border-radius: 28px; background: {{t.surface}}; color: {{t.surfaceText}}; display: flex; align-items: center; justify-content: center">
+<svg aria-hidden="true" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"></path></svg>
+</button>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h1 style="margin: 0; font-size: 42px; font-weight: 900">Kies je werelden</h1>
+<p style="margin: 0; font-size: 22px; font-weight: 700; opacity: .85">Je mag er meer kiezen. Op je beginscherm wissel je met één tik.</p>
+</div>
+</div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px">
+<sc-for list="{{themeCards}}" as="c" hint-placeholder-count="6">
+<button type="button" onClick="{{c.toggle}}" aria-pressed="{{c.selected}}" aria-label="{{c.label}}" style="position: relative; height: 236px; box-sizing: border-box; padding: 14px; border: none; border-radius: 30px; background: {{t.surface}}; color: {{t.surfaceText}}; box-shadow: {{c.ring}}; display: flex; flex-direction: column; gap: 12px; text-align: left">
+<span style="position: relative; display: block; width: 100%; height: 150px; border-radius: 20px; overflow: hidden; background: {{c.sky}}">
+<span style="position: absolute; left: 50%; top: 50%; width: 70px; height: 70px; margin: -35px 0 0 -35px; border-radius: 50%; background: {{c.btn}}; box-shadow: 0 0 0 12px {{c.glow}}"></span>
+<span style="position: absolute; left: 18px; bottom: -26px; width: 90px; height: 90px; border-radius: 50%; background: {{c.deco}}; opacity: .7"></span>
+<span style="position: absolute; right: 22px; top: 18px; width: 22px; height: 22px; border-radius: 50%; background: {{c.deco}}"></span>
+</span>
+<span style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 6px">
+<span style="font-size: 28px; font-weight: 900">{{c.name}}</span>
+<sc-if value="{{c.selected}}" hint-placeholder-val="{{ true }}">
+<span style="width: 46px; height: 46px; border-radius: 50%; background: {{t.btn}}; color: {{t.btnText}}; display: flex; align-items: center; justify-content: center">
+<svg aria-hidden="true" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+</span>
+</sc-if>
+</span>
+</button>
+</sc-for>
+</div>
+<div style="display: flex; gap: 20px; justify-content: flex-end; margin-top: auto">
+<button type="button" onClick="{{goColors}}" style="height: 104px; padding: 0 34px; border: none; border-radius: 28px; background: {{t.surface}}; color: {{t.surfaceText}}; display: flex; align-items: center; gap: 14px; font-size: 26px; font-weight: 900">
+<svg aria-hidden="true" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.9 1.2-1.8-.5-1-.2-2.2 1.2-2.2H17a4 4 0 0 0 4-4c0-5-4-10-9-10z"></path><circle cx="7.5" cy="11" r="1.2"></circle><circle cx="10" cy="7" r="1.2"></circle><circle cx="15" cy="7.5" r="1.2"></circle></svg>Eigen kleuren maken
+</button>
+<button type="button" onClick="{{goHome}}" style="height: 104px; padding: 0 48px; border: none; border-radius: 28px; background: {{t.btn}}; color: {{t.btnText}}; font-size: 28px; font-weight: 900">Klaar</button>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{scr.colors}}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; box-sizing: border-box; padding: 32px 48px; display: flex; flex-direction: column; gap: 22px">
+<div style="display: flex; align-items: center; gap: 24px">
+<button type="button" onClick="{{goThemes}}" aria-label="Terug naar werelden" style="width: 104px; height: 104px; flex-shrink: 0; border: none; border-radius: 28px; background: {{t.surface}}; color: {{t.surfaceText}}; display: flex; align-items: center; justify-content: center">
+<svg aria-hidden="true" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"></path></svg>
+</button>
+<div style="display: flex; flex-direction: column; gap: 4px; flex: 1">
+<h1 style="margin: 0; font-size: 42px; font-weight: 900">Maak je eigen kleuren</h1>
+<p style="margin: 0; font-size: 22px; font-weight: 700; opacity: .85">Voor de wereld {{activeName}}. Kies wat jij mooi vindt.</p>
+</div>
+<button type="button" onClick="{{resetColors}}" style="height: 88px; padding: 0 26px; border: 3px solid {{t.text}}; border-radius: 24px; background: transparent; color: {{t.text}}; font-size: 22px; font-weight: 800">Zoals eerst</button>
+<button type="button" onClick="{{goHome}}" style="height: 104px; padding: 0 44px; border: none; border-radius: 28px; background: {{t.btn}}; color: {{t.btnText}}; font-size: 28px; font-weight: 900">Klaar</button>
+</div>
+<div style="display: flex; gap: 40px; flex: 1; min-height: 0">
+<div style="width: 360px; flex-shrink: 0; display: flex; flex-direction: column; gap: 14px">
+<div style="height: 470px; border-radius: 32px; background: {{t.sky}}; box-shadow: 0 0 0 6px {{t.surface}}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px">
+<span style="width: 150px; height: 150px; border-radius: 50%; background: {{t.btn}}; color: {{t.btnText}}; box-shadow: 0 0 0 20px {{t.glow}}; display: flex; align-items: center; justify-content: center">
+<svg aria-hidden="true" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.5" width="6" height="11.5" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0"></path><path d="M12 18v3.5"></path></svg>
+</span>
+<span style="font-size: 26px; font-weight: 900; color: {{t.text}}">Tik en vraag maar</span>
+</div>
+<sc-if value="{{fixed}}" hint-placeholder-val="{{ false }}">
+<p style="margin: 0; padding: 14px 18px; border-radius: 20px; background: {{t.surface}}; color: {{t.surfaceText}}; font-size: 19px; font-weight: 800; line-height: 1.35">Die kleuren lijken veel op elkaar. Ik heb de knop iets {{fixWord}} gemaakt, zodat je hem goed ziet.</p>
+</sc-if>
+</div>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 18px">
+<sc-for list="{{swatchRows}}" as="row" hint-placeholder-count="3">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<span style="font-size: 26px; font-weight: 900">{{row.title}}</span>
+<div style="display: flex; gap: 14px; flex-wrap: wrap">
+<sc-for list="{{row.items}}" as="s" hint-placeholder-count="6">
+<button type="button" onClick="{{s.pick}}" aria-label="{{s.label}}" aria-pressed="{{s.selected}}" style="width: 92px; height: 92px; border-radius: 26px; border: 4px solid {{s.edge}}; background: {{s.hex}}; box-shadow: {{s.ring}}; padding: 0"></button>
+</sc-for>
+</div>
+</div>
+</sc-for>
+</div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{scr.parent}}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; box-sizing: border-box; padding: 32px 48px; display: flex; flex-direction: column; gap: 22px">
+<div style="display: flex; align-items: center; gap: 24px">
+<button type="button" onClick="{{goHome}}" aria-label="Terug" style="width: 104px; height: 104px; flex-shrink: 0; border: none; border-radius: 28px; background: {{t.surface}}; color: {{t.surfaceText}}; display: flex; align-items: center; justify-content: center">
+<svg aria-hidden="true" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"></path></svg>
+</button>
+<h1 style="margin: 0; font-size: 42px; font-weight: 900; flex: 1">Wat zien papa en mama?</h1>
+<button type="button" style="height: 104px; padding: 0 34px; border: none; border-radius: 28px; background: {{t.btn}}; color: {{t.btnText}}; display: flex; align-items: center; gap: 14px; font-size: 26px; font-weight: 900">
+<svg aria-hidden="true" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z"></path><path d="M16 9a4 4 0 0 1 0 6"></path></svg>Lees voor
+</button>
+</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px">
+<div style="padding: 28px 32px; border-radius: 32px; background: {{t.surface}}; color: {{t.surfaceText}}; display: flex; flex-direction: column; gap: 16px">
+<span style="font-size: 30px; font-weight: 900">Dit zien ze wel</span>
+<span style="font-size: 24px; font-weight: 700; line-height: 1.4">Waar je vragen over gaan, zoals ruimte of dieren.</span>
+<span style="font-size: 24px; font-weight: 700; line-height: 1.4">Een korte samenvatting van je gesprek.</span>
+<span style="font-size: 24px; font-weight: 700; line-height: 1.4">Hoeveel vragen je stelt.</span>
+</div>
+<div style="padding: 28px 32px; border-radius: 32px; background: {{t.surface}}; color: {{t.surfaceText}}; display: flex; flex-direction: column; gap: 16px">
+<span style="font-size: 30px; font-weight: 900">Als ze een heel gesprek lezen</span>
+<span style="font-size: 24px; font-weight: 700; line-height: 1.4">Dan zie je dat hier. Bijvoorbeeld:</span>
+<span style="display: flex; align-items: center; gap: 14px; padding: 14px 18px; border-radius: 20px; background: {{t.glowSoft}}; color: {{t.glowSoftText}}; font-size: 22px; font-weight: 800">
+<svg aria-hidden="true" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></svg>Papa las je gesprek over vulkanen
+</span>
+</div>
+</div>
+<div style="padding: 24px 32px; border-radius: 32px; background: {{t.surface}}; color: {{t.surfaceText}}; display: flex; align-items: center; justify-content: space-between; gap: 24px">
+<span style="font-size: 24px; font-weight: 800; line-height: 1.4; max-width: 640px">Vertel je iets heel verdrietigs of engs? Dan krijgen papa en mama een berichtje, zodat ze je kunnen helpen.</span>
+<span style="display: flex; flex-direction: column; gap: 4px; padding: 16px 22px; border-radius: 22px; border: 3px solid currentColor">
+<span style="font-size: 20px; font-weight: 800">Liever met iemand anders praten?</span>
+<span style="font-size: 26px; font-weight: 900">Kindertelefoon 0800-0432</span>
+<span style="font-size: 18px; font-weight: 700">gratis · zie je niet bij papa en mama</span>
+</span>
+</div>
+</div>
+</sc-if>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"startScreen":{"editor":"enum","options":["home","heard","answer","themes","colors","parent"],"default":"home"},"startWorld":{"editor":"enum","options":["ruimte","zee","bos","zon","bloemen","rustig"],"default":"ruimte"},"$preview":{"width":1180,"height":820}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    var w = (props && props.startWorld) || 'ruimte';
+    this.state = {
+      screen: (props && props.startScreen) || 'home',
+      voice: (props && props.startScreen === 'answer') ? 'speaking' : 'ready',
+      active: w,
+      favs: [w, w === 'zee' ? 'bos' : 'zee', 'bloemen'],
+      custom: {},
+      left: 3,
+      slow: false,
+      how: false
+    };
+    this.timers = [];
+  }
+  componentWillUnmount() { this.timers.forEach(function (t) { clearTimeout(t); }); }
+  later(fn, ms) { this.timers.push(setTimeout(fn, ms)); }
+
+  themes() {
+    return [
+      { id: 'ruimte', name: 'Ruimte', sky: '#15133A', btn: '#FF8A3D', glow: '#FDE68A', deco: '#FFFFFF' },
+      { id: 'zee', name: 'Zee', sky: '#DDF2FF', btn: '#1660C9', glow: '#8FD3F7', deco: '#9CCFF0' },
+      { id: 'bos', name: 'Bos', sky: '#E6F4E8', btn: '#24804A', glow: '#F7C548', deco: '#A9D6B4' },
+      { id: 'zon', name: 'Zonnig', sky: '#FFF2CC', btn: '#D9480F', glow: '#FFC078', deco: '#FFD166' },
+      { id: 'bloemen', name: 'Bloemen', sky: '#FCE7F1', btn: '#A61E63', glow: '#F7A8CB', deco: '#F3B6D0' },
+      { id: 'rustig', name: 'Rustig', sky: '#F3F0E8', btn: '#4E5866', glow: '#D9D4C7', deco: '#E5DFD2' }
+    ];
+  }
+  rgb(h) { h = h.replace('#', ''); return [0, 2, 4].map(function (i) { return parseInt(h.slice(i, i + 2), 16); }); }
+  hex(a) { return '#' + a.map(function (v) { v = Math.round(Math.max(0, Math.min(255, v))); return (v < 16 ? '0' : '') + v.toString(16); }).join(''); }
+  lum(h) { var c = this.rgb(h).map(function (v) { v = v / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; }
+  contrast(a, b) { var x = this.lum(a), y = this.lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+  mix(a, b, t) { var A = this.rgb(a), B = this.rgb(b); return this.hex(A.map(function (v, i) { return v + (B[i] - v) * t; })); }
+  textOn(bg) { return this.contrast(bg, '#16181D') >= this.contrast(bg, '#FFFFFF') ? '#16181D' : '#FFFFFF'; }
+  ensure(fg, bg, min) {
+    if (this.contrast(fg, bg) >= min) return { c: fg, fixed: false, word: '' };
+    var dark = this.lum(bg) > 0.35, target = dark ? '#000000' : '#FFFFFF';
+    for (var t = 0.06; t <= 1; t += 0.06) { var c = this.mix(fg, target, t); if (this.contrast(c, bg) >= min) return { c: c, fixed: true, word: dark ? 'donkerder' : 'lichter' }; }
+    return { c: target, fixed: true, word: dark ? 'donkerder' : 'lichter' };
+  }
+  palette(th, custom) {
+    var sky = (custom && custom.sky) || th.sky;
+    var rawBtn = (custom && custom.btn) || th.btn;
+    var glow = (custom && custom.glow) || th.glow;
+    var e = this.ensure(rawBtn, sky, 3);
+    var dark = this.lum(sky) < 0.2;
+    var surface = dark ? this.mix(sky, '#FFFFFF', 0.13) : '#FFFFFF';
+    var glowSoft = this.mix(glow, dark ? sky : '#FFFFFF', 0.45);
+    return {
+      sky: sky, btn: e.c, glow: glow, deco: th.deco === '#FFFFFF' && !dark ? this.mix(sky, '#000000', 0.12) : (custom && custom.sky ? this.mix(sky, glow, 0.5) : th.deco),
+      text: this.textOn(sky), btnText: this.textOn(e.c), btnShadow: this.mix(e.c, '#000000', 0.3),
+      surface: surface, surfaceText: this.textOn(surface), glowSoft: glowSoft, glowSoftText: this.textOn(glowSoft),
+      fixed: e.fixed, fixWord: e.word
+    };
+  }
+
+  renderVals() {
+    var self = this, s = this.state, all = this.themes();
+    var byId = {}; all.forEach(function (x) { byId[x.id] = x; });
+    var th = byId[s.active] || all[0];
+    var t = this.palette(th, s.custom[s.active]);
+    var go = function (screen, extra) { return function () { self.setState(Object.assign({ screen: screen, how: false }, extra || {})); }; };
+
+    var deco = {}; all.forEach(function (x) { deco[x.id] = x.id === th.id; });
+    var dots = [];
+    for (var i = 0; i < 5; i++) {
+      dots.push({ css: i < s.left ? 'background: ' + t.btn + '; border: 4px solid ' + t.btn : 'background: transparent; border: 4px solid ' + t.text + '; opacity: .45' });
+    }
+    var favs = s.favs.map(function (id) {
+      var x = byId[id], p = self.palette(x, s.custom[id]);
+      return { sky: p.sky, btn: p.btn, label: 'Wereld ' + x.name, active: id === s.active,
+        ring: id === s.active ? '0 0 0 5px ' + t.surfaceText : '0 0 0 2px rgba(0,0,0,.12)',
+        pick: function () { self.setState({ active: id }); } };
+    });
+    var themeCards = all.map(function (x) {
+      var p = self.palette(x, s.custom[x.id]);
+      var sel = s.favs.indexOf(x.id) >= 0;
+      return { name: x.name, sky: p.sky, btn: p.btn, glow: p.glow, deco: p.deco, selected: sel,
+        label: x.name + (sel ? ', gekozen' : ''),
+        ring: sel ? '0 0 0 6px ' + t.btn : 'none',
+        toggle: function () {
+          var f = s.favs.slice(), at = f.indexOf(x.id);
+          if (at >= 0) { if (f.length === 1) return; f.splice(at, 1); self.setState({ favs: f, active: x.id === s.active ? f[0] : s.active }); }
+          else { f.push(x.id); self.setState({ favs: f, active: x.id }); }
+        } };
+    });
+    var cur = s.custom[s.active] || {};
+    var setC = function (key, hex) { return function () { var c = Object.assign({}, s.custom); c[s.active] = Object.assign({}, cur); c[s.active][key] = hex; self.setState({ custom: c }); }; };
+    var row = function (title, key, list, base) {
+      var chosen = cur[key] || base;
+      return { title: title, items: list.map(function (h) {
+        var on = h.toLowerCase() === chosen.toLowerCase();
+        return { hex: h, label: title + ' kleur ' + h, selected: on, edge: self.mix(h, self.textOn(h), 0.18),
+          ring: on ? '0 0 0 5px ' + t.surface + ', 0 0 0 10px ' + t.text : 'none', pick: setC(key, h) };
+      }) };
+    };
+    var swatchRows = [
+      row('Lucht', 'sky', [th.sky, '#0F1B3D', '#2B1846', '#E3F1FF', '#FFF4D6', '#E6F7EC', '#FDE4EF'], th.sky),
+      row('Knop', 'btn', [th.btn, '#FF8A3D', '#2563EB', '#16A34A', '#9333EA', '#E11D48', '#FACC15'], th.btn),
+      row('Glans', 'glow', [th.glow, '#FDE68A', '#93C5FD', '#86EFAC', '#F9A8D4', '#C4B5FD', '#FFFFFF'], th.glow)
+    ];
+
+    var v = { ready: s.voice === 'ready', listening: s.voice === 'listening', thinking: s.voice === 'thinking' };
+    var titles = { ready: 'Tik en vraag maar', listening: 'Ik luister…', thinking: 'Even denken…' };
+    var scr = { home: s.screen === 'home', heard: s.screen === 'heard', answer: s.screen === 'answer', themes: s.screen === 'themes', colors: s.screen === 'colors', parent: s.screen === 'parent' };
+
+    return {
+      t: t, deco: deco, scr: scr, v: v, dots: dots,
+      dotsLabel: s.left === 1 ? 'Nog 1 vraag' : 'Nog ' + s.left + ' vragen',
+      showTopBar: scr.home || scr.answer || scr.heard,
+      showSwitcher: s.favs.length > 1 && v.ready,
+      favs: favs, themeCards: themeCards, swatchRows: swatchRows,
+      activeName: th.name, fixed: t.fixed, fixWord: t.fixWord,
+      ringClass: v.listening ? 'wq-ring' : (v.ready ? 'wq-breathe' : ''),
+      micTitle: titles[s.voice] || titles.ready,
+      micLabel: v.listening ? 'Stop met luisteren' : 'Stel een vraag',
+      speakLabel: s.voice === 'speaking' ? (s.slow ? 'Ik lees langzaam voor' : 'Ik lees voor') : 'Klaar met voorlezen',
+      showHow: s.how, showAnswerCard: !s.how, slow: s.slow,
+      slowBg: s.slow ? t.btn : t.surface, slowFg: s.slow ? t.btnText : t.surfaceText,
+      howBg: s.how ? t.btn : t.surface, howFg: s.how ? t.btnText : t.surfaceText,
+      hasLeft: s.left > 0, noneLeft: s.left <= 0,
+      onMic: function () {
+        if (s.voice === 'ready') self.setState({ voice: 'listening' });
+        else if (s.voice === 'listening') self.setState({ screen: 'heard', voice: 'ready' });
+      },
+      yes: function () {
+        self.setState({ screen: 'home', voice: 'thinking', left: Math.max(0, s.left - 1) });
+        self.later(function () { self.setState({ screen: 'answer', voice: 'speaking', how: false }); }, 1800);
+        self.later(function () { self.setState({ voice: 'ready' }); }, 7000);
+      },
+      no: function () { self.setState({ screen: 'home', voice: 'listening' }); },
+      replay: function () { self.setState({ voice: 'speaking', how: false }); },
+      toggleSlow: function () { self.setState({ slow: !s.slow, voice: 'speaking' }); },
+      toggleHow: function () { self.setState({ how: !s.how }); },
+      newQuestion: go('home', { voice: 'ready' }),
+      goHome: go('home', { voice: 'ready' }), goThemes: go('themes'), goColors: go('colors'), goParent: go('parent'),
+      resetColors: function () { var c = Object.assign({}, s.custom); delete c[s.active]; self.setState({ custom: c }); }
+    };
+  }
+}
+</script>
+</body>
+</html>

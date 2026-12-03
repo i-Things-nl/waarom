@@ -1,0 +1,22 @@
+{
+  "v": 3,
+  "createdOnFiles": {"v": 1, "at": "2026-12-03T20:30:00Z"},
+  "title": "Waarom – ontwerp kind-app en ouderomgeving",
+  "launch": {"view": "canvas"},
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {"x": 0, "y": 0, "w": 1180, "h": 820, "title": "Kind-app · werkend prototype (werelden, eigen kleuren, vragen)", "is_interactive": true, "radius": 28},
+    "Intro.dc.html": {"x": 1260, "y": 0, "w": 1180, "h": 820, "title": "Eerste keer · \"Ik ben een computer\"", "radius": 28},
+    "Samen.dc.html": {"x": 2520, "y": 0, "w": 1180, "h": 820, "title": "3–6 jaar · samen met een ouder", "radius": 28},
+    "Klaar.dc.html": {"x": 3780, "y": 0, "w": 1180, "h": 820, "title": "Vragen op · zachte afronding", "radius": 28},
+    "Ouder-dashboard.dc.html": {"x": 0, "y": 1240, "w": 1440, "h": 1480, "title": "Ouder · dashboard", "expand": "fill"},
+    "Ouder-start.dc.html": {"x": 1520, "y": 1240, "w": 390, "h": 844, "title": "Ouder · instellen (stap 2 van 5)", "radius": 36},
+    "Ouder-melding.dc.html": {"x": 1990, "y": 1240, "w": 390, "h": 844, "title": "Ouder · zorgmelding", "radius": 36}
+  },
+  "order": ["Main.dc.html", "Intro.dc.html", "Samen.dc.html", "Klaar.dc.html", "Ouder-dashboard.dc.html", "Ouder-start.dc.html", "Ouder-melding.dc.html"],
+  "notes": {
+    "t1": {"x": 0, "y": -300, "text": "Kind-app · tablet", "kind": "title1", "maxW": 4960},
+    "t2": {"x": 0, "y": 960, "text": "Ouderomgeving", "kind": "title1", "maxW": 2380}
+  },
+  "designSystems": []
+}
