@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ConfigFout } from '../src/config.js';
 import { maakLogger } from '../src/logger.js';
-import { maakFoutAfhandeling, startfoutMelding } from '../src/procesbewaking.js';
+import { maakFoutAfhandeling, soortFout, startfoutMelding } from '../src/procesbewaking.js';
 
 describe('procesbewaking', () => {
   it('logt bij een onverwachte fout alleen het soort, nooit melding of stack, en stopt met code 1', () => {
@@ -36,5 +36,15 @@ describe('procesbewaking', () => {
     const vreemd = startfoutMelding(new RangeError('inhoud GEHEIM'));
     expect(vreemd).toContain('RangeError');
     expect(vreemd).not.toContain('GEHEIM');
+  });
+
+  it('laat alleen een korte identifier als soort door', () => {
+    const fout = new Error('x');
+    fout.name = 'Fout met GEHEIME inhoud: sk-or-v1-abc';
+    expect(soortFout(fout)).toBe('Error');
+    const lang = new Error('x');
+    lang.name = 'A'.repeat(41);
+    expect(soortFout(lang)).toBe('Error');
+    expect(soortFout(new TypeError('x'))).toBe('TypeError');
   });
 });

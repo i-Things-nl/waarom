@@ -10,6 +10,7 @@ import { secureHeaders } from 'hono/secure-headers';
 import type { Config } from './config.js';
 import type { Logger } from './logger.js';
 import type { Opslag } from './opslag/index.js';
+import { soortFout } from './procesbewaking.js';
 
 export interface AppAfhankelijkheden {
   readonly config: Pick<Config, 'modus' | 'webMap'>;
@@ -104,7 +105,7 @@ export function maakApp({ config, logger, opslag }: AppAfhankelijkheden): Hono {
 
   app.onError((fout, c) => {
     // Alleen het type fout loggen, nooit de melding: daar kan inhoud in zitten.
-    logger.fout('onverwachte fout', { soort: fout.name, route: logRoute(c) });
+    logger.fout('onverwachte fout', { soort: soortFout(fout), route: logRoute(c) });
     return c.json({ fout: 'Er ging iets mis.' }, 500);
   });
 

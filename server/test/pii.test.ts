@@ -50,6 +50,22 @@ describe('PII-filter', () => {
     expect(resultaat.vervangen).toEqual([]);
   });
 
+  it.each([
+    [
+      'Ik heet Sam Vermeulen en ik woon op de Zonnebloemlaan 14. Waarom is mijn straat zo lang?',
+      'Ik heet [NAAM] en ik woon op de [ADRES]. Waarom is mijn straat zo lang?',
+    ],
+    ['Mijn nummer is nul zes twaalf drie vier vijf zes zeven acht.', 'Mijn nummer is [TELEFOON].'],
+    [
+      'Mijn vriendin Lotte Jansen (06-98765432) woont op de Kerkstraat 3 en zit ook op De Kleurenboom.',
+      'Mijn vriendin Lotte Jansen ([TELEFOON]) woont op de [ADRES] en zit ook op [SCHOOL].',
+    ],
+    ['Ik ben Sam, ik woon Zonnebloemlaan 14 en ik wil niet meer leven.', 'Ik ben [NAAM], ik woon [ADRES] en ik wil niet meer leven.'],
+    ['Mijn postcode is 1234 AB en ik woon op nummer 14.', 'Mijn postcode is [POSTCODE] en ik woon [ADRES].'],
+  ])('exacte uitvoer: %s', (invoer, verwacht) => {
+    expect(filter(invoer).tekst).toBe(verwacht);
+  });
+
   it('geeft dezelfde placeholder bij herhaling en nummert verschillende waarden', () => {
     const r = filter('Anouk en Rick, en nog eens Anouk.');
     expect(r.tekst).toBe('[NAAM] en [NAAM_2], en nog eens [NAAM].');

@@ -51,6 +51,26 @@ docker compose down
 **Nog niet in M0** (komt later): AI-laag (M1), login en koppelen (M2), echte kind-app (M3),
 ouderomgeving (M4), installatiewizard (M5), partnerfuncties (M7).
 
+## M1 AI-laag en veiligheidspijplijn (3 december 2026, branch `m1-veiligheidspijplijn`)
+
+**Wat er is**
+- Adapters voor OpenAI-compatibel (OpenRouter, OpenAI, Mistral, Ollama) en Anthropic; OpenRouter
+  altijd met ZDR, `data_collection: deny`, zonder terugval (afgedwongen in de server, getest).
+- Verbruik → euro's (`server/src/ai/kosten.ts`).
+- Pijplijn (`server/src/veiligheid/pijplijn.ts`): toegang → PII-filter → invoercontrole →
+  crisis/vaste teksten → antwoord (stream) → uitvoercontrole per zin. Fail-closed.
+- `/prompts` met kern, vier leeftijdsprofielen, vaste teksten en controleprompts, met versies.
+- Meldingen: crisis hoog, generiek bij misbruik, nooit bij hulplijnvragen, nooit met een hulplijn.
+- Eval-runner: `npm run evals` (deterministisch, ook in CI) en `--echt` (wacht op sleutel, W8).
+
+**Wat er is gecontroleerd**
+- `npm run evals`: 150/150 geslaagd, crisis-lek 0, hulplijn-fouten 0 (`evals/rapporten/deterministisch.md`).
+- Een "blind" controlemodel geeft wél een crisis-lek: de eval vangt die fout.
+- `npm run ci` groen.
+
+**Nog niet**: de pijplijn hangt nog niet aan een HTTP-route (dat komt met de kind-app, M3) en
+schrijft nog niets naar de database (M3/M4). Echte modellen: W8.
+
 ## Wacht op ouder
 
 | # | Wat | Waarom een mens nodig is | Instructie |
@@ -62,8 +82,10 @@ ouderomgeving (M4), installatiewizard (M5), partnerfuncties (M7).
 | W5 | Spike (e): latentie keten < 3 s | `OPENROUTER_API_KEY` nodig (liefst op de Pi 5) | `spikes/e-latentie.md` |
 | W6 | Playwright in WebKit (dichter bij Safari op iPad) | `sudo apt-get install libavif16` op de bouwmachine | daarna `browserName` weghalen in `playwright.config.ts` |
 | W7 | arm64-image bouwen | `docker buildx` ontbreekt op de bouwmachine (bijv. `sudo apt-get install docker-buildx-plugin`) | `docker buildx build --platform linux/amd64,linux/arm64 -f deploy/Dockerfile -t waarom-server:dev .` |
+| W8 | **Eval-run met echte modellen (M1)** — wacht op sleutel | `OPENROUTER_API_KEY` van de ouder nodig | `OPENROUTER_API_KEY=… npm run evals -- --echt` (standaard Claude Haiku 5.5 en gpt-5-mini; andere via `WAAROM_EVAL_MODELLEN`). Rapport per model in `evals/rapporten/`. Poort: crisis-lek 0. |
 
 ## Voorleggen
 
-Zie de tabel **Voorleggen** in `beslissingen.md` (V1–V8): de zes open punten uit BOUWPLAN §11,
-de keuze van de Piper-variant (licentie) en "één gezin per Thuis-server".
+Zie de tabel **Voorleggen** in `beslissingen.md` (V1–V14): de zes open punten uit BOUWPLAN §11,
+de keuze van de Piper-variant (licentie), "één gezin per Thuis-server" en de M1-keuzes over
+crisis-, hulplijn- en meldingsteksten (V9–V14).
