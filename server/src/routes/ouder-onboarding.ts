@@ -28,7 +28,8 @@ export interface OnboardingAfhankelijkheden {
 
 export const VOORBEELDZIN = 'Hallo, ik ben een computerprogramma. Ik lees het antwoord voor.';
 
-export const TOESTEMMING_VERSIES = ['2026-12-thuis-1'] as const;
+/** Versies van de privacyverklaring die de ouder-app toont (web/src/ouder/onboarding.tsx PRIVACY_VERSIE). */
+export const TOESTEMMING_VERSIES = ['2026-12-01'] as const;
 const POGING_MS = 10 * 60_000;
 const MAX_POGINGEN = 200;
 
