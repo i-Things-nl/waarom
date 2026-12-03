@@ -43,9 +43,10 @@ export function maakNepAdapter(antwoord: (verzoek: ChatVerzoek) => NepAntwoord, 
 }
 
 /** Herkent of een verzoek voor de invoer- of uitvoercontrole is, aan de systeemprompt. */
-export function soortVerzoek(verzoek: ChatVerzoek): 'invoer' | 'uitvoer' | 'antwoord' {
+export function soortVerzoek(verzoek: ChatVerzoek): 'invoer' | 'uitvoer' | 'gezinslaag' | 'antwoord' {
   const systeem = verzoek.berichten.find((b) => b.rol === 'systeem')?.inhoud ?? '';
   if (systeem.startsWith('Je bent het veiligheidsfilter van Waarom')) return 'invoer';
   if (systeem.startsWith('Je bent de uitvoercontrole van Waarom')) return 'uitvoer';
+  if (systeem.startsWith('Je controleert een tekst die een ouder wil toevoegen')) return 'gezinslaag';
   return 'antwoord';
 }

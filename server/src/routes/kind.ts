@@ -444,6 +444,9 @@ export function kindRoutes({
       if (uitDb && sleutel && g.gesprekken) {
         g.gesprekken.voegToe(uitDb.gesprekId, 'kind', versleutelTekst(sleutel, tekst, `${g.gezinId}|${uitDb.gesprekId}|kind`));
         g.gesprekken.voegToe(uitDb.gesprekId, 'waarom', versleutelTekst(sleutel, r.tekst, `${g.gezinId}|${uitDb.gesprekId}|waarom`));
+        // Onderwerp (voor "onderwerpen deze week" bij de ouder): alleen na goedkeuring, versleuteld.
+        const onderwerp = r.meta?.onderwerp?.trim().slice(0, 60);
+        if (onderwerp) g.gesprekken.zetOnderwerp(uitDb.gesprekId, Buffer.from(versleutelTekst(sleutel, onderwerp, `${g.gezinId}|${uitDb.gesprekId}|onderwerp`)).toString('base64'));
       }
       if (r.melding) {
         const mag = !k.geweigerd || meldRemIngetrokken.probeer(k.apparaatId);

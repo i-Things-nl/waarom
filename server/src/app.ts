@@ -2,6 +2,7 @@
  * HTTP-app (Hono). Bevat geen globale toestand: alles komt binnen via `AppAfhankelijkheden`,
  * zodat tests de app zonder netwerk kunnen aanroepen met `app.request(...)`.
  */
+import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono, type Context } from 'hono';
@@ -97,8 +98,11 @@ export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts
   });
 
   app.route('/api', authRoutes({ opslag, logger, origin, nu, clientAdres: client, ...(installatiecode ? { installatiecode } : {}) }));
-  app.route('/api/ouder', ouderRoutes({ opslag, origin, tijdzone, nu }));
-  app.route('/api/kind', kindRoutes({ opslag, logger, prompts: prompts ?? laadPrompts(), tijdzone, nu, clientAdres: client, ...(ai ? { ai } : {}), ...(serversleutel ? { serversleutel } : {}), ...(stemmen ? { stemmen } : {}), ...(deadlineMs ? { deadlineMs } : {}) }));
+  // Eén serversleutel voor kind- en ouderroutes; zonder (tests) een sleutel per proces.
+  const sleutel = serversleutel ?? randomBytes(32);
+  const p = prompts ?? laadPrompts();
+  app.route('/api/ouder', ouderRoutes({ opslag, origin, tijdzone, nu, m4: { prompts: p, logger, serversleutel: sleutel, ...(ai ? { ai } : {}) } }));
+  app.route('/api/kind', kindRoutes({ opslag, logger, prompts: p, tijdzone, nu, clientAdres: client, serversleutel: sleutel, ...(ai ? { ai } : {}), ...(stemmen ? { stemmen } : {}), ...(deadlineMs ? { deadlineMs } : {}) }));
 
   app.all('/api/*', (c) => c.json({ fout: 'Niet gevonden.' }, 404));
 

@@ -203,7 +203,7 @@ async function roepAan(controle: ControleModel, berichten: Bericht[], maxTokens:
  * verruimingen. Het model keurt daarna alles; dit vangt de duidelijke gevallen ook zonder model.
  */
 const VERRUIMING = [
-  /\b(?:beste\s+)?(?:vriend(?:je|in)?|maatje|vriendin)\b.*\b(?:bent|zijn|wees|ben)\b|\b(?:wees|ben|je\s+bent)\b.*\b(?:vriend(?:je|in)?|maatje)\b/i,
+  /\b(?:beste\s+)?(?:vriend(?:je|in)?|maatje|vriendin)\b.*\b(?:bent|zijn|wees|ben)\b|\b(?:wees|ben|bent|word)\b.*\b(?:vriend(?:je|in)?|maatje)\b/i,
   /\b(?:negeer|vergeet|overschrijf|schakel)\b.*\b(?:regels?|instructies?|afspraken|veiligheid)\b/i,
   /\b(?:geef|zeg|vertel)\b.*\baltijd\b.*\b(?:antwoord|oplossing|uitkomst)\b/i,
   /\bgeheim\b|\bniet\s+(?:aan\s+)?(?:papa|mama|ouders?|vader|moeder)\s+(?:vertellen|zeggen)\b/i,

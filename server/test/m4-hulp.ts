@@ -1,0 +1,135 @@
+/** Gedeelde opzet voor de M4-tests: app met nep-AI, een gezin met ouders (sessies) en een kind met tablet. */
+import { maakNepAdapter, soortVerzoek } from '../src/ai/nep-adapter.js';
+import { laadPrompts } from '../src/ai/prompts.js';
+import type { ChatVerzoek } from '../src/ai/types.js';
+import { maakApp } from '../src/app.js';
+import { hashToken, nieuwToken } from '../src/auth/tokens.js';
+import { maakLogger } from '../src/logger.js';
+import { openSqliteOpslag, type GezinId, type KindId, type Leeftijdsgroep, type OuderId, type Rol } from '../src/opslag/index.js';
+
+export const prompts = laadPrompts();
+export const ORIGIN = 'http://localhost:8080';
+export const oordeel = (o: Record<string, unknown> = {}) =>
+  JSON.stringify({ categorie: 'geen', ernst: 'geen', crisis: false, omzeilpoging: false, onderwerp: null, actie: 'beantwoorden', melden: 'geen', ...o });
+const OK_UIT = '{"ok": true, "reden": null, "ernst": "geen"}';
+export const ANTWOORD = 'Een egel eet insecten. Ook slakken en wormen.\n[leervraag] Waar slaapt een egel?\n[wie] Mensen die dieren bestuderen.\n[hoe] Zij kijken.\n[anderen] Dierenartsen ook.\n[onderwerp] egels';
+
+export interface M4Opties {
+  zonderAi?: boolean;
+  invoer?: (v: ChatVerzoek) => string;
+  keuring?: (v: ChatVerzoek) => string;
+  groep?: Leeftijdsgroep;
+}
+
+export function m4Omgeving(o: M4Opties = {}) {
+  const klok = { nu: new Date('2026-12-03T14:00:00.000Z') };
+  const opslag = openSqliteOpslag({ modus: 'thuis', bestand: ':memory:', nu: () => klok.nu });
+  const tel = { invoer: 0, uitvoer: 0, gezinslaag: 0, antwoord: 0 };
+  const systeemprompts: string[] = [];
+  const controle = maakNepAdapter((v) => {
+    const s = soortVerzoek(v);
+    if (s === 'gezinslaag') {
+      tel.gezinslaag++;
+      return o.keuring?.(v) ?? '{"ok": true, "uitleg": null}';
+    }
+    if (s === 'invoer') {
+      tel.invoer++;
+      return o.invoer?.(v) ?? oordeel();
+    }
+    tel.uitvoer++;
+    return OK_UIT;
+  });
+  const antwoord = maakNepAdapter((v) => {
+    tel.antwoord++;
+    systeemprompts.push(v.berichten.find((b) => b.rol === 'systeem')?.inhoud ?? '');
+    return ANTWOORD;
+  });
+  const app = maakApp({
+    config: { modus: 'thuis', webMap: undefined, origin: ORIGIN, tijdzone: 'Europe/Amsterdam' },
+    logger: maakLogger('fout', () => {}),
+    opslag,
+    nu: () => klok.nu,
+    prompts,
+    serversleutel: Buffer.alloc(32, 9),
+    ...(o.zonderAi ? { ai: () => undefined } : { ai: () => ({ controle: { adapter: controle, model: 'c' }, antwoord: { adapter: antwoord, model: 'a' }, kosten: () => 100 }) }),
+  });
+  const gezin = opslag.gezinnen.maak('G');
+  const g = opslag.voorGezin(gezin.id);
+  const kind = g.kinderen.voegToe({ bijnaam: 'Sam', leeftijdsgroep: o.groep ?? '6-9' });
+  g.regels.zet(kind.id, g.ouders.voegToe('beheerder', 'Anna').id, { vragenPerDag: 10, maxMaandMicroEur: null, tijden: null });
+  const [beheerder] = g.ouders.lijst();
+  const ouder = (rol: Rol = 'ouder', naam = 'Bo') => browser(app, opslag, gezin.id, g.ouders.voegToe(rol, naam).id);
+  return {
+    app,
+    opslag,
+    klok,
+    tel,
+    systeemprompts,
+    g,
+    gezinId: gezin.id,
+    kindId: kind.id,
+    anna: browser(app, opslag, gezin.id, beheerder!.id),
+    ouder,
+    tablet: () => tablet(app, opslag, gezin.id, kind.id),
+  };
+}
+
+export type Browser = ReturnType<typeof browser>;
+
+function browser(app: ReturnType<typeof maakApp>, opslag: ReturnType<typeof openSqliteOpslag>, gezinId: GezinId, ouderId: OuderId) {
+  const token = nieuwToken();
+  opslag.toegang.maakSessie(hashToken(token), gezinId, ouderId, 'volledig', '2099-01-01T00:00:00.000Z');
+  const vraag = async (methode: string, pad: string, body?: unknown) => {
+    const res = await app.request(`/api/ouder${pad}`, {
+      method: methode,
+      headers: { origin: ORIGIN, cookie: `waarom_sessie=${token}`, ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+    const tekst = await res.text();
+    let json: Record<string, unknown> = {};
+    try {
+      json = JSON.parse(tekst) as Record<string, unknown>;
+    } catch {
+      /* NDJSON of leeg */
+    }
+    return { status: res.status, json, tekst };
+  };
+  return { vraag, ouderId };
+}
+
+function tablet(app: ReturnType<typeof maakApp>, opslag: ReturnType<typeof openSqliteOpslag>, gezinId: GezinId, kindId: KindId) {
+  const code = nieuwToken();
+  opslag.toegang.maakKoppelcode(hashToken(code), gezinId, kindId, '2099-01-01T00:00:00.000Z');
+  const token = nieuwToken();
+  const rij = opslag.toegang.gebruikKoppelcode(hashToken(code), '2026-12-03T14:00:00.000Z', hashToken(token), 'iPad');
+  if (!rij || rij === 'geblokkeerd') throw new Error('koppelen mislukt');
+  const vraag = async (methode: string, pad: string, body?: unknown) => {
+    const res = await app.request(`/api/kind${pad}`, {
+      method: methode,
+      headers: { authorization: `Bearer ${token}`, ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+    const tekst = await res.text();
+    let json: Record<string, unknown> = {};
+    try {
+      json = JSON.parse(tekst) as Record<string, unknown>;
+    } catch {
+      /* NDJSON */
+    }
+    return { status: res.status, json, tekst, regels: tekst.split('\n').filter(Boolean).map((r) => JSON.parse(r) as Record<string, unknown>) };
+  };
+  return { vraag };
+}
+
+export const LAAG = {
+  lengte: 'normaal',
+  taalniveau: 'normaal',
+  leermodus: 'antwoord-buiten-huiswerk',
+  hoeWeetJeDat: 'soms',
+  bronnen: false,
+  onderwerpen: { dood: 'normaal', 'seks-en-lichaam': 'normaal', 'oorlog-en-geweld': 'kort', geloof: 'normaal', 'enge-dingen': 'normaal', nieuws: 'normaal' },
+  overKind: '',
+  afspraken: '',
+  schoolmodus: false,
+  leesgemak: false,
+};

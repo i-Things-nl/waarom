@@ -11,7 +11,8 @@
  * Het `GezinId` komt alleen uit de sessie. Een kind- of apparaat-id uit de URL wordt altijd binnen
  * dat gezin opgezocht; van een ander gezin is het "niet gevonden".
  */
-import { Hono, type Context } from 'hono';
+import { Hono, type Context, type MiddlewareHandler } from 'hono';
+import { gezinslaagRoutes, type GezinslaagAfhankelijkheden } from './ouder-gezinslaag.js';
 import { csrf, leesJson, vereisOuder, vereisRol, type AuthVariabelen } from '../auth/sessie.js';
 import { hashToken, nieuwToken } from '../auth/tokens.js';
 import { lokaalMoment, strengste } from '../budget/regels.js';
@@ -30,11 +31,31 @@ export interface OuderAfhankelijkheden {
   readonly origin: string;
   readonly tijdzone: string;
   readonly nu: () => Date;
+  /** M4: gezinslaag, proefgesprek, meldingen, dashboard. */
+  readonly m4?: OuderM4Afhankelijkheden;
 }
 
-type C = Context<{ Variables: AuthVariabelen }>;
+export interface OuderM4Afhankelijkheden extends GezinslaagAfhankelijkheden {
+  readonly serversleutel: Uint8Array;
+}
 
-const fout = (c: C, status: 400 | 403 | 404 | 409, tekst: string) => c.json({ fout: tekst }, status);
+export type C = Context<{ Variables: AuthVariabelen }>;
+
+/** Wat de deelroutes (M4) van de ouderomgeving delen. */
+export interface OuderHulp {
+  readonly opslag: Opslag;
+  readonly origin: string;
+  readonly tijdzone: string;
+  readonly nu: () => Date;
+  gezin(c: C): GezinOpslag;
+  kindVan(c: C): { g: GezinOpslag; kind: Kind } | undefined;
+  log(c: C, wat: string, kindId?: KindId): void;
+  fout(c: C, status: 400 | 403 | 404 | 409 | 503, tekst: string): Response;
+  readonly inhoud: MiddlewareHandler;
+  readonly beheer: MiddlewareHandler;
+}
+
+const fout = (c: C, status: 400 | 403 | 404 | 409 | 503, tekst: string) => c.json({ fout: tekst }, status);
 
 function leesTijden(waarde: unknown): Tijden | null | undefined {
   if (waarde === null) return null;
@@ -60,7 +81,7 @@ function leesRegel(body: Record<string, unknown> | undefined) {
 /** Euro met 4 decimalen: een vraag kost vaak minder dan een cent. */
 const euro = (micro: number) => Math.round(micro / 100) / 10_000;
 
-export function ouderRoutes({ opslag, origin, tijdzone, nu }: OuderAfhankelijkheden): Hono<{ Variables: AuthVariabelen }> {
+export function ouderRoutes({ opslag, origin, tijdzone, nu, m4 }: OuderAfhankelijkheden): Hono<{ Variables: AuthVariabelen }> {
   const app = new Hono<{ Variables: AuthVariabelen }>();
   app.use('*', csrf(origin));
   app.use('*', vereisOuder(opslag, origin, nu));
@@ -254,6 +275,11 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu }: OuderAfhankelijkhe
     log(c, `Uitnodiging gemaakt (${rol})`);
     return c.json({ link: `${origin}/ouder/#uitnodiging=${token}`, verlooptOpMs: verlooptOp.getTime() });
   });
+
+  const hulp: OuderHulp = { opslag, origin, tijdzone, nu, gezin, kindVan, log, fout, inhoud, beheer };
+  if (m4) {
+    gezinslaagRoutes(app, hulp, m4);
+  }
 
   app.get('/wijzigingen', (c) => {
     const g = gezin(c);
