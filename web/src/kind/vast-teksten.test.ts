@@ -29,3 +29,11 @@ describe('vaste teksten komen uit prompts/vast', () => {
     expect(voorleesRegels(CRISIS_REGELS, false)).toEqual(CRISIS_REGELS);
   });
 });
+
+describe('voorlezen per regel', () => {
+  it('elke regel van crisis, crisis-3-6, crisis-vervolg en hulplijn is hooguit 400 tekens (/zin weigert meer)', () => {
+    for (const naam of ['crisis', 'crisis-3-6', 'crisis-vervolg', 'hulplijn']) {
+      for (const regel of uit(naam)) expect(regel.length, `${naam}: ${regel.slice(0, 40)}`).toBeLessThanOrEqual(400);
+    }
+  });
+});

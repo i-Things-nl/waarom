@@ -498,3 +498,17 @@ test('"gelezen"-melding: mislukt bevestigen blijft zichtbaar met een Nederlandse
   await expect(page.getByTestId('bekeken-fout')).toHaveText('Dat lukte niet. Probeer het straks nog eens.');
   await expect(page.getByTestId('bekeken-melding')).toBeVisible();
 });
+
+test('3–5: de voorleesmelding dekt nooit een knop af; "Nog eens" blijft tikbaar', async ({ page }) => {
+  await open(page, 'leeftijd=3-5&leesfout=1');
+  await stelVraag(page);
+  await expect(page.getByTestId('voorlees-fout')).toBeVisible();
+  await page.getByTestId('nog-eens').click({ timeout: 3000 });
+  await expect(page.getByTestId('voorlees-fout')).toBeVisible();
+});
+
+test('losgekoppelde tablet: het koppelscherm toont de Kindertelefoon', async ({ page }) => {
+  await page.goto('/kind/?intro=over&ongekoppeld=1&zin=60');
+  await expect(page.getByTestId('scherm-koppelen')).toBeVisible();
+  await expect(page.getByTestId('kindertelefoon')).toContainText('0800-0432');
+});

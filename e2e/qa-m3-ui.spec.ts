@@ -153,7 +153,8 @@ for (const [oriName, viewport] of [['liggend 1180x820', { width: 1180, height: 8
       await page.getByTestId('nog-eens').click();
       const stopZichtbaar = await page.getByTestId('stop').isVisible().catch(() => false);
       console.info(`QA-UI ${tag}: na 'Nog eens' stop-knop direct zichtbaar: ${stopZichtbaar}`);
-      if (stopZichtbaar) { const tStop = Date.now(); await page.getByTestId('stop').click(); await expect(page.getByTestId('nog-eens')).toBeVisible({ timeout: 2000 }); console.info(`QA-UI ${tag}: stop → knop terug ${Date.now() - tStop} ms`); }
+      if (stopZichtbaar) { const tStop = Date.now(); // zonder Piper faalt het voorlezen meteen en verdwijnt Stop vanzelf: dan is er niets te stoppen
+        const gestopt = await page.getByTestId('stop').click({ timeout: 1500 }).then(() => true, () => false); if (!gestopt) await expect(page.getByTestId('stop')).toHaveCount(0); await expect(page.getByTestId('nog-eens')).toBeVisible({ timeout: 2000 }); console.info(`QA-UI ${tag}: stop → knop terug ${Date.now() - tStop} ms`); }
       if (await page.getByTestId('langzamer').count()) {
         zinBody.length = 0;
         await page.getByTestId('langzamer').click();
