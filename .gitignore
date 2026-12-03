@@ -1,11 +1,6 @@
-# Teamomgeving (OpenRig / Claude Code), niet in de repo
-.claude/
-.openrig/
-.mcp.json
-CLAUDE.md
-
-# Geheimen en lokale data
+node_modules/
+dist/
+*.tsbuildinfo
+test-results/
+playwright-report/
 .env
-.env.*
-!.env.example
-/data/
