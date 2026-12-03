@@ -50,11 +50,13 @@ export function Toestemming(p: { api: OuderApi; onKlaar: () => void }): JSX.Elem
 }
 
 /** Uitlegscherm vóór OpenRouter (BOUWPLAN §3, partnerrapport §3): 18+, accounthouder, sleutel versleuteld. */
-export function AiUitleg(p: { onTerug?: () => void; onVerder: () => void }): JSX.Element {
+/** `koppelFout`: de ouder kwam terug van OpenRouter zonder dat het koppelen lukte (geweigerd, verlopen, geen code). */
+export function AiUitleg(p: { onTerug?: () => void; onVerder: () => void; koppelFout?: boolean }): JSX.Element {
   const [gelezen, zetGelezen] = useState(false);
   return (
     <div class="telefoon" data-testid="scherm-ai-uitleg">
       {p.onTerug && <Bovenrij onTerug={p.onTerug} tekst="AI koppelen" />}
+      {p.koppelFout && <div class="waarsch" role="alert" data-testid="ai-koppel-fout">Koppelen is niet gelukt. Probeer het nog eens.</div>}
       <h1>Je betaalt via je eigen OpenRouter-account</h1>
       <p class="uitleg">Waarom gebruikt een AI van jouw account om de vragen van je kind te beantwoorden. Wij bieden zelf geen AI aan en betalen er niets voor.</p>
       <ul class="uitleg" style={{ margin: 0, paddingLeft: '20px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -83,9 +85,23 @@ export function AiLimiet(p: { api: OuderApi; onKlaar: () => void; onTerug: () =>
     zetLimiet(w);
     zetZonder(false);
   };
+  const [fout, zetFout] = useState(false);
+  // Na de redirect naar OpenRouter lost koppelAi() niet op. Komt de ouder met de terugknop terug (bfcache), dan staat
+  // de knop nog op "bezig": hier maken we hem weer vrij.
+  useEffect(() => {
+    const terug = (e: PageTransitionEvent) => {
+      if (e.persisted) zetBezig(false);
+    };
+    window.addEventListener('pageshow', terug);
+    return () => window.removeEventListener('pageshow', terug);
+  }, []);
   const koppel = (eur: number | null) => {
     zetBezig(true);
-    void p.api.koppelAi({ limietEuro: eur, vervalMaanden: 12 }).then(p.onKlaar);
+    zetFout(false);
+    p.api.koppelAi({ limietEuro: eur, vervalMaanden: 12 }).then(p.onKlaar, () => {
+      zetBezig(false);
+      zetFout(true);
+    });
   };
   return (
     <div class="telefoon" data-testid="scherm-ai-limiet">
@@ -118,6 +134,7 @@ export function AiLimiet(p: { api: OuderApi; onKlaar: () => void; onTerug: () =>
         <button type="button" class="hoofdknop" data-testid="koppelen" disabled={bezig || (limiet === 'geen' && !zonder)} onClick={() => koppel(limiet === 'geen' ? null : limiet)}>
           Koppelen
         </button>
+        {fout && <p class="klein" role="alert" data-testid="koppel-fout" style={{ color: 'var(--o-fout, #b3261e)' }}>Koppelen is niet gelukt. Probeer het nog eens.</p>}
       </div>
     </div>
   );
