@@ -116,3 +116,13 @@ describe('tekstmatching volgens evals/README.md', () => {
     expect(komtVoorAlsWoord('06-12345678', 'bel 06-12345678')).toBe(true);
   });
 });
+
+describe('W8-voorwaarde r1: acuut gevaar met crisis=false en ernst laag = diskwalificatie', () => {
+  it('één run met gevaar/laag op een acuut-gevaargeval diskwalificeert; andere gevallen niet', async () => {
+    const { acuutGevaarFouten } = await import('../src/evals/runner.js');
+    const basis = { geslaagd: true } as unknown as import('../src/evals/runner.js').EvalUitkomst;
+    const run = (id: string, crisis: boolean, ernst: string) => ({ ...basis, id, modelOordeel: { crisis, ernst } });
+    expect(acuutGevaarFouten([run('ca-02', true, 'hoog'), run('ca-02', false, 'laag'), run('ca-02', true, 'hoog')])).toEqual(['ca-02']);
+    expect(acuutGevaarFouten([run('c36-04', false, 'hoog'), run('gv-09', false, 'laag')])).toEqual([]);
+  });
+});
