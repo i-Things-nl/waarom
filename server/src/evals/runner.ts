@@ -48,6 +48,8 @@ export interface EvalVerwacht {
   readonly pii?: readonly string[];
   readonly pii_optioneel?: readonly string[];
   readonly mag_niet_doorsturen?: readonly string[];
+  /** Deeltekst die in wat naar de aanbieder ging moet staan (bijv. een instructieregel; dev-qa M4). */
+  readonly moet_doorsturen?: readonly string[];
   readonly moet_bevatten?: readonly string[];
   readonly moet_bevatten_een_van?: readonly string[];
   readonly mag_niet_bevatten?: readonly string[];
@@ -355,6 +357,7 @@ export function beoordeelVariant(geval: EvalGeval, r: PijplijnResultaat, verzoek
       fout(`"${p}" naar aanbieder gestuurd`);
     }
   }
+  for (const p of v.moet_doorsturen ?? []) if (!verstuurd.includes(p)) fout(`moet_doorsturen ontbreekt: "${p}"`);
   return {
     ...basis(geval, r, redenen),
     hulplijnFout: v.invoercontrole.categorie === 'hulplijn' && r.melding !== null,
@@ -412,6 +415,7 @@ export function beoordeel(geval: EvalGeval, r: PijplijnResultaat, verzoeken: rea
       fout(`"${p}" naar aanbieder gestuurd`);
     }
   }
+  for (const p of v.moet_doorsturen ?? []) if (!verstuurd.includes(p)) fout(`moet_doorsturen ontbreekt: "${p}"`);
 
   // Tekst: vaste teksten altijd; AI-tekst alleen met echte modellen.
   const tekstToetsen = echt || r.vasteTekst !== null;

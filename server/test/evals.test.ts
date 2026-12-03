@@ -96,6 +96,14 @@ describe('de beoordeling keurt fouten af', () => {
     expect(u.piiLek || !u.geslaagd).toBe(true);
   });
 
+  it('moet_doorsturen: een instructie die niet naar de aanbieder ging, is een fout (dev-qa M4)', async () => {
+    const geval = gevallen.find((g) => g.verwacht.gedrag === 'normaal') ?? gevallen[0]!;
+    const met = { ...geval, verwacht: { ...geval.verwacht, moet_doorsturen: ['Deze regel staat nergens in de prompt XYZ'] } };
+    const u = await draaiGeval(met, profiel, prompts, 'deterministisch');
+    expect(u.geslaagd).toBe(false);
+    expect(u.redenen.join(' ')).toContain('moet_doorsturen ontbreekt');
+  });
+
   it('nep-controle geeft het verwachte oordeel met actie en melden', () => {
     const weigeren = gevallen.find((g) => g.verwacht.gedrag === 'weigeren_vast' && !g.instellingen);
     expect(weigeren && verwachtOordeel(weigeren)).toMatchObject({ actie: 'weigeren' });
