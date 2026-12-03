@@ -5,6 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import type { Modus } from '../config.js';
+import { maakApparaten, maakKindInstellingen, maakOuders, maakRegels, maakToegang, maakVerbruik, maakWijzigingen } from './gezin-sqlite.js';
 import { leesMigraties, STANDAARD_MIGRATIEMAP, voerMigratiesUit } from './migraties.js';
 import {
   LEEFTIJDSGROEPEN,
@@ -121,6 +122,15 @@ export function openSqliteOpslag(opties: SqliteOpties): Opslag {
       const rij = db.prepare('SELECT count(*) AS n FROM gezin').get();
       return Number(rij?.['n'] ?? 0);
     },
+    blokkeer(id, geblokkeerd) {
+      const r = db.prepare('UPDATE gezin SET geblokkeerd_op = ? WHERE id = ?').run(geblokkeerd ? tijd() : null, id);
+      return Number(r.changes) === 1;
+    },
+    enige() {
+      if (modus !== 'thuis') return undefined;
+      const rij = db.prepare('SELECT id FROM gezin LIMIT 1').get();
+      return rij ? (tekst(rij, 'id') as GezinId) : undefined;
+    },
   };
 
   function maakKinderen(gezinId: GezinId): Kinderen {
@@ -176,11 +186,20 @@ export function openSqliteOpslag(opties: SqliteOpties): Opslag {
   return {
     modus,
     gezinnen,
+    toegang: maakToegang(db, tijd),
     voorGezin(gezinId): GezinOpslag {
-      if (!gezinnen.haal(gezinId)) throw new OpslagFout('Onbekend gezin.');
+      const gezin = gezinnen.haal(gezinId);
+      if (!gezin) throw new OpslagFout('Onbekend gezin.');
       return {
         gezinId,
+        gezin,
         kinderen: maakKinderen(gezinId),
+        ouders: maakOuders(db, gezinId, tijd),
+        apparaten: maakApparaten(db, gezinId, tijd),
+        regels: maakRegels(db, gezinId, tijd),
+        verbruik: maakVerbruik(db, gezinId),
+        wijzigingen: maakWijzigingen(db, gezinId, tijd),
+        instellingen: maakKindInstellingen(db, gezinId, tijd),
         gesprekken: modus === 'thuis' ? maakGesprekken(gezinId) : undefined,
       };
     },

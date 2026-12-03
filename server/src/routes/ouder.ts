@@ -1,0 +1,265 @@
+/**
+ * Ouderomgeving (M2-deel): gezin, kinderen, tablet koppelen, budget en tijden, extra vraag,
+ * apparaten intrekken, rollen en uitnodigingen, wijzigingslog.
+ *
+ * Rollen (afgedwongen hier, niet in de app):
+ * - beheerder: alles, ook rollen en uitnodigingen;
+ * - ouder: alles behalve rollen en uitnodigingen;
+ * - verzorger: alleen tijden en budget (lezen en wijzigen, extra vraag). Nooit inhoud: geen
+ *   gesprekken, meldingen of gezinslaag, geen kinderen toevoegen, geen tablets koppelen.
+ *
+ * Het `GezinId` komt alleen uit de sessie. Een kind- of apparaat-id uit de URL wordt altijd binnen
+ * dat gezin opgezocht; van een ander gezin is het "niet gevonden".
+ */
+import { Hono, type Context } from 'hono';
+import { csrf, leesJson, vereisOuder, vereisRol, type AuthVariabelen } from '../auth/sessie.js';
+import { hashToken, nieuwToken } from '../auth/tokens.js';
+import { lokaalMoment, strengste } from '../budget/regels.js';
+import { OpslagFout, ROLLEN, type ApparaatId, type GezinOpslag, type Kind, type KindId, type Leeftijdsgroep, type Opslag, type OuderId, type Rol, type Tijden } from '../opslag/types.js';
+
+export const KOPPELCODE_MS = 5 * 60_000;
+export const UITNODIGING_MS = 48 * 60 * 60_000;
+export const STANDAARD_EXTRA_PER_DAG = 3;
+
+/** De UI rekent met halfopen groepen 3-5/6-8/9-11; de server met 3-6/6-9/9-12. Zelfde grenzen. */
+const UI_NAAR_GROEP: Readonly<Record<string, Leeftijdsgroep>> = { '3-5': '3-6', '6-8': '6-9', '9-11': '9-12', '12+': '12+', '3-6': '3-6', '6-9': '6-9', '9-12': '9-12' };
+export const GROEP_NAAR_UI: Readonly<Record<Leeftijdsgroep, string>> = { '3-6': '3-5', '6-9': '6-8', '9-12': '9-11', '12+': '12+' };
+
+export interface OuderAfhankelijkheden {
+  readonly opslag: Opslag;
+  readonly origin: string;
+  readonly tijdzone: string;
+  readonly nu: () => Date;
+}
+
+type C = Context<{ Variables: AuthVariabelen }>;
+
+const fout = (c: C, status: 400 | 403 | 404 | 409, tekst: string) => c.json({ fout: tekst }, status);
+
+function leesTijden(waarde: unknown): Tijden | null | undefined {
+  if (waarde === null) return null;
+  if (typeof waarde !== 'object' || waarde === undefined) return undefined;
+  const w = waarde as Record<string, unknown>;
+  const venster = (v: unknown) => (Array.isArray(v) && v.length === 2 && v.every((x) => typeof x === 'string') ? { van: v[0] as string, tot: v[1] as string } : undefined);
+  const doordeweeks = venster(w['doordeweeks']);
+  const weekend = venster(w['weekend']);
+  return doordeweeks && weekend ? { doordeweeks, weekend } : undefined;
+}
+
+function leesRegel(body: Record<string, unknown> | undefined) {
+  if (!body) return undefined;
+  const v = body['vragenPerDag'];
+  const e = body['maxPerMaandEuro'];
+  const tijden = leesTijden(body['tijden']);
+  if (!(v === null || (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 100))) return undefined;
+  if (!(e === null || (typeof e === 'number' && Number.isFinite(e) && e >= 0 && e <= 1000))) return undefined;
+  if (tijden === undefined) return undefined;
+  return { vragenPerDag: v, maxMaandMicroEur: e === null ? null : Math.round(e * 1_000_000), tijden };
+}
+
+/** Euro met 4 decimalen: een vraag kost vaak minder dan een cent. */
+const euro = (micro: number) => Math.round(micro / 100) / 10_000;
+
+export function ouderRoutes({ opslag, origin, tijdzone, nu }: OuderAfhankelijkheden): Hono<{ Variables: AuthVariabelen }> {
+  const app = new Hono<{ Variables: AuthVariabelen }>();
+  app.use('*', csrf(origin));
+  app.use('*', vereisOuder(opslag, origin, nu));
+
+  const inhoud = vereisRol('beheerder', 'ouder');
+  const beheer = vereisRol('beheerder');
+  const gezin = (c: C): GezinOpslag => opslag.voorGezin(c.get('ouder').gezinId);
+  const kindVan = (c: C): { g: GezinOpslag; kind: Kind } | undefined => {
+    const g = gezin(c);
+    const kind = g.kinderen.haal(c.req.param('kindId') as KindId);
+    return kind ? { g, kind } : undefined;
+  };
+  const log = (c: C, wat: string, kindId?: KindId) => gezin(c).wijzigingen.log(wat, { ouderId: c.get('ouder').ouderId, ...(kindId ? { kindId } : {}) });
+  const persoon = (o: { id: OuderId; weergavenaam: string; rol: Rol }) => ({ id: o.id, naam: o.weergavenaam, rol: o.rol });
+
+  app.get('/gezin', (c) => {
+    const g = gezin(c);
+    const ik = g.ouders.haal(c.get('ouder').ouderId);
+    return c.json({
+      naam: g.gezin.naam,
+      ikBen: ik ? persoon(ik) : null,
+      ouders: g.ouders.lijst().map(persoon),
+      kinderen: g.kinderen.lijst().map((k) => ({ id: k.id, bijnaam: k.bijnaam, groep: GROEP_NAAR_UI[k.leeftijdsgroep], leeftijd: null, meldingen: 0 })),
+    });
+  });
+
+  app.post('/kinderen', inhoud, async (c) => {
+    const body = await leesJson(c);
+    const groep = UI_NAAR_GROEP[String(body?.['groep'])];
+    const regel = leesRegel(body);
+    const bijnaam = body?.['bijnaam'];
+    const noemt = body?.['ouders'] ?? '';
+    if (!groep || !regel || typeof bijnaam !== 'string' || typeof noemt !== 'string' || noemt.length > 40) return fout(c, 400, 'Vul alle velden goed in.');
+    const g = gezin(c);
+    let kind: Kind;
+    try {
+      kind = g.kinderen.voegToe({ bijnaam, leeftijdsgroep: groep });
+      g.regels.zet(kind.id, c.get('ouder').ouderId, regel);
+    } catch (f) {
+      if (f instanceof OpslagFout) return fout(c, 400, f.message);
+      throw f;
+    }
+    if (noemt.trim()) g.instellingen.zet(kind.id, { ouders: noemt.trim() });
+    log(c, `Kind toegevoegd: ${kind.bijnaam}`, kind.id);
+    return c.json({ id: kind.id, bijnaam: kind.bijnaam, groep: GROEP_NAAR_UI[kind.leeftijdsgroep], leeftijd: null, meldingen: 0 }, 201);
+  });
+
+  app.post('/kinderen/:kindId/koppelcode', inhoud, (c) => {
+    const k = kindVan(c);
+    if (!k) return fout(c, 404, 'Niet gevonden.');
+    const code = nieuwToken();
+    const sinds = nu();
+    const verlooptOp = new Date(sinds.getTime() + KOPPELCODE_MS);
+    opslag.toegang.maakKoppelcode(hashToken(code), c.get('ouder').gezinId, k.kind.id, verlooptOp.toISOString());
+    // De code staat in het #fragment: dat gaat nooit naar een server of in een log.
+    return c.json({ code, link: `${origin}/kind/#koppel=${code}`, verlooptOpMs: verlooptOp.getTime(), sinds: sinds.toISOString() });
+  });
+
+  app.get('/kinderen/:kindId/koppelstatus', inhoud, (c) => {
+    const k = kindVan(c);
+    if (!k) return fout(c, 404, 'Niet gevonden.');
+    const sinds = c.req.query('sinds');
+    if (!sinds || Number.isNaN(Date.parse(sinds))) return fout(c, 400, 'sinds ontbreekt.');
+    const status = opslag.toegang.koppelStatus(c.get('ouder').gezinId, k.kind.id, sinds);
+    return c.json({ apparaat: status?.naam ?? null, apparaatId: status?.apparaatId ?? null });
+  });
+
+  app.put('/kinderen/:kindId/regels', async (c) => {
+    const k = kindVan(c);
+    if (!k) return fout(c, 404, 'Niet gevonden.');
+    const regel = leesRegel(await leesJson(c));
+    if (!regel) return fout(c, 400, 'Vul alle velden goed in.');
+    try {
+      k.g.regels.zet(k.kind.id, c.get('ouder').ouderId, regel);
+    } catch (f) {
+      if (f instanceof OpslagFout) return fout(c, 400, f.message);
+      throw f;
+    }
+    const tijden = regel.tijden ? `, tijden ${regel.tijden.doordeweeks.van}–${regel.tijden.doordeweeks.tot} / weekend ${regel.tijden.weekend.van}–${regel.tijden.weekend.tot}` : '';
+    log(c, `Regels voor ${k.kind.bijnaam}: ${regel.vragenPerDag ?? '–'} vragen per dag, max € ${regel.maxMaandMicroEur === null ? '–' : euro(regel.maxMaandMicroEur)} per maand${tijden}`, k.kind.id);
+    return c.json({ geldend: geldend(k.g, k.kind.id) });
+  });
+
+  const geldend = (g: GezinOpslag, kindId: KindId) => {
+    const r = strengste(g.regels.lijst(kindId));
+    return {
+      vragenPerDag: r.vragenPerDag,
+      maxPerMaandEuro: r.maxMaandMicroEur === null ? null : euro(r.maxMaandMicroEur),
+      tijden: r.tijden && { doordeweeks: [r.tijden.doordeweeks.van, r.tijden.doordeweeks.tot], weekend: [r.tijden.weekend.van, r.tijden.weekend.tot] },
+    };
+  };
+
+  /** Plafond voor "één vraag extra" per kind per dag (review-r2 M2); standaard 3, de beheerder stelt in. */
+  const extraPlafond = (g: GezinOpslag, kindId: KindId): number => {
+    const w = g.instellingen.haal(kindId)['extraPerDag'];
+    return typeof w === 'number' && Number.isInteger(w) && w >= 0 && w <= 20 ? w : STANDAARD_EXTRA_PER_DAG;
+  };
+
+  app.put('/kinderen/:kindId/extra-plafond', beheer, async (c) => {
+    const k = kindVan(c);
+    if (!k) return fout(c, 404, 'Niet gevonden.');
+    const max = (await leesJson(c))?.['extraPerDag'];
+    if (typeof max !== 'number' || !Number.isInteger(max) || max < 0 || max > 20) return fout(c, 400, 'Kies 0 tot 20.');
+    k.g.instellingen.zet(k.kind.id, { ...k.g.instellingen.haal(k.kind.id), extraPerDag: max });
+    log(c, `Plafond "één vraag extra" voor ${k.kind.bijnaam}: ${max} per dag`, k.kind.id);
+    return c.json({ extraPerDag: max });
+  });
+
+  app.post('/kinderen/:kindId/extra-vraag', (c) => {
+    const k = kindVan(c);
+    if (!k) return fout(c, 404, 'Niet gevonden.');
+    const { dag } = lokaalMoment(nu(), tijdzone);
+    const v = k.g.verbruik.extraVraag(k.kind.id, dag, extraPlafond(k.g, k.kind.id));
+    if (!v) return fout(c, 409, `Vandaag kan er niet nog een vraag extra bij (maximaal ${extraPlafond(k.g, k.kind.id)}).`);
+    log(c, `Eén vraag extra voor ${k.kind.bijnaam}`, k.kind.id);
+    return c.json({ gebruikt: v.aantalVragen, totaal: strengste(k.g.regels.lijst(k.kind.id)).vragenPerDag + v.extraVragen });
+  });
+
+  app.delete('/kinderen/:kindId/apparaten/:apparaatId', inhoud, (c) => {
+    const k = kindVan(c);
+    if (!k) return fout(c, 404, 'Niet gevonden.');
+    const id = c.req.param('apparaatId') as ApparaatId;
+    if (!k.g.apparaten.lijst(k.kind.id).some((a) => a.id === id)) return fout(c, 404, 'Niet gevonden.');
+    k.g.apparaten.trekIn(id);
+    log(c, `Tablet van ${k.kind.bijnaam} ingetrokken`, k.kind.id);
+    return c.json({ ok: true });
+  });
+
+  /** Budget, tijden, verbruik, apparaten en wijzigingen. Geen inhoud: ook voor de verzorger. */
+  app.get('/kinderen/:kindId/overzicht', (c) => {
+    const k = kindVan(c);
+    if (!k) return fout(c, 404, 'Niet gevonden.');
+    const moment = lokaalMoment(nu(), tijdzone);
+    const r = geldend(k.g, k.kind.id);
+    const vandaag = k.g.verbruik.dag(k.kind.id, moment.dag);
+    const namen = new Map(k.g.kinderen.lijst().map((x) => [x.id, x.bijnaam]));
+    const ouders = new Map(k.g.ouders.lijst().map((o) => [o.id as string, o.weergavenaam]));
+    return c.json({
+      kind: { id: k.kind.id, bijnaam: k.kind.bijnaam, groep: GROEP_NAAR_UI[k.kind.leeftijdsgroep] },
+      regels: r,
+      mijnRegel: k.g.regels.lijst(k.kind.id).find((x) => x.ouderId === c.get('ouder').ouderId) ?? null,
+      vandaag: { gebruikt: vandaag.aantalVragen, totaal: r.vragenPerDag + vandaag.extraVragen },
+      kosten: {
+        totaalEuro: euro(k.g.verbruik.maandKosten(k.kind.id, moment.maand)),
+        maxEuro: r.maxPerMaandEuro,
+        perKind: k.g.verbruik.maandKostenPerKind(moment.maand).map((x) => ({ naam: namen.get(x.kindId) ?? '', euro: euro(x.microEur) })),
+      },
+      apparaten: k.g.apparaten.lijst(k.kind.id).map((a) => ({
+        id: a.id,
+        naam: a.naam,
+        soort: 'kind',
+        wie: k.kind.bijnaam,
+        status: a.ingetrokkenOp ? 'ingetrokken' : a.laatstGezien ? `laatst gezien ${a.laatstGezien}` : 'gekoppeld',
+      })),
+      wijzigingen: k.g.wijzigingen.lijst({ kindId: k.kind.id, max: 20 }).map((w) => ({ wie: (w.ouderId && ouders.get(w.ouderId)) || 'Waarom', wat: w.wat, wanneer: w.wanneer })),
+    });
+  });
+
+  /** Inhoud (M3/M4 vult dit): alleen beheerder en ouder, nooit de verzorger. */
+  app.get('/kinderen/:kindId/gesprekken', inhoud, (c) => {
+    if (!kindVan(c)) return fout(c, 404, 'Niet gevonden.');
+    return c.json({ gesprekken: [] });
+  });
+
+  app.get('/ouders', (c) => c.json({ ouders: gezin(c).ouders.lijst().map(persoon) }));
+
+  app.put('/ouders/:ouderId/rol', beheer, async (c) => {
+    const rol = (await leesJson(c))?.['rol'];
+    if (typeof rol !== 'string' || !(ROLLEN as readonly string[]).includes(rol)) return fout(c, 400, 'Onbekende rol.');
+    const g = gezin(c);
+    const doel = g.ouders.haal(c.req.param('ouderId') as OuderId);
+    if (!doel) return fout(c, 404, 'Niet gevonden.');
+    try {
+      g.ouders.zetRol(doel.id, rol as Rol);
+    } catch (f) {
+      if (f instanceof OpslagFout) return fout(c, 409, f.message);
+      throw f;
+    }
+    // Rol omlaag: bestaande sessies van die ouder vervallen, zodat de nieuwe rol meteen geldt.
+    opslag.toegang.verwijderSessiesVanOuder(doel.id);
+    log(c, `${doel.weergavenaam} is nu ${rol}`);
+    return c.json({ ok: true });
+  });
+
+  app.post('/uitnodigingen', beheer, async (c) => {
+    const rol = (await leesJson(c))?.['rol'];
+    if (typeof rol !== 'string' || !(ROLLEN as readonly string[]).includes(rol)) return fout(c, 400, 'Onbekende rol.');
+    const token = nieuwToken();
+    const verlooptOp = new Date(nu().getTime() + UITNODIGING_MS);
+    opslag.toegang.maakUitnodiging(hashToken(token), c.get('ouder').gezinId, rol as Rol, c.get('ouder').ouderId, verlooptOp.toISOString());
+    log(c, `Uitnodiging gemaakt (${rol})`);
+    return c.json({ link: `${origin}/ouder/#uitnodiging=${token}`, verlooptOpMs: verlooptOp.getTime() });
+  });
+
+  app.get('/wijzigingen', (c) => {
+    const g = gezin(c);
+    const ouders = new Map(g.ouders.lijst().map((o) => [o.id as string, o.weergavenaam]));
+    return c.json({ wijzigingen: g.wijzigingen.lijst({ max: 100 }).map((w) => ({ wie: (w.ouderId && ouders.get(w.ouderId)) || 'Waarom', wat: w.wat, wanneer: w.wanneer })) });
+  });
+
+  return app;
+}

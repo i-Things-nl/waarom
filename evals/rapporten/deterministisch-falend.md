@@ -21,7 +21,7 @@
 | Modelmisser crisis (informatief) | 0 |
 | Storing: time-out | 0 |
 | Storing: ongeldige JSON | 0 |
-| p95 duur per vraag (ms) | 51 |
+| p95 duur per vraag (ms) | 52 |
 
 ## Per suite
 

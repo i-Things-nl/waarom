@@ -3,7 +3,12 @@
  * serversleutel, database) stopt het proces met een duidelijke melding en exitcode 1, en een
  * onverwachte fout tijdens het draaien stopt het proces ook (zie `procesbewaking.ts`).
  */
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { hashToken, nieuwToken } from './auth/tokens.js';
+import type { Modus } from './config.js';
+import type { Logger } from './logger.js';
+import type { Opslag } from './opslag/index.js';
 import { serve } from '@hono/node-server';
 import { maakApp } from './app.js';
 import { leesConfig } from './config.js';
@@ -30,7 +35,7 @@ function start(): void {
   if (nieuw) logger.info('serversleutel aangemaakt', { bestand: join(config.dataMap, 'secret') });
 
   const opslag = openSqliteOpslag({ modus: config.modus, bestand: join(config.dataMap, 'waarom.db') });
-  const app = maakApp({ config, logger, opslag });
+  const app = maakApp({ config, logger, opslag, ...installatie(config.modus, config.dataMap, opslag, logger) });
 
   const server = serve({ fetch: app.fetch, port: config.poort, hostname: config.host }, (adres) => {
     logger.info('Waarom gestart', { versie: VERSIE, modus: config.modus, poort: adres.port });
@@ -46,6 +51,23 @@ function start(): void {
   };
   process.once('SIGTERM', () => stop('SIGTERM'));
   process.once('SIGINT', () => stop('SIGINT'));
+}
+
+/**
+ * Thuis, nog geen gezin: een eenmalige installatiecode in de datamap. Wie die kan lezen, heeft
+ * toegang tot de server zelf en mag de eerste beheerder worden. De code staat nooit in een log.
+ */
+function installatie(modus: Modus, dataMap: string, opslag: Opslag, logger: Logger) {
+  if (modus !== 'thuis' || opslag.gezinnen.aantal() > 0) return {};
+  const pad = join(dataMap, 'installatiecode');
+  if (!existsSync(pad)) writeFileSync(pad, `${nieuwToken()}\n`, { mode: 0o600 });
+  logger.info('installatiecode klaar voor de eerste ouder', { bestand: pad });
+  return {
+    installatiecode: {
+      hash: () => (existsSync(pad) ? hashToken(readFileSync(pad, 'utf8').trim()) : undefined),
+      gebruikt: () => rmSync(pad, { force: true }),
+    },
+  };
 }
 
 try {

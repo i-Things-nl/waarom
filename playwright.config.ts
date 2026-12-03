@@ -1,11 +1,17 @@
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 
-// Willekeurige poort per run (doorgegeven aan de workers via de omgeving), zodat runs in
-// verschillende worktrees elkaar niet in de weg zitten. Vast zetten kan met WAAROM_E2E_POORT.
-process.env['WAAROM_E2E_POORT'] ??= String(20000 + Math.floor(Math.random() * 20000));
+// Een poort die het besturingssysteem nu vrij geeft (listen(0)), doorgegeven aan de workers via de
+// omgeving, zodat parallelle runs in andere worktrees niet botsen. De config is synchroon, dus de
+// vraag gaat via een kort kindproces. Vast zetten kan met WAAROM_E2E_POORT.
+process.env['WAAROM_E2E_POORT'] ??= execFileSync(
+  process.execPath,
+  ['-e', "const s=require('node:net').createServer();s.listen(0,'127.0.0.1',()=>{process.stdout.write(String(s.address().port));s.close();})"],
+  { encoding: 'utf8' },
+).trim();
 const POORT = Number(process.env['WAAROM_E2E_POORT']);
 // Elke run een verse datamap, zodat de rooktest ook de eerste start (sleutel, migraties) dekt.
 const dataMap = process.env['WAAROM_E2E_DATA_MAP'] ?? mkdtempSync(join(tmpdir(), 'waarom-e2e-'));
@@ -29,6 +35,9 @@ export default defineConfig({
     command: 'node server/dist/index.js',
     url: `http://127.0.0.1:${POORT}/api/gezondheid`,
     reuseExistingServer: false,
+    // Startfouten van de server zichtbaar maken (anders alleen "was not able to start").
+    stdout: 'ignore',
+    stderr: 'pipe',
     timeout: 30_000,
     env: {
       WAAROM_MODUS: 'thuis',

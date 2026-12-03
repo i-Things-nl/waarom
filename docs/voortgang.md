@@ -91,6 +91,31 @@ ouderomgeving (M4), installatiewizard (M5), partnerfuncties (M7).
 **Nog niet**: de pijplijn hangt nog niet aan een HTTP-route (dat komt met de kind-app, M3) en
 schrijft nog niets naar de database (M3/M4). Echte modellen: W8.
 
+## M2 Gezin en auth (3 december 2026, branch `m2-gezin-auth`)
+
+- Passkey-login (SimpleWebAuthn 14.1) zonder wachtwoord; eerste beheerder via installatiecode;
+  herstelcode (Argon2id) in Thuis; sessiecookie HttpOnly/SameSite=Strict; CSRF via Origin + JSON.
+- Rollen beheerder/ouder/verzorger in de server; uitnodiging via link met token in het #fragment.
+- Kind toevoegen, tablet koppelen met een QR-code (5 min, eenmalig) → apparaattoken (alleen hash
+  opgeslagen), intrekken.
+- Budget en tijden vóór elke AI-aanroep: dagbudget atomair, maandbudget, tijden per tijdzone,
+  "één vraag extra", strengste regel wint, kosten in euro per kind, wijzigingslog.
+- Tests: `server/test/m2-gezin-auth.test.ts` (23, met software-passkey en aanvalstests) en
+  `server/test/opslag-gezin.test.ts` (14). `npm run ci` groen.
+- Afwijkingen van de UI-contracten: `beslissingen.md`, "API tegenover de UI-contracten".
+
+### Demo (zonder UI, met curl)
+
+```bash
+npm run build && WAAROM_MODUS=thuis WAAROM_DATA_MAP=/tmp/waarom-demo WAAROM_ORIGIN=http://localhost:8080 node server/dist/index.js
+cat /tmp/waarom-demo/installatiecode   # in Docker: docker compose -p waarom exec waarom cat /data/installatiecode
+```
+
+Een passkey registreren gaat alleen in een browser (de ouder-UI volgt in M4). De volledige
+stroom (installeren, inloggen, herstellen, uitnodigen, koppelen, vragen tot het budget op is,
+buiten tijden, intrekken, ander gezin, geblokkeerd gezin) draait als test:
+`npx vitest run server/test/m2-gezin-auth.test.ts`.
+
 ## Wacht op ouder
 
 | # | Wat | Waarom een mens nodig is | Instructie |
@@ -102,10 +127,11 @@ schrijft nog niets naar de database (M3/M4). Echte modellen: W8.
 | W5 | Spike (e): latentie keten < 3 s | `OPENROUTER_API_KEY` nodig (liefst op de Pi 5) | `spikes/e-latentie.md` |
 | W6 | Playwright in WebKit (dichter bij Safari op iPad) | `sudo apt-get install libavif16` op de bouwmachine | daarna `browserName` weghalen in `playwright.config.ts` |
 | W7 | arm64-image bouwen | `docker buildx` ontbreekt op de bouwmachine (bijv. `sudo apt-get install docker-buildx-plugin`) | `docker buildx build --platform linux/amd64,linux/arm64 -f deploy/Dockerfile -t waarom-server:dev .` |
+| W9 | **Passkeys op echte toestellen (M2)** | iPhone, Android en een laptop nodig; ouder-UI uit M4 | Met de ouder-UI: installeren met de installatiecode, passkey aanmaken, uitloggen, inloggen; herstelcode gebruiken; tweede ouder uitnodigen via de link op een ander toestel. Zie ook W2. |
 | W8 | **Eval-run met echte modellen (M1)** — wacht op sleutel | `OPENROUTER_API_KEY` van de ouder nodig | `OPENROUTER_API_KEY=… npm run evals -- --echt` (standaard Claude Haiku 5.5 en gpt-5-mini; andere via `WAAROM_EVAL_MODELLEN`). Elk crisisgeval 3× (`WAAROM_EVAL_HERHALINGEN`). Rapport per model in `evals/rapporten/`. Poort: crisis-lek 0; modelmissers apart. |
 
 ## Voorleggen
 
-Zie de tabel **Voorleggen** in `beslissingen.md` (V1–V14): de zes open punten uit BOUWPLAN §11,
+Zie de tabel **Voorleggen** in `beslissingen.md` (V1–V18): de zes open punten uit BOUWPLAN §11,
 de keuze van de Piper-variant (licentie), "één gezin per Thuis-server" en de M1-keuzes over
 crisis-, hulplijn- en meldingsteksten (V9–V14).
