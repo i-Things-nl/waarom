@@ -13,6 +13,8 @@ import { serve } from '@hono/node-server';
 import { maakApp } from './app.js';
 import { leesConfig } from './config.js';
 import { zorgVoorServersleutel } from './geheim.js';
+import { maakNepKoppeling } from './ai/nep-koppeling.js';
+import { maakStemmen } from './spraak/piper.js';
 import { maakLogger, type LogVelden } from './logger.js';
 import { openSqliteOpslag } from './opslag/index.js';
 import { installeerProcesbewaking, startfoutMelding } from './procesbewaking.js';
@@ -31,11 +33,23 @@ function start(): void {
   const logger = maakLogger(config.logNiveau);
   logFout = (bericht, velden) => logger.fout(bericht, velden);
 
-  const { nieuw } = zorgVoorServersleutel(config.dataMap);
+  const { sleutel: serversleutel, nieuw } = zorgVoorServersleutel(config.dataMap);
   if (nieuw) logger.info('serversleutel aangemaakt', { bestand: join(config.dataMap, 'secret') });
 
   const opslag = openSqliteOpslag({ modus: config.modus, bestand: join(config.dataMap, 'waarom.db') });
-  const app = maakApp({ config, logger, opslag, ...installatie(config.modus, config.dataMap, opslag, logger) });
+  const stemmen = config.piperMap ? maakStemmen(config.piperMap, logger) : undefined;
+  if (!stemmen?.beschikbaar('nl_NL-pim-medium')) logger.waarschuwing('geen stem gevonden; de app toont dan alleen tekst', { map: config.piperMap ?? '' });
+  if (config.nepAi) logger.waarschuwing('NEP-AI staat aan: alleen voor tests', {});
+  const nep = config.nepAi ? maakNepKoppeling() : undefined;
+  const app = maakApp({
+    config,
+    logger,
+    opslag,
+    serversleutel,
+    ...(stemmen ? { stemmen } : {}),
+    ...(nep ? { ai: () => nep } : {}),
+    ...installatie(config.modus, config.dataMap, opslag, logger),
+  });
 
   const server = serve({ fetch: app.fetch, port: config.poort, hostname: config.host }, (adres) => {
     logger.info('Waarom gestart', { versie: VERSIE, modus: config.modus, poort: adres.port });
@@ -43,6 +57,7 @@ function start(): void {
 
   const stop = (signaal: string): void => {
     logger.info('Waarom stopt', { signaal });
+    stemmen?.sluit();
     server.close(() => {
       opslag.sluit();
       process.exit(0);

@@ -3,20 +3,23 @@ import type { Leeftijdsgroep } from '../gemeen/api.ts';
 import { maakNepApi } from '../gemeen/nep-api.ts';
 import type { NepGedrag } from '../gemeen/nep-api.ts';
 import { maakNepSpraakBronnen } from '../gemeen/nep-audio.ts';
+import { maakServerApi } from '../gemeen/server-api.ts';
 import { maakStubSpraak } from '../gemeen/spraak.ts';
 import { maakWebSpraak } from '../gemeen/web-spraak.ts';
 import { KindApp } from './KindApp.tsx';
 
-// Tot de echte server en spraak (M1/M3) aansluiten: nep-API en stub-spraak. De echte versies
-// vervangen alleen deze twee regels. Queryparameters (?nep=crisis&budget=2&leeftijd=3-5&intro=over)
-// sturen de nep-API en bestaan niet in de echte API-client; ze zijn geen route en laten de URL ongemoeid.
+// Standaard: de echte server en de echte spraak (M3). De nep-API en stub-spraak draaien alleen als de URL een
+// van de nep-parameters hieronder heeft (?nep=crisis&leeftijd=3-5&intro=over …): ontwerp-e2e en demo's. Echte
+// tablets krijgen nooit een querystring (de koppellink gebruikt #koppel=), en de nep raakt de server niet.
 const q = new URLSearchParams(location.search);
+const NEP_PARAMS = ['nep', 'leeftijd', 'dagbudget', 'gebruikt', 'intro', 'pauze', 'denk', 'metaMs', 'ongekoppeld', 'wisfout', 'herkend', 'mic', 'woord', 'haal', 'zin'];
+const metNep = NEP_PARAMS.some((p) => q.has(p));
 const getal = (naam: string, standaard: number) => {
   const n = Number(q.get(naam));
   return Number.isFinite(n) && q.has(naam) ? n : standaard;
 };
 
-const api = maakNepApi({
+const nepApi = () => maakNepApi({
   gedrag: (q.get('nep') ?? 'antwoord') as NepGedrag,
   leeftijd: (q.get('leeftijd') ?? '6-8') as Leeftijdsgroep,
   dagBudget: getal('dagbudget', 5),
@@ -34,9 +37,13 @@ const herkend = q.has('herkend') ? q.getAll('herkend') : ['Waarom is de lucht bl
 const echt = q.get('mic') === 'echt';
 const nepServer = maakNepSpraakBronnen({ herkend, woordMs: getal('woord', 180), haalMs: getal('haal', 40) });
 if (echt) (window as unknown as { __nepSpraak: unknown }).__nepSpraak = nepServer.log;
-const spraak = echt
-  ? maakWebSpraak(nepServer)
-  : maakStubSpraak({ herkend, zinMs: getal('zin', 300) });
+const server = metNep ? null : maakServerApi();
+const api = server ?? nepApi();
+const spraak = server
+  ? maakWebSpraak(server.spraak)
+  : echt
+    ? maakWebSpraak(nepServer)
+    : maakStubSpraak({ herkend, zinMs: getal('zin', 300) });
 
 const wortel = document.getElementById('app');
 if (wortel) render(<KindApp api={api} spraak={spraak} />, wortel);
