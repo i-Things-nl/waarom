@@ -1,16 +1,258 @@
+import type { JSX } from 'preact';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
+import { WERELDEN, paletNaarCssVars, paletStrikt } from '../../thema/index.ts';
+import type { KindApi, VraagUitkomst } from '../gemeen/api.ts';
+import type { Opname, Spraak } from '../gemeen/spraak.ts';
+import { Decoratie } from './decoratie.tsx';
+import { Bovenbalk, MicKnop } from './onderdelen.tsx';
+import { Afgerond, Antwoord, Crisis, IkHoorde, Intro, Kleuren, Ouders, Samen, Vast, Werelden } from './schermen.tsx';
+import { BEGINSTAAT, verwerk } from './staat.ts';
+import { T } from './teksten.ts';
+import './kind.css';
+
+export interface KindAppProps {
+  api: KindApi;
+  spraak: Spraak;
+}
+
+const BREEDTE = 1180;
+const HOOGTE = 820;
+
 /**
- * Kind-app, M0-skelet. Eén pagina: schermwissels lopen later via state, nooit via de URL of
- * hash (iOS vraagt anders opnieuw om microfoontoestemming). Ontwerp en thema volgen in M3.
+ * Kind-app: één pagina. Alle schermwissels lopen via de staat (staat.ts); er is geen router,
+ * geen hash en geen history-gebruik (iOS vraagt anders opnieuw om microfoontoestemming).
  */
-export function KindApp() {
+export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
+  const [s, dispatch] = useReducer(verwerk, BEGINSTAAT);
+  const [schaal, zetSchaal] = useState(1);
+  const opname = useRef<Opname | null>(null);
+  const afgebroken = useRef(false);
+  const eerste = useRef(true);
+  const langzaamRef = useRef(false);
+  langzaamRef.current = s.langzaam;
+
+  useEffect(() => {
+    void api.profiel().then((profiel) => dispatch({ t: 'profiel', profiel }));
+  }, [api]);
+
+  useEffect(() => {
+    const meet = () => zetSchaal(Math.min(window.innerWidth / BREEDTE, window.innerHeight / HOOGTE));
+    meet();
+    window.addEventListener('resize', meet);
+    return () => window.removeEventListener('resize', meet);
+  }, []);
+
+  const wereld = WERELDEN.find((w) => w.id === s.actief) ?? WERELDEN[0]!;
+  const palet = useMemo(() => paletStrikt(wereld, s.eigen[s.actief]), [wereld, s.eigen, s.actief]);
+
+  // Thema bewaren (per kind, server en lokaal) zodra het verandert; niet bij het eerste laden.
+  useEffect(() => {
+    if (!s.profiel) return;
+    if (eerste.current) {
+      eerste.current = false;
+      return;
+    }
+    void api.bewaarThema({ favorieteWerelden: s.favorieten, actieveWereld: s.actief, eigenKleuren: s.eigen });
+  }, [api, s.favorieten, s.actief, s.eigen, s.profiel]);
+
+  const leesVoorAlles = useCallback(
+    async (zinnen: string[], langzaam: boolean) => {
+      afgebroken.current = false;
+      dispatch({ t: 'voorlezen', aan: true });
+      for (const z of zinnen) {
+        if (afgebroken.current) break;
+        await spraak.leesVoor(z, { langzaam });
+      }
+      dispatch({ t: 'voorlezen', aan: false });
+    },
+    [spraak],
+  );
+
+  const stelVraag = useCallback(
+    async (tekst: string) => {
+      dispatch({ t: 'denk' });
+      const uit: VraagUitkomst = await api.vraag(tekst).catch((): VraagUitkomst => ({ soort: 'vast', reden: 'storing' }));
+      if (uit.soort === 'crisis') return dispatch({ t: 'crisis' });
+      if (uit.soort === 'vast') return dispatch(uit.vanaf ? { t: 'vast', reden: uit.reden, vanaf: uit.vanaf } : { t: 'vast', reden: uit.reden });
+      dispatch({ t: 'antwoordBegin', meta: uit.meta });
+      afgebroken.current = false;
+      dispatch({ t: 'voorlezen', aan: true });
+      for await (const zin of uit.zinnen) {
+        dispatch({ t: 'zin', zin });
+        if (!afgebroken.current) await spraak.leesVoor(zin, { langzaam: langzaamRef.current });
+      }
+      dispatch({ t: 'voorlezen', aan: false });
+    },
+    [api, spraak],
+  );
+
+  const tikMic = () => {
+    if (s.stem === 'klaar') {
+      spraak.ontgrendel();
+      dispatch({ t: 'luister' });
+      void spraak.start().then((o) => (opname.current = o));
+    } else if (s.stem === 'luistert') {
+      const o = opname.current;
+      opname.current = null;
+      void (o ? o.stop() : Promise.resolve('')).then((tekst) => {
+        if (tekst.trim()) return dispatch({ t: 'gehoord', tekst });
+        // niets gehoord: geen foutmelding, gewoon opnieuw luisteren
+        dispatch({ t: 'geenStem' });
+        void spraak.start().then((nieuw) => (opname.current = nieuw));
+      });
+    }
+  };
+
+  const stopOfHerhaal = () => {
+    if (s.voorlezen) {
+      afgebroken.current = true;
+      spraak.stopVoorlezen();
+    } else void leesVoorAlles(s.zinnen, s.langzaam);
+  };
+
+  const wisselLangzaam = () => {
+    dispatch({ t: 'langzaam' });
+    langzaamRef.current = !s.langzaam;
+    afgebroken.current = true;
+    spraak.stopVoorlezen();
+    queueMicrotask(() => void leesVoorAlles(s.zinnen, !s.langzaam));
+  };
+
+  const ouders = s.profiel?.ouders ?? 'je ouders';
+  const stijl = Object.entries({ ...paletNaarCssVars(palet), '--schaal': String(schaal) })
+    .map(([k, v]) => `${k}:${v}`)
+    .join(';');
+  const toonBalk = s.scherm === 'start' || s.scherm === 'ikHoorde' || s.scherm === 'vast' || (s.scherm === 'antwoord' && s.leeftijd !== '3-5');
+  const wissel = s.scherm === 'start' && s.stem === 'klaar' && s.favorieten.length > 1;
+
+  const antwoordProps = {
+    vraag: s.vraag,
+    zinnen: s.zinnen,
+    meta: s.meta,
+    voorlezen: s.voorlezen,
+    langzaam: s.langzaam,
+    hoe: s.hoe,
+    over: s.over,
+    leeftijd: s.leeftijd,
+    onNogEensOfStop: stopOfHerhaal,
+    onLangzamer: wisselLangzaam,
+    onHoe: () => dispatch({ t: 'hoe' }),
+    onNieuw: () => dispatch({ t: 'nieuweVraag' }),
+    onAfronden: () => dispatch({ t: 'afronden' }),
+  };
+
   return (
-    <main>
-      <header>
-        {/* Vast label (AI Act art. 50, BOUWPLAN §1.6): altijd zichtbaar. */}
-        <span data-testid="label-computer">computer</span>
-      </header>
-      <h1>Waarom</h1>
-      <p>Hier komt de kind-app.</p>
-    </main>
+    <div class="bs" style={stijl} data-testid="buhne" data-scherm={s.scherm} data-wereld={s.actief}>
+      {s.scherm !== 'intro' && <Decoratie wereld={s.actief} />}
+
+      {toonBalk && (
+        <Bovenbalk
+          over={s.over}
+          budget={s.budget}
+          onWereld={() => dispatch({ t: 'naar', scherm: 'werelden' })}
+          onOuders={() => dispatch({ t: 'naar', scherm: 'ouders' })}
+        />
+      )}
+
+      {s.scherm === 'laden' && <div class="scherm laden" data-testid="scherm-laden">{T.merk}</div>}
+
+      {s.scherm === 'intro' && (
+        <Intro
+          onLuister={() => void spraak.leesVoor(T.intro.voorlees, { langzaam: false })}
+          onKlaar={() => {
+            void api.markeerIntroGezien();
+            spraak.ontgrendel();
+            dispatch({ t: 'introKlaar' });
+          }}
+        />
+      )}
+
+      {s.scherm === 'start' && (
+        <div class="mic-blok" data-testid="scherm-start">
+          <MicKnop stem={s.stem} onTik={tikMic} />
+          <p class="mic-titel" data-testid="mic-titel" aria-live="polite">
+            {s.stem === 'luistert' ? T.mic.luistert : s.stem === 'denkt' ? T.mic.denkt : T.mic.klaar}
+          </p>
+          {s.stem === 'luistert' && (
+            <p class="mic-sub" data-testid="mic-sub">
+              {s.geenStem >= 2 ? T.mic.geenStemTwee : s.geenStem === 1 ? `${T.mic.geenStem} ${T.mic.nogEens}` : s.vraag ? T.mic.nogEens : T.mic.luisterHint}
+            </p>
+          )}
+          {s.stem === 'denkt' && <p class="mic-vraag" data-testid="mic-vraag">Jij vroeg: “{s.vraag}”</p>}
+          {wissel && (
+            <div class="wisselaar" data-testid="wisselaar">
+              {s.favorieten.map((id) => {
+                const w = WERELDEN.find((x) => x.id === id)!;
+                const p = paletStrikt(w, s.eigen[id]);
+                const actief = id === s.actief;
+                return (
+                  <button key={id} type="button" class="wissel" data-testid={`wissel-${id}`} aria-label={`Wereld ${w.naam}`} aria-pressed={actief} style={{ background: p.sky, boxShadow: actief ? `0 0 0 5px ${palet.surfaceText}` : '0 0 0 2px rgba(0,0,0,.12)' }} onClick={() => dispatch({ t: 'activeer', id })}>
+                    <i style={{ background: p.btn }} />
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {s.scherm === 'ikHoorde' && (
+        <IkHoorde
+          vraag={s.vraag}
+          onJa={() => void stelVraag(s.vraag)}
+          onNogEens={() => {
+            dispatch({ t: 'nogEens' });
+            void spraak.start().then((o) => (opname.current = o));
+          }}
+        />
+      )}
+
+      {s.scherm === 'antwoord' && (s.leeftijd === '3-5' ? <Samen {...antwoordProps} /> : <Antwoord {...antwoordProps} />)}
+
+      {s.scherm === 'werelden' && (
+        <Werelden
+          favorieten={s.favorieten}
+          eigen={s.eigen}
+          onToggle={(id) => dispatch({ t: 'kiesWereld', id })}
+          onEigen={() => dispatch({ t: 'naar', scherm: 'kleuren' })}
+          onKlaar={() => dispatch({ t: 'terug' })}
+        />
+      )}
+
+      {s.scherm === 'kleuren' && (
+        <Kleuren
+          wereld={wereld}
+          naam={wereld.naam}
+          eigen={s.eigen[s.actief]}
+          palet={palet}
+          onKies={(sleutel, hex) => dispatch({ t: 'kleur', sleutel, hex })}
+          onReset={() => dispatch({ t: 'resetKleuren' })}
+          onTerug={() => dispatch({ t: 'terug' })}
+          onKlaar={() => dispatch({ t: 'terug' })}
+        />
+      )}
+
+      {s.scherm === 'ouders' && (
+        <Ouders leeftijd={s.leeftijd} ouders={ouders} onTerug={() => dispatch({ t: 'terug' })} onLeesVoor={() => void spraak.leesVoor(`Wat zien ${ouders}?`, { langzaam: false })} />
+      )}
+
+      {s.scherm === 'afgerond' && (
+        <Afgerond
+          budget={s.budget}
+          ouders={ouders}
+          onderwerpen={s.onderwerpen}
+          opdracht={s.meta?.opdracht ?? 'Vertel aan een grote mens waar je vandaag over hebt nagedacht.'}
+          onTotMorgen={() => dispatch({ t: 'afronden' })}
+        />
+      )}
+
+      {s.scherm === 'vast' && s.vast && (
+        <Vast reden={s.vast.reden} ouders={ouders} vanaf={s.vast.vanaf} onTerug={() => dispatch({ t: 'naarStart' })} />
+      )}
+
+      {s.scherm === 'crisis' && (
+        <Crisis jong={s.leeftijd === '3-5'} onTerug={() => dispatch({ t: 'naarStart' })} onLeesVoor={() => void spraak.leesVoor(T.crisis.regels.join(' '), { langzaam: false })} />
+      )}
+    </div>
   );
 }
