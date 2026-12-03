@@ -72,6 +72,7 @@ export type Actie =
   | { t: 'luister' }
   | { t: 'gehoord'; tekst: string }
   | { t: 'geenStem' }
+  | { t: 'stopLuisteren' }
   | { t: 'nogEens' }
   | { t: 'denk' }
   | { t: 'antwoordBegin'; meta: AntwoordMeta }
@@ -116,8 +117,10 @@ export function verwerk(s: Staat, a: Actie): Staat {
       return s.stem === 'klaar' ? { ...s, scherm: 'start', stem: 'luistert' } : s;
     case 'gehoord':
       return { ...s, scherm: 'ikHoorde', stem: 'klaar', vraag: a.tekst, geenStem: 0 };
+    case 'stopLuisteren':
+      return s.stem === 'luistert' ? { ...s, stem: 'klaar' } : s;
     case 'geenStem':
-      return { ...s, scherm: 'start', stem: 'luistert', geenStem: s.geenStem + 1 };
+      return { ...s, scherm: 'start', stem: 'klaar', geenStem: s.geenStem + 1 };
     case 'nogEens':
       return { ...s, scherm: 'start', stem: 'luistert' };
     case 'denk':

@@ -111,8 +111,12 @@ test('niets gehoord: geen foutmelding maar "Ik hoorde niets."; na twee keer een 
   await page.getByTestId('mic-knop').click();
   await page.getByTestId('mic-knop').click();
   await expect(page.getByTestId('mic-sub')).toContainText('Ik hoorde niets.');
+  // het kind tikt zelf opnieuw: de microfoon begint nooit vanzelf weer te luisteren
+  await expect(page.getByTestId('mic')).toHaveAttribute('data-stand', 'klaar');
+  await page.getByTestId('mic-knop').click();
   await page.getByTestId('mic-knop').click();
   await expect(page.getByTestId('mic-sub')).toContainText('Het lukt nog niet.');
+  await page.getByTestId('mic-knop').click();
   await page.getByTestId('mic-knop').click();
   await expect(page.getByTestId('gehoorde-vraag')).toHaveText('“Hoi”');
 });

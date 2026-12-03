@@ -11,6 +11,7 @@ export const T = {
     luisterHint: 'Tik op de knop als je klaar bent',
     nogEens: 'Zeg het nog eens.',
     geenStem: 'Ik hoorde niets.',
+    geenStemTik: 'Tik en zeg het nog eens.',
     geenStemTwee: 'Het lukt nog niet. Vraag het aan een grote mens, of probeer het straks nog eens.',
     denkt: 'Even denken…',
   },
@@ -98,5 +99,7 @@ export function vasteTekst(reden: VasteReden, ouders: string, vanaf?: string): s
       return `De vragen zijn voor nu op. Dat beslissen ${ouders}.`;
     case 'storing':
       return `Waarom werkt nu niet. Vraag het aan ${ouders}.`;
+    case 'geen-microfoon':
+      return `Ik kan je niet horen. Vraag ${ouders} om de microfoon aan te zetten.`;
   }
 }

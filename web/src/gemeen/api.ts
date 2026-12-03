@@ -39,7 +39,7 @@ export interface AntwoordMeta {
   onderwerpen: string[];
 }
 
-export type VasteReden = 'buiten-tijden' | 'niet-bespreken' | 'filter' | 'budget-op' | 'storing';
+export type VasteReden = 'buiten-tijden' | 'niet-bespreken' | 'filter' | 'budget-op' | 'storing' | 'geen-microfoon';
 
 export type VraagUitkomst =
   | { soort: 'antwoord'; meta: AntwoordMeta; zinnen: AsyncIterable<string> }

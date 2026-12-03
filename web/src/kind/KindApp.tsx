@@ -25,7 +25,8 @@ const HOOGTE = 820;
 export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
   const [s, dispatch] = useReducer(verwerk, BEGINSTAAT);
   const [schaal, zetSchaal] = useState(1);
-  const opname = useRef<Opname | null>(null);
+  // De lopende start: een snelle tweede tik wacht erop, zodat er nooit een opname achterblijft.
+  const opname = useRef<Promise<Opname | null> | null>(null);
   const afgebroken = useRef(false);
   const eerste = useRef(true);
   const langzaamRef = useRef(false);
@@ -59,10 +60,8 @@ export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
     async (zinnen: string[], langzaam: boolean) => {
       afgebroken.current = false;
       dispatch({ t: 'voorlezen', aan: true });
-      for (const z of zinnen) {
-        if (afgebroken.current) break;
-        await spraak.leesVoor(z, { langzaam });
-      }
+      // Alles in één keer in de wachtrij: de volgende zin wordt opgehaald terwijl de vorige speelt.
+      await Promise.all(zinnen.map((z) => spraak.leesVoor(z, { langzaam }).catch(() => undefined)));
       dispatch({ t: 'voorlezen', aan: false });
     },
     [spraak],
@@ -77,29 +76,70 @@ export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
       dispatch({ t: 'antwoordBegin', meta: uit.meta });
       afgebroken.current = false;
       dispatch({ t: 'voorlezen', aan: true });
+      // Voorlezen start bij de eerste zin: elke zin gaat meteen de wachtrij in, terwijl de rest nog binnenstroomt.
+      const klaar: Promise<void>[] = [];
       for await (const zin of uit.zinnen) {
         dispatch({ t: 'zin', zin });
-        if (!afgebroken.current) await spraak.leesVoor(zin, { langzaam: langzaamRef.current });
+        if (!afgebroken.current) klaar.push(spraak.leesVoor(zin, { langzaam: langzaamRef.current }).catch(() => undefined));
       }
+      await Promise.all(klaar);
       dispatch({ t: 'voorlezen', aan: false });
     },
     [api, spraak],
   );
 
+  // Opname afronden: bij een tweede tik, of vanzelf na stilte (zelfde route). Nooit vanzelf opnieuw beginnen.
+  const rondOpnameAf = useCallback(() => {
+    const lopend = opname.current;
+    opname.current = null;
+    if (!lopend) return;
+    void lopend
+      .then((o) => (o ? o.stop() : null)) // null: de microfoon startte niet; daar is al een vaste tekst voor
+      .then(
+        (tekst) => {
+          if (tekst === null) return;
+          dispatch(tekst.trim() ? { t: 'gehoord', tekst } : { t: 'geenStem' });
+        },
+        () => dispatch({ t: 'vast', reden: 'storing' }),
+      );
+  }, []);
+
+  /** Start een opname na een tik. Faalt de microfoon, dan een vaste tekst in plaats van een dode knop. */
+  const startOpname = useCallback(() => {
+    opname.current = spraak.start({ onKlaar: rondOpnameAf }).catch(() => {
+      dispatch({ t: 'vast', reden: 'geen-microfoon' });
+      return null;
+    });
+  }, [spraak, rondOpnameAf]);
+
+  // Nooit luisteren buiten het scherm waar de tik was: bij een ander scherm of een app op de achtergrond
+  // gaat de opname weg, zonder iets te versturen.
+  const annuleerOpname = useCallback(() => {
+    const lopend = opname.current;
+    opname.current = null;
+    void lopend?.then((o) => o?.annuleer());
+  }, []);
+  useEffect(() => {
+    if (s.stem !== 'luistert') annuleerOpname();
+  }, [s.stem, annuleerOpname]);
+  useEffect(() => {
+    if (s.scherm !== 'start' && s.stem === 'luistert') dispatch({ t: 'stopLuisteren' });
+  }, [s.scherm, s.stem]);
+  useEffect(() => {
+    const weg = () => {
+      if (document.hidden) dispatch({ t: 'stopLuisteren' });
+    };
+    document.addEventListener('visibilitychange', weg);
+    return () => document.removeEventListener('visibilitychange', weg);
+  }, []);
+
   const tikMic = () => {
     if (s.stem === 'klaar') {
       spraak.ontgrendel();
       dispatch({ t: 'luister' });
-      void spraak.start().then((o) => (opname.current = o));
+      startOpname();
     } else if (s.stem === 'luistert') {
-      const o = opname.current;
-      opname.current = null;
-      void (o ? o.stop() : Promise.resolve('')).then((tekst) => {
-        if (tekst.trim()) return dispatch({ t: 'gehoord', tekst });
-        // niets gehoord: geen foutmelding, gewoon opnieuw luisteren
-        dispatch({ t: 'geenStem' });
-        void spraak.start().then((nieuw) => (opname.current = nieuw));
-      });
+      rondOpnameAf();
     }
   };
 
@@ -173,9 +213,9 @@ export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
           <p class="mic-titel" data-testid="mic-titel" aria-live="polite">
             {s.stem === 'luistert' ? T.mic.luistert : s.stem === 'denkt' ? T.mic.denkt : T.mic.klaar}
           </p>
-          {s.stem === 'luistert' && (
+          {(s.stem === 'luistert' || (s.stem === 'klaar' && s.geenStem > 0)) && (
             <p class="mic-sub" data-testid="mic-sub">
-              {s.geenStem >= 2 ? T.mic.geenStemTwee : s.geenStem === 1 ? `${T.mic.geenStem} ${T.mic.nogEens}` : s.vraag ? T.mic.nogEens : T.mic.luisterHint}
+              {s.geenStem >= 2 ? T.mic.geenStemTwee : s.geenStem === 1 ? `${T.mic.geenStem} ${T.mic.geenStemTik}` : s.vraag ? T.mic.nogEens : T.mic.luisterHint}
             </p>
           )}
           {s.stem === 'denkt' && <p class="mic-vraag" data-testid="mic-vraag">Jij vroeg: “{s.vraag}”</p>}
@@ -202,7 +242,8 @@ export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
           onJa={() => void stelVraag(s.vraag)}
           onNogEens={() => {
             dispatch({ t: 'nogEens' });
-            void spraak.start().then((o) => (opname.current = o));
+            spraak.ontgrendel();
+            startOpname();
           }}
         />
       )}
