@@ -1,0 +1,11 @@
+# Teamomgeving (OpenRig / Claude Code), niet in de repo
+.claude/
+.openrig/
+.mcp.json
+CLAUDE.md
+
+# Geheimen en lokale data
+.env
+.env.*
+!.env.example
+/data/
