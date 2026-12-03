@@ -21,7 +21,7 @@ function nepOpenRouter(status = 200) {
 }
 
 async function koppel(env: ReturnType<typeof m4Omgeving>, opties = { limietEuro: 10, vervalMaanden: 3 }) {
-  await env.anna.vraag('PUT', '/toestemming', { versie: '2026-12-thuis-1' });
+  await env.anna.vraag('PUT', '/toestemming', { versie: '2026-12-01' });
   const start = await env.anna.vraag('POST', '/ai/start', opties);
   const url = new URL(String(start.json['url']));
   return { start, url, state: url.searchParams.get('state') ?? '' };
@@ -30,11 +30,11 @@ async function koppel(env: ReturnType<typeof m4Omgeving>, opties = { limietEuro:
 describe('M4 onboarding', () => {
   it('toestemming: alleen de beheerder, alleen bekende versies; zichtbaar in /gezin', async () => {
     const env = m4Omgeving();
-    expect((await env.ouder().vraag('PUT', '/toestemming', { versie: '2026-12-thuis-1' })).status).toBe(403);
+    expect((await env.ouder().vraag('PUT', '/toestemming', { versie: '2026-12-01' })).status).toBe(403);
     expect((await env.anna.vraag('PUT', '/toestemming', { versie: 'oud' })).status).toBe(400);
     expect((await env.anna.vraag('GET', '/gezin')).json['toestemmingVersie']).toBeNull();
-    expect((await env.anna.vraag('PUT', '/toestemming', { versie: '2026-12-thuis-1' })).json).toEqual({ ok: true });
-    expect((await env.anna.vraag('GET', '/gezin')).json['toestemmingVersie']).toBe('2026-12-thuis-1');
+    expect((await env.anna.vraag('PUT', '/toestemming', { versie: '2026-12-01' })).json).toEqual({ ok: true });
+    expect((await env.anna.vraag('GET', '/gezin')).json['toestemmingVersie']).toBe('2026-12-01');
   });
 
   it('AI koppelen: eerst toestemming; de URL heeft PKCE S256, state, limiet in dollar, verval en terugkeer naar /ouder/', async () => {
@@ -142,5 +142,16 @@ describe('M4 onboarding', () => {
     const env = m4Omgeving();
     expect((await env.anna.vraag('POST', '/stem-voorbeeld', { stem: 'nl_NL-pim-medium' })).status).toBe(503);
     expect((await env.anna.vraag('POST', '/stem-voorbeeld', { stem: 'x' })).status).toBe(400);
+  });
+});
+
+describe('M4 toestemming: server en ouder-app kennen dezelfde versie', () => {
+  it('PRIVACY_VERSIE in web/src/ouder/onboarding.tsx staat in TOESTEMMING_VERSIES', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { TOESTEMMING_VERSIES } = await import('../src/routes/ouder-onboarding.js');
+    const bron = readFileSync(new URL('../../web/src/ouder/onboarding.tsx', import.meta.url), 'utf8');
+    const versie = /export const PRIVACY_VERSIE = '([^']+)'/.exec(bron)?.[1];
+    expect(versie).toBeTruthy();
+    expect(TOESTEMMING_VERSIES as readonly string[]).toContain(versie);
   });
 });

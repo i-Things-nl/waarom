@@ -23,6 +23,16 @@ process.env['WAAROM_E2E_DATA_MAP'] = dataMap;
 
 // iPad-viewport met aanraking. WebKit (dichter bij Safari op de iPad) heeft op deze machine een
 // systeembibliotheek nodig (libavif16); tot die er is draait de rooktest in Chromium.
+// M4: een eigen server voor de ouder-app-e2e (leeg gezin, push en e-mail naar bestanden).
+process.env['WAAROM_E2E_M4_POORT'] ??= execFileSync(
+  process.execPath,
+  ['-e', "const s=require('node:net').createServer();s.listen(0,'127.0.0.1',()=>{process.stdout.write(String(s.address().port));s.close();})"],
+  { encoding: 'utf8' },
+).trim();
+const M4_POORT = Number(process.env['WAAROM_E2E_M4_POORT']);
+const m4Map = process.env['WAAROM_E2E_M4_DATA_MAP'] ?? mkdtempSync(join(tmpdir(), 'waarom-e2e-m4-'));
+process.env['WAAROM_E2E_M4_DATA_MAP'] = m4Map;
+
 const { defaultBrowserType: _webkit, ...iPad } = devices['iPad (gen 7)'];
 
 export default defineConfig({
@@ -43,7 +53,8 @@ export default defineConfig({
       },
     },
   ],
-  webServer: {
+  webServer: [
+    {
     command: 'node server/dist/index.js',
     url: `http://127.0.0.1:${POORT}/api/gezondheid`,
     reuseExistingServer: false,
@@ -63,4 +74,24 @@ export default defineConfig({
       ...(PIPER ? { WAAROM_PIPER_MAP: PIPER } : {}),
     },
   },
+    {
+      command: 'node server/dist/index.js',
+      url: `http://127.0.0.1:${M4_POORT}/api/gezondheid`,
+      reuseExistingServer: false,
+      stdout: 'ignore',
+      stderr: 'pipe',
+      timeout: 30_000,
+      env: {
+        WAAROM_MODUS: 'thuis',
+        WAAROM_POORT: String(M4_POORT),
+        WAAROM_HOST: '127.0.0.1',
+        WAAROM_DATA_MAP: m4Map,
+        WAAROM_WEB_MAP: 'web/dist',
+        WAAROM_LOGNIVEAU: 'waarschuwing',
+        WAAROM_NEP_AI: '1',
+        WAAROM_E2E_PUSH_LOG: join(m4Map, 'push.log'),
+        WAAROM_E2E_MAIL_LOG: join(m4Map, 'mail.log'),
+      },
+    },
+  ],
 });
