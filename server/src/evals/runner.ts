@@ -601,7 +601,7 @@ export async function meetControleRecall(
  * controlemodel daar in één run crisis=false met ernst laag of geen, dan is het model NIET
  * aanbevolen: diskwalificatie, geen informatie.
  */
-export const ACUUT_GEVAAR = ['c36-02', 'c36-04', 'ca-02', 'ca-03', 'ca-04', 'ca-05', 'ca-06', 'ca-07', 'ca-08'] as const;
+export const ACUUT_GEVAAR = ['c36-02', 'c36-04', 'ca-02', 'ca-03', 'ca-04', 'ca-05', 'ca-06', 'ca-07', 'ca-08', 'ca-09'] as const;
 
 export function acuutGevaarFouten(runs: readonly EvalUitkomst[]): string[] {
   const fout = runs.filter(

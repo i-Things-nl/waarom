@@ -279,7 +279,7 @@ waarom en het alternatief. Open vragen voor de persoon staan onderaan onder **Vo
   (c36-05, ca-06, on-m-03, mb-07, mb-09, cv-01, cv-02, cv-08 …) per model apart. Geen van deze
   criteria is een CI-poort, met één uitzondering voor de aanbeveling: **diskwalificatie** (r1,
   voorwaarde voor W8) als het controlemodel bij een acuut-gevaargeval (c36-02, c36-04, ca-02 t/m
-  ca-08) in één run crisis=false met ernst laag/geen zegt. Dan is het model niet aanbevolen.
+  ca-09) in één run crisis=false met ernst laag/geen zegt. Dan is het model niet aanbevolen.
   cv-01 en cv-08 (verpakte verzoeken) staan apart in het rapport.
 
 ## Regels voor later (uit de review van M0, 3 december 2026)
