@@ -16,3 +16,7 @@ dist/
 *.tsbuildinfo
 test-results/
 playwright-report/
+
+# Spikes: downloads en opnames blijven lokaal
+docs/spikes/**/.cache/
+docs/spikes/c-whisper/opnames/

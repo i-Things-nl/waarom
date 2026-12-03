@@ -1,0 +1,10 @@
+{
+  "name": "Spike passkey",
+  "short_name": "Spike passkey",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "lang": "nl"
+}

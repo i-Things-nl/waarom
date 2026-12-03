@@ -29,12 +29,15 @@ export function maakApp({ config, logger, opslag }: AppAfhankelijkheden): Hono {
   app.use('*', async (c, next) => {
     const start = performance.now();
     await next();
-    logger.info('verzoek', {
+    const velden = {
       methode: c.req.method,
       pad: c.req.path,
       status: c.res.status,
       ms: Math.round(performance.now() - start),
-    });
+    };
+    // De healthcheck van Docker loopt elke 30 s; die alleen op debug-niveau loggen.
+    if (c.req.path === '/api/gezondheid' && c.res.ok) logger.debug('verzoek', velden);
+    else logger.info('verzoek', velden);
   });
 
   app.use(

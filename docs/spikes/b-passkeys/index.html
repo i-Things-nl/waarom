@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="nl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Spike passkey" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <title>Spike (b): passkeys</title>
+    <style>
+      body { font: 18px/1.4 system-ui, sans-serif; margin: 20px; }
+      button { min-height: 64px; font-size: 20px; margin: 0 12px 12px 0; padding: 0 20px; border-radius: 16px; }
+      #log { font: 13px/1.4 ui-monospace, monospace; white-space: pre-wrap; background: #f4f4f4; padding: 12px; }
+    </style>
+  </head>
+  <body>
+    <h1>Spike (b): passkeys in een geïnstalleerde PWA</h1>
+    <p id="omgeving"></p>
+    <button id="maak">1. Passkey aanmaken</button>
+    <button id="log-in">2. Inloggen met passkey</button>
+    <button id="kopieer">Kopieer logboek</button>
+    <h2>Logboek</h2>
+    <div id="log"></div>
+    <script src="app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,28 @@
+# Waarom Thuis: één container, data in een volume, poort 8080.
+#   docker compose up -d --build
+# Projectnaam staat hieronder vast op "waarom".
+name: waarom
+
+services:
+  server:
+    image: waarom-server:dev
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+    environment:
+      WAAROM_MODUS: thuis
+    ports:
+      - "8080:8080"
+    volumes:
+      - waarom-data:/data
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  waarom-data:

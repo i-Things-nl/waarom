@@ -1,0 +1,56 @@
+# syntax=docker/dockerfile:1
+# Waarom: één image voor Thuis en Partner (amd64 en arm64).
+# Bouwen vanuit de hoofdmap van de repo:
+#   docker build -f deploy/Dockerfile -t waarom-server:dev .
+ARG NODE_IMAGE=node:24-slim
+
+# --- 1. Bouwen (webapp en server) ---
+FROM ${NODE_IMAGE} AS bouw
+ENV NPM_CONFIG_UPDATE_NOTIFIER=false NPM_CONFIG_FUND=false NPM_CONFIG_AUDIT=false
+WORKDIR /bron
+COPY package.json package-lock.json ./
+COPY server/package.json server/
+COPY web/package.json web/
+RUN npm ci --ignore-scripts
+COPY tsconfig.base.json ./
+COPY server server
+COPY web web
+RUN npm run build --workspace web && npm run build --workspace server
+
+# --- 2. Alleen productie-afhankelijkheden ---
+FROM ${NODE_IMAGE} AS afhankelijkheden
+ENV NPM_CONFIG_UPDATE_NOTIFIER=false NPM_CONFIG_FUND=false NPM_CONFIG_AUDIT=false
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY server/package.json server/
+COPY web/package.json web/
+RUN npm ci --omit=dev --ignore-scripts --workspace server --include-workspace-root=false
+
+# --- 3. Draaien ---
+FROM ${NODE_IMAGE}
+LABEL org.opencontainers.image.title="Waarom" \
+      org.opencontainers.image.description="Veilige AI-vragen voor kinderen via het eigen account van de ouder" \
+      org.opencontainers.image.licenses="EUPL-1.2"
+# Geen WAAROM_MODUS als standaard: zonder modus start de server niet (fail-closed).
+ENV NODE_ENV=production \
+    NPM_CONFIG_UPDATE_NOTIFIER=false \
+    WAAROM_DATA_MAP=/data \
+    WAAROM_WEB_MAP=/app/web/dist \
+    WAAROM_POORT=8080 \
+    WAAROM_PIPER_MAP=/opt/piper
+WORKDIR /app
+COPY --from=afhankelijkheden /app/node_modules node_modules
+COPY server/package.json server/
+COPY server/migraties server/migraties
+COPY --from=bouw /bron/server/dist server/dist
+COPY --from=bouw /bron/web/dist web/dist
+COPY prompts prompts
+COPY LICENSE ./
+COPY deploy/piper/README.md /opt/piper/README.md
+RUN mkdir -p /data && chown node:node /data && chmod 700 /data
+USER node
+VOLUME /data
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.WAAROM_POORT||8080)+'/api/gezondheid').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+CMD ["node", "server/dist/index.js"]

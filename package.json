@@ -14,7 +14,7 @@
   ],
   "scripts": {
     "lint": "eslint .",
-    "typecheck": "npm run typecheck --workspaces",
+    "typecheck": "tsc -p tsconfig.json && npm run typecheck --workspaces",
     "test": "vitest run",
     "build": "npm run build --workspace web && npm run build --workspace server",
     "e2e": "playwright test",

@@ -12,6 +12,8 @@ import { openSqliteOpslag } from './opslag/index.js';
 import { VERSIE } from './versie.js';
 
 function start(): void {
+  // Alles wat de server aanmaakt (database, sleutel, back-ups) is alleen voor de servergebruiker.
+  process.umask(0o077);
   const config = leesConfig(process.env);
   const logger = maakLogger(config.logNiveau);
 

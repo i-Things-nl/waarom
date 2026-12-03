@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="nl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Spike mic" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <title>Spike (a): microfoon</title>
+    <style>
+      body { font: 20px/1.4 system-ui, sans-serif; margin: 24px; }
+      button { min-width: 160px; min-height: 112px; font-size: 24px; margin: 0 16px 16px 0; border-radius: 24px; }
+      #knop[data-stand='luistert'] { background: #c33; color: #fff; }
+      #log { font: 14px/1.4 ui-monospace, monospace; white-space: pre-wrap; background: #f4f4f4; padding: 12px; }
+    </style>
+  </head>
+  <body>
+    <h1>Spike (a): microfoon en afspelen</h1>
+    <p id="omgeving"></p>
+    <button id="knop" data-stand="klaar">Tik om te praten</button>
+    <button id="afspelen" disabled>Speel af</button>
+    <button id="scherm">Wissel scherm (zonder URL)</button>
+    <p id="schermlabel">Scherm 1</p>
+    <h2>Logboek</h2>
+    <div id="log"></div>
+    <button id="kopieer">Kopieer logboek</button>
+    <script src="app.js"></script>
+  </body>
+</html>
