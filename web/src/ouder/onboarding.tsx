@@ -21,6 +21,16 @@ export const LEGE_CONCEPT: NieuwKind = {
 export function Toestemming(p: { api: OuderApi; onKlaar: () => void }): JSX.Element {
   const [gezag, zetGezag] = useState(false);
   const [toestemming, zetToestemming] = useState(false);
+  const [bezig, zetBezig] = useState(false);
+  const [fout, zetFout] = useState<string | null>(null);
+  const geef = () => {
+    zetBezig(true);
+    zetFout(null);
+    p.api.geefToestemming(PRIVACY_VERSIE).then(p.onKlaar, (e: unknown) => {
+      zetBezig(false);
+      zetFout(e instanceof Error && e.message ? e.message : 'Dat lukte niet. Probeer het nog eens.');
+    });
+  };
   return (
     <div class="telefoon" data-testid="scherm-toestemming">
       <h1>Toestemming</h1>
@@ -40,8 +50,9 @@ export function Toestemming(p: { api: OuderApi; onKlaar: () => void }): JSX.Elem
         <input type="checkbox" checked={toestemming} onChange={(e) => zetToestemming(e.currentTarget.checked)} data-testid="vink-toestemming" />
         <span>Ik geef toestemming.</span>
       </label>
+      {fout && <div class="waarsch" role="alert" data-testid="toestemming-fout">{fout}</div>}
       <div style={{ marginTop: 'auto' }}>
-        <button type="button" class="hoofdknop" disabled={!(gezag && toestemming)} data-testid="toestemming-geven" onClick={() => void p.api.geefToestemming(PRIVACY_VERSIE).then(p.onKlaar)}>
+        <button type="button" class="hoofdknop" disabled={!(gezag && toestemming) || bezig} data-testid="toestemming-geven" onClick={geef}>
           Toestemming geven
         </button>
       </div>
