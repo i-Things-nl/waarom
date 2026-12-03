@@ -37,6 +37,12 @@ function rechten(mode: number): string {
 export function controleerDataMap(dataMap: string): void {
   mkdirSync(dataMap, { recursive: true, mode: 0o700 });
   const map = lstatSync(dataMap);
+  if (map.isSymbolicLink()) {
+    throw new GeheimFout(
+      `De datamap ${dataMap} is een symbolische link. Waarom start niet. ` +
+        'Zet WAAROM_DATA_MAP op de echte map (bijvoorbeeld de map op je NAS zelf).',
+    );
+  }
   if (!map.isDirectory()) throw new GeheimFout(`${dataMap} is geen map. Waarom start niet.`);
   if ((map.mode & 0o077) !== 0) {
     throw new GeheimFout(

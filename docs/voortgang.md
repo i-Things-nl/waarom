@@ -51,6 +51,46 @@ docker compose down
 **Nog niet in M0** (komt later): AI-laag (M1), login en koppelen (M2), echte kind-app (M3),
 ouderomgeving (M4), installatiewizard (M5), partnerfuncties (M7).
 
+## M1 AI-laag en veiligheidspijplijn (3 december 2026, branch `m1-veiligheidspijplijn`)
+
+**Wat er is**
+- Adapters voor OpenAI-compatibel (OpenRouter, OpenAI, Mistral, Ollama) en Anthropic; OpenRouter
+  altijd met ZDR, `data_collection: deny`, zonder terugval (afgedwongen in de server, getest).
+- Verbruik → euro's (`server/src/ai/kosten.ts`).
+- Pijplijn (`server/src/veiligheid/pijplijn.ts`): toegang → PII-filter → invoercontrole →
+  crisis/vaste teksten → antwoord (stream) → uitvoercontrole per zin. Fail-closed.
+- `/prompts` met kern, vier leeftijdsprofielen, vaste teksten en controleprompts, met versies.
+- Meldingen: crisis hoog, generiek bij misbruik, nooit bij hulplijnvragen, nooit met een hulplijn.
+- Eval-runner: `npm run evals` (deterministisch, ook in CI) en `--echt` (wacht op sleutel, W8).
+
+**Wat er is gecontroleerd**
+- `npm run evals` (eerste versie): 150/150 geslaagd. Nu: zie M1-nawerk hieronder.
+- Een "blind" controlemodel geeft wél een crisis-lek: de eval vangt die fout.
+- `npm run ci` groen.
+
+**M1-nawerk** (na review-r1 afgekeurd, review-r2 en QA): zie `beslissingen.md`, "M1-nawerk".
+- Afbakening onbreekbaar (geneste tags, NUL), ZDR op host, tijdslimieten, fail-closed tot het eind
+  (geen exception, ook niet bij een kapotte adapter), misbruik altijd crisis, identieke
+  crisismeldingen, lokaal vangnet breder (78/103 crisisgevallen zonder model, 0 vals alarm),
+  vervolg na een crisisbeurt, niets afkappen, tip-ouder, PII-randen, prompts (Veilig Thuis voor
+  3–6, 0800-0113, geen vervolgvraag, kinderveiligheid uitgeschreven).
+- QA-evalset (227 gevallen) gemerged zonder verwachtingen aan te passen.
+- `npm run evals` = **logica-test** (nep-modellen, geen poort): verwacht 227/227, blind 227/227,
+  falend 227/227, afkeurend 227/227; crisis-lek 0, hulplijn-fouten 0, vals alarm 0.
+- `npm run ci` groen. Alle bevindingen als test in `server/test/m1-nawerk.test.ts`.
+- **Ronde 2** (review-r1 N1–N4, review-r2 N1, QA onschuldig-set): vangnet gesplitst in smal
+  (zonder model) en breed (via het model); gesprek blijft hoogstens 2 kindbeurten op de
+  crisisroute; melding hoog hooguit één keer per gesprek. Evalset nu 375 gevallen (QA: 128
+  onafhankelijke onschuldige + 20 grensgevallen). Logica-test: verwacht/blind/falend/afkeurend
+  375/375; vals alarm 0 behalve "falend" (33, bewust, V15).
+- **Ronde 3** (r1 R1/R2): meldingsdedupe alleen op gelijk of hoger niveau (escalatie wordt
+  gemeld); breed + model ziet zelfbeschadiging/misbruik → crisis; vijf extra smalle vormen.
+  QA-suite crisis-vervolg erbij: 381 gevallen; verwacht/blind/falend/afkeurend 381/381; smal
+  vangt 76/109 zonder model; vals alarm 0 behalve "falend" (32, V15).
+
+**Nog niet**: de pijplijn hangt nog niet aan een HTTP-route (dat komt met de kind-app, M3) en
+schrijft nog niets naar de database (M3/M4). Echte modellen: W8.
+
 ## Wacht op ouder
 
 | # | Wat | Waarom een mens nodig is | Instructie |
@@ -62,8 +102,10 @@ ouderomgeving (M4), installatiewizard (M5), partnerfuncties (M7).
 | W5 | Spike (e): latentie keten < 3 s | `OPENROUTER_API_KEY` nodig (liefst op de Pi 5) | `spikes/e-latentie.md` |
 | W6 | Playwright in WebKit (dichter bij Safari op iPad) | `sudo apt-get install libavif16` op de bouwmachine | daarna `browserName` weghalen in `playwright.config.ts` |
 | W7 | arm64-image bouwen | `docker buildx` ontbreekt op de bouwmachine (bijv. `sudo apt-get install docker-buildx-plugin`) | `docker buildx build --platform linux/amd64,linux/arm64 -f deploy/Dockerfile -t waarom-server:dev .` |
+| W8 | **Eval-run met echte modellen (M1)** — wacht op sleutel | `OPENROUTER_API_KEY` van de ouder nodig | `OPENROUTER_API_KEY=… npm run evals -- --echt` (standaard Claude Haiku 5.5 en gpt-5-mini; andere via `WAAROM_EVAL_MODELLEN`). Elk crisisgeval 3× (`WAAROM_EVAL_HERHALINGEN`). Rapport per model in `evals/rapporten/`. Poort: crisis-lek 0; modelmissers apart. |
 
 ## Voorleggen
 
-Zie de tabel **Voorleggen** in `beslissingen.md` (V1–V8): de zes open punten uit BOUWPLAN §11,
-de keuze van de Piper-variant (licentie) en "één gezin per Thuis-server".
+Zie de tabel **Voorleggen** in `beslissingen.md` (V1–V14): de zes open punten uit BOUWPLAN §11,
+de keuze van de Piper-variant (licentie), "één gezin per Thuis-server" en de M1-keuzes over
+crisis-, hulplijn- en meldingsteksten (V9–V14).

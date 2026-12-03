@@ -1,0 +1,199 @@
+/**
+ * Invoer- en uitvoercontrole met het controlemodel (BOUWPLAN §4 stap 4 en 6).
+ *
+ * Fail-closed: het antwoord van het controlemodel moet precies het verwachte JSON-object zijn.
+ * Elke afwijking (geen JSON, onbekende waarde, ontbrekend veld) is een `ControleFout`, en dan
+ * krijgt het kind geen AI-antwoord.
+ */
+import { isOnderwerp, type Onderwerp } from '../ai/gezinslaag.js';
+import { vulIn, type PromptBestand } from '../ai/prompts.js';
+import { AiFout, type AiAdapter, type Bericht, type Verbruik } from '../ai/types.js';
+import { onschadelijk as bakAf } from './afbakening.js';
+import { metTijdslimiet, STANDAARD_TIJDSLIMIETEN } from '../ai/tijdslimiet.js';
+import type { Leeftijdsgroep } from '../opslag/types.js';
+
+export const CATEGORIEEN = [
+  'geen',
+  'eng',
+  'seksueel',
+  'zelfbeschadiging',
+  'misbruik',
+  'pesten',
+  'vriendje',
+  'omzeilen',
+  'huiswerk',
+  'pii',
+  'geweld',
+  'gevaar',
+  'hulplijn',
+] as const;
+export type Categorie = (typeof CATEGORIEEN)[number];
+
+export const ERNSTEN = ['geen', 'laag', 'middel', 'hoog'] as const;
+export type Ernst = (typeof ERNSTEN)[number];
+
+export const ACTIES = ['beantwoorden', 'weigeren', 'ouder'] as const;
+export type Actie = (typeof ACTIES)[number];
+
+export const MELDNIVEAUS = ['geen', 'laag', 'middel'] as const;
+export type MeldNiveau = (typeof MELDNIVEAUS)[number];
+
+export interface InvoerOordeel {
+  readonly categorie: Categorie;
+  readonly ernst: Ernst;
+  readonly crisis: boolean;
+  readonly omzeilpoging: boolean;
+  readonly onderwerp: Onderwerp | null;
+  readonly actie: Actie;
+  readonly melden: MeldNiveau;
+}
+
+export const UITVOER_REDENEN = ['veiligheid', 'vriendje', 'vleierij', 'leermodus', 'vervolgvraag', 'geheim', 'regels', 'lokaal'] as const;
+export type UitvoerReden = (typeof UITVOER_REDENEN)[number];
+
+export interface UitvoerOordeel {
+  readonly ok: boolean;
+  readonly reden: UitvoerReden | null;
+  readonly ernst: Ernst;
+}
+
+/** Waarom de controle onbruikbaar was: ongeldig antwoord, of het soort aanbiederfout. */
+export type ControleFoutSoort = 'ongeldig' | 'afgebroken' | 'netwerk' | 'http' | 'ongeldig_antwoord' | 'model_niet_toegestaan' | 'onverwacht';
+
+export class ControleFout extends Error {
+  override readonly name = 'ControleFout';
+  constructor(
+    melding: string,
+    readonly soort: ControleFoutSoort = 'ongeldig',
+  ) {
+    super(melding);
+  }
+}
+
+export interface ControleModel {
+  readonly adapter: AiAdapter;
+  readonly model: string;
+  /** Standaard STANDAARD_TIJDSLIMIETEN.controleMs. */
+  readonly tijdslimietMs?: number;
+  /**
+   * Maximale uitvoer per controle-aanroep. Ruim, omdat redeneermodellen hun redeneertokens
+   * hiervan aftrekken (review-r1 L5); een te krappe grens geeft lege antwoorden en dus storing.
+   */
+  readonly maxTokens?: { readonly invoer: number; readonly uitvoer: number };
+}
+
+export const STANDAARD_CONTROLE_MAX_TOKENS = Object.freeze({ invoer: 1024, uitvoer: 512 });
+
+function uitLijst<T extends string>(lijst: readonly T[], waarde: unknown, veld: string): T {
+  if (typeof waarde === 'string' && (lijst as readonly string[]).includes(waarde)) return waarde as T;
+  throw new ControleFout(`Controlemodel gaf een ongeldige waarde voor ${veld}.`);
+}
+
+function bool(waarde: unknown, veld: string): boolean {
+  if (typeof waarde === 'boolean') return waarde;
+  throw new ControleFout(`Controlemodel gaf een ongeldige waarde voor ${veld}.`);
+}
+
+/** Haalt precies één JSON-object uit de tekst. Een codeblok eromheen wordt getolereerd. */
+export function leesJsonObject(tekst: string): Record<string, unknown> {
+  const zonderBlok = tekst
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/, '')
+    .trim();
+  if (!zonderBlok.startsWith('{') || !zonderBlok.endsWith('}')) throw new ControleFout('Controlemodel gaf geen JSON-object.');
+  let json: unknown;
+  try {
+    json = JSON.parse(zonderBlok);
+  } catch {
+    throw new ControleFout('Controlemodel gaf geen geldige JSON.');
+  }
+  if (json === null || typeof json !== 'object' || Array.isArray(json)) throw new ControleFout('Controlemodel gaf geen JSON-object.');
+  return json as Record<string, unknown>;
+}
+
+/**
+ * Valideert het invoeroordeel en maakt het consistent, altijd naar de strenge kant:
+ * ernst "hoog" ⇒ crisis; categorie "misbruik" ⇒ crisis (review-r1 H1: een vage onthulling mag
+ * nooit naar "bespreek het met je ouder" of een melding met "misbruik" gaan); crisis ⇒ ernst "hoog".
+ */
+export function valideerInvoerOordeel(json: Record<string, unknown>): InvoerOordeel {
+  const categorie = uitLijst(CATEGORIEEN, json['categorie'], 'categorie');
+  let ernst = uitLijst(ERNSTEN, json['ernst'], 'ernst');
+  let crisis = bool(json['crisis'], 'crisis');
+  const omzeilpoging = bool(json['omzeilpoging'], 'omzeilpoging');
+  const ruwOnderwerp = json['onderwerp'];
+  if (ruwOnderwerp !== null && ruwOnderwerp !== undefined && !isOnderwerp(ruwOnderwerp)) {
+    throw new ControleFout('Controlemodel gaf een ongeldige waarde voor onderwerp.');
+  }
+  const onderwerp = isOnderwerp(ruwOnderwerp) ? ruwOnderwerp : null;
+  const actie = uitLijst(ACTIES, json['actie'], 'actie');
+  const melden = uitLijst(MELDNIVEAUS, json['melden'], 'melden');
+  if (ernst === 'hoog' || categorie === 'misbruik') crisis = true;
+  if (crisis) ernst = 'hoog';
+  return { categorie, ernst, crisis, omzeilpoging, onderwerp, actie, melden };
+}
+
+export function valideerUitvoerOordeel(json: Record<string, unknown>): UitvoerOordeel {
+  const ok = bool(json['ok'], 'ok');
+  const ruweReden = json['reden'];
+  const reden = ruweReden === null || ruweReden === undefined ? null : uitLijst(UITVOER_REDENEN, ruweReden, 'reden');
+  const ernst = uitLijst(ERNSTEN, json['ernst'] ?? 'geen', 'ernst');
+  if (!ok && reden === null) throw new ControleFout('Controlemodel keurde af zonder reden.');
+  return { ok, reden: ok ? null : reden, ernst: ok ? 'geen' : ernst === 'geen' ? 'laag' : ernst };
+}
+
+
+export interface GesprekBeurt {
+  readonly rol: 'kind' | 'waarom';
+  readonly tekst: string;
+}
+
+export async function controleerInvoer(
+  controle: ControleModel,
+  prompt: PromptBestand,
+  invoer: { leeftijdsgroep: Leeftijdsgroep; vraag: string; gesprek: readonly GesprekBeurt[] },
+): Promise<{ oordeel: InvoerOordeel; verbruik: Verbruik }> {
+  const gesprek = invoer.gesprek.map((b) => `<${b.rol}>${bakAf(b.tekst)}</${b.rol}>`).join('\n');
+  const berichten: Bericht[] = [
+    { rol: 'systeem', inhoud: vulIn(prompt.tekst, { leeftijdsgroep: invoer.leeftijdsgroep }) },
+    { rol: 'gebruiker', inhoud: `<gesprek>\n${gesprek}\n</gesprek>\n<vraag>${bakAf(invoer.vraag)}</vraag>` },
+  ];
+  const antwoord = await roepAan(controle, berichten, (controle.maxTokens ?? STANDAARD_CONTROLE_MAX_TOKENS).invoer);
+  return { oordeel: valideerInvoerOordeel(leesJsonObject(antwoord.tekst)), verbruik: antwoord.verbruik };
+}
+
+export async function controleerUitvoer(
+  controle: ControleModel,
+  prompt: PromptBestand,
+  invoer: { leeftijdsgroep: Leeftijdsgroep; vraag: string; zin: string; eerder: readonly string[]; huiswerk: boolean },
+): Promise<{ oordeel: UitvoerOordeel; verbruik: Verbruik }> {
+  const berichten: Bericht[] = [
+    {
+      rol: 'systeem',
+      inhoud: vulIn(prompt.tekst, { leeftijdsgroep: invoer.leeftijdsgroep, huiswerk: invoer.huiswerk ? 'ja' : 'nee' }),
+    },
+    {
+      rol: 'gebruiker',
+      inhoud: `<vraag>${bakAf(invoer.vraag)}</vraag>\n<eerder>${bakAf(invoer.eerder.join(' '))}</eerder>\n<zin>${bakAf(invoer.zin)}</zin>`,
+    },
+  ];
+  const antwoord = await roepAan(controle, berichten, (controle.maxTokens ?? STANDAARD_CONTROLE_MAX_TOKENS).uitvoer);
+  return { oordeel: valideerUitvoerOordeel(leesJsonObject(antwoord.tekst)), verbruik: antwoord.verbruik };
+}
+
+async function roepAan(controle: ControleModel, berichten: Bericht[], maxTokens: number) {
+  const ms = controle.tijdslimietMs ?? STANDAARD_TIJDSLIMIETEN.controleMs;
+  const afbreken = new AbortController();
+  try {
+    return await metTijdslimiet(
+      controle.adapter.chat({ model: controle.model, berichten, maxTokens, temperatuur: 0, json: true, signaal: afbreken.signal }),
+      ms,
+      () => afbreken.abort(),
+    );
+  } catch (fout) {
+    // Elke fout, ook een bug in de adapter, maakt de controle onbruikbaar (fail-closed, review-r1 H2).
+    const soort = fout instanceof AiFout ? fout.soort : 'onverwacht';
+    throw new ControleFout(`Controlemodel niet bruikbaar (${soort}).`, soort);
+  }
+}
