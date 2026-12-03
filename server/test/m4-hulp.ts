@@ -5,6 +5,7 @@ import type { ChatVerzoek } from '../src/ai/types.js';
 import { maakApp } from '../src/app.js';
 import { hashToken, nieuwToken } from '../src/auth/tokens.js';
 import { maakLogger } from '../src/logger.js';
+import { maakBezorger, type Mailer, type PushBericht, type PushUitkomst, type PushZender } from '../src/meldingen/bezorging.js';
 import { openSqliteOpslag, type GezinId, type KindId, type Leeftijdsgroep, type OuderId, type Rol } from '../src/opslag/index.js';
 
 export const prompts = laadPrompts();
@@ -13,6 +14,27 @@ export const oordeel = (o: Record<string, unknown> = {}) =>
   JSON.stringify({ categorie: 'geen', ernst: 'geen', crisis: false, omzeilpoging: false, onderwerp: null, actie: 'beantwoorden', melden: 'geen', ...o });
 const OK_UIT = '{"ok": true, "reden": null, "ernst": "geen"}';
 export const ANTWOORD = 'Een egel eet insecten. Ook slakken en wormen.\n[leervraag] Waar slaapt een egel?\n[wie] Mensen die dieren bestuderen.\n[hoe] Zij kijken.\n[anderen] Dierenartsen ook.\n[onderwerp] egels';
+
+export interface NepPush extends PushZender {
+  readonly verstuurd: { endpoint: string; bericht: PushBericht; dringend: boolean }[];
+  uitkomst: PushUitkomst;
+}
+export function maakNepPush(): NepPush {
+  const p: NepPush = {
+    publiekeSleutel: 'BNep',
+    verstuurd: [],
+    uitkomst: 'ok',
+    stuur(a, bericht, dringend) {
+      p.verstuurd.push({ endpoint: a.endpoint, bericht, dringend });
+      return Promise.resolve(p.uitkomst);
+    },
+  };
+  return p;
+}
+export function maakNepMail(): Mailer & { verstuurd: { aan: string; onderwerp: string; tekst: string }[] } {
+  const verstuurd: { aan: string; onderwerp: string; tekst: string }[] = [];
+  return { verstuurd, stuur: (aan, onderwerp, tekst) => (verstuurd.push({ aan, onderwerp, tekst }), Promise.resolve()) };
+}
 
 export interface M4Opties {
   zonderAi?: boolean;
@@ -44,13 +66,19 @@ export function m4Omgeving(o: M4Opties = {}) {
     systeemprompts.push(v.berichten.find((b) => b.rol === 'systeem')?.inhoud ?? '');
     return ANTWOORD;
   });
+  const push = maakNepPush();
+  const mail = maakNepMail();
+  const logger = maakLogger('fout', () => {});
+  const bezorger = maakBezorger({ opslag, logger, origin: ORIGIN, nu: () => klok.nu, push, mail });
+  const serversleutel = Buffer.alloc(32, 9);
   const app = maakApp({
+    bezorger,
     config: { modus: 'thuis', webMap: undefined, origin: ORIGIN, tijdzone: 'Europe/Amsterdam' },
-    logger: maakLogger('fout', () => {}),
+    logger,
     opslag,
     nu: () => klok.nu,
     prompts,
-    serversleutel: Buffer.alloc(32, 9),
+    serversleutel,
     ...(o.zonderAi ? { ai: () => undefined } : { ai: () => ({ controle: { adapter: controle, model: 'c' }, antwoord: { adapter: antwoord, model: 'a' }, kosten: () => 100 }) }),
   });
   const gezin = opslag.gezinnen.maak('G');
@@ -61,6 +89,11 @@ export function m4Omgeving(o: M4Opties = {}) {
   const ouder = (rol: Rol = 'ouder', naam = 'Bo') => browser(app, opslag, gezin.id, g.ouders.voegToe(rol, naam).id);
   return {
     app,
+    push,
+    mail,
+    bezorger,
+    logger,
+    serversleutel,
     opslag,
     klok,
     tel,

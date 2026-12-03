@@ -13,6 +13,11 @@
   "dependencies": {
     "@hono/node-server": "2.1.11",
     "@simplewebauthn/server": "14.1.0",
-    "hono": "4.13.23"
+    "hono": "4.13.23",
+    "nodemailer": "10.6.3",
+    "web-push": "4.0.0"
+  },
+  "devDependencies": {
+    "@types/web-push": "3.6.4"
   }
 }

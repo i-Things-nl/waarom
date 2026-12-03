@@ -14,6 +14,11 @@ import { maakApp } from './app.js';
 import { leesConfig } from './config.js';
 import { zorgVoorServersleutel } from './geheim.js';
 import { maakNepKoppeling } from './ai/nep-koppeling.js';
+import { maakBestandPush } from './meldingen/bestand-push.js';
+import { maakBezorger } from './meldingen/bezorging.js';
+import { maakSmtpMailer } from './meldingen/smtp.js';
+import { maakWebPush, zorgVoorVapid } from './meldingen/web-push.js';
+import { planTaken } from './taken/nacht.js';
 import { maakStemmen } from './spraak/piper.js';
 import { maakLogger, type LogVelden } from './logger.js';
 import { openSqliteOpslag } from './opslag/index.js';
@@ -41,11 +46,24 @@ function start(): void {
   if (!stemmen?.beschikbaar('nl_NL-pim-medium')) logger.waarschuwing('geen stem gevonden; de app toont dan alleen tekst', { map: config.piperMap ?? '' });
   if (config.nepAi) logger.waarschuwing('NEP-AI staat aan: alleen voor tests', {});
   const nep = config.nepAi ? maakNepKoppeling() : undefined;
+
+  // Meldingen: Web Push (VAPID-sleutels in de datamap) en e-mail als dat is ingesteld.
+  const { vapid, nieuw: vapidNieuw } = zorgVoorVapid(config.dataMap);
+  if (vapidNieuw) logger.info('VAPID-sleutels aangemaakt', { bestand: join(config.dataMap, 'vapid.json') });
+  const mail = config.smtpUrl && config.mailVan ? maakSmtpMailer(config.smtpUrl, config.mailVan) : undefined;
+  if (!mail) logger.waarschuwing('geen SMTP ingesteld: geen e-mail bij meldingen (wel push en dashboard)', {});
+  // Testhaak (e2e): pushberichten naar een bestand in plaats van naar een pushdienst.
+  const push = process.env['WAAROM_E2E_PUSH_LOG'] && config.nepAi ? maakBestandPush(process.env['WAAROM_E2E_PUSH_LOG'], vapid.publicKey) : maakWebPush(vapid, config.pushContact);
+  const bezorger = maakBezorger({ opslag, logger, origin: config.origin, nu: () => new Date(), push, ...(mail ? { mail } : {}) });
+  const taken = planTaken({ opslag, logger, tijdzone: config.tijdzone, nu: () => new Date(), serversleutel, bezorger });
+  void taken.tik();
+
   const app = maakApp({
     config,
     logger,
     opslag,
     serversleutel,
+    bezorger,
     ...(stemmen ? { stemmen } : {}),
     ...(nep ? { ai: () => nep } : {}),
     ...installatie(config.modus, config.dataMap, opslag, logger),
@@ -58,6 +76,7 @@ function start(): void {
   const stop = (signaal: string): void => {
     logger.info('Waarom stopt', { signaal });
     stemmen?.sluit();
+    taken.stop();
     server.close(() => {
       opslag.sluit();
       process.exit(0);

@@ -35,6 +35,7 @@ import { gezinssleutel } from '../opslag/gezinssleutel.js';
 import { geldendeLaag } from '../ouder/laag.js';
 import { metSchoolmodus } from '../ai/gezinslaag.js';
 import type { Logger } from '../logger.js';
+import type { Bezorger } from '../meldingen/bezorging.js';
 import type { GezinId, GezinOpslag, KindId, Opslag } from '../opslag/types.js';
 import { STEMMEN, type Stem, type Stemmen } from '../spraak/piper.js';
 import type { GesprekBeurt } from '../veiligheid/controle.js';
@@ -68,6 +69,7 @@ export interface KindAfhankelijkheden {
   readonly serversleutel?: Uint8Array;
   readonly stemmen?: Stemmen;
   readonly deadlineMs?: number;
+  readonly bezorger?: Bezorger;
 }
 
 /** Modellen die nooit iets aanroepen: de pijplijn valt dan terug op vangnet en vaste teksten. */
@@ -144,6 +146,7 @@ export function kindRoutes({
   serversleutel = randomBytes(32),
   stemmen,
   deadlineMs = TOTALE_DEADLINE_MS,
+  bezorger,
 }: KindAfhankelijkheden): Hono<{ Variables: AuthVariabelen }> {
   const app = new Hono<{ Variables: AuthVariabelen }>();
   const t = () => nu().getTime();
@@ -484,7 +487,9 @@ export function kindRoutes({
           const samenvatting = sleutel
             ? versleutelTekst(sleutel, JSON.stringify({ tekst: r.melding.tekst, gesprekstip: r.melding.gesprekstip, tablet: k.geweigerd ? 'ingetrokken' : 'gekoppeld' }), `${g.gezinId}|melding`)
             : null;
-          g.meldingen.voegToe({ kindId: kind.id, categorie: r.melding.categorie, ernst: r.melding.ernst, gesprekId: uitDb?.gesprekId ?? null, samenvatting });
+          const meldingId = g.meldingen.voegToe({ kindId: kind.id, categorie: r.melding.categorie, ernst: r.melding.ernst, gesprekId: uitDb?.gesprekId ?? null, samenvatting });
+          // Hoog: meteen push (en e-mail als terugval); los van het antwoord aan het kind.
+          bezorger?.nieuweMelding(g.gezinId, meldingId).catch(() => logger.fout('bezorgen melding mislukt', {}));
         }
         logger.info('melding', { ernst: r.melding.ernst, opgeslagen: mag });
       }

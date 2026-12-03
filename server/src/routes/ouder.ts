@@ -12,6 +12,9 @@
  * dat gezin opgezocht; van een ander gezin is het "niet gevonden".
  */
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
+import type { Bezorger } from '../meldingen/bezorging.js';
+import { meldingRoutes } from './ouder-meldingen.js';
+import { systeemMelding } from '../meldingen/systeem.js';
 import { dashboardRoutes, kindKort, openMeldingen } from './ouder-dashboard.js';
 import { gezinslaagRoutes, type GezinslaagAfhankelijkheden } from './ouder-gezinslaag.js';
 import { csrf, leesJson, vereisOuder, vereisRol, type AuthVariabelen } from '../auth/sessie.js';
@@ -38,6 +41,7 @@ export interface OuderAfhankelijkheden {
 
 export interface OuderM4Afhankelijkheden extends GezinslaagAfhankelijkheden {
   readonly serversleutel: Uint8Array;
+  readonly bezorger?: Bezorger;
 }
 
 export type C = Context<{ Variables: AuthVariabelen }>;
@@ -223,6 +227,11 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4 }: OuderAfhankeli
     if (!k.g.apparaten.lijst(k.kind.id).some((a) => a.id === id)) return fout(c, 404, 'Niet gevonden.');
     k.g.apparaten.trekIn(id);
     log(c, `Tablet van ${k.kind.bijnaam} ingetrokken`, k.kind.id);
+    // Melding ontkoppeld apparaat (BOUWPLAN §7): de andere ouders zien het in het dagoverzicht.
+    if (m4) {
+      const wie = k.g.ouders.haal(c.get('ouder').ouderId)?.weergavenaam ?? 'een ouder';
+      systeemMelding(k.g, m4.serversleutel, k.kind.id, 'apparaat_ontkoppeld', 'middel', `De tablet van ${k.kind.bijnaam} is ontkoppeld door ${wie}.`);
+    }
     return c.json({ ok: true });
   });
 
@@ -291,6 +300,7 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4 }: OuderAfhankeli
   if (m4) {
     gezinslaagRoutes(app, hulp, m4);
     dashboardRoutes(app, hulp, m4);
+    meldingRoutes(app, hulp, m4.bezorger);
   }
 
   app.get('/wijzigingen', (c) => {

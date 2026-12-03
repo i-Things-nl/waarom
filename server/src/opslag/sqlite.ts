@@ -210,6 +210,9 @@ export function openSqliteOpslag(opties: SqliteOpties): Opslag {
         push: maakPush(db, gezinId, tijd),
       };
     },
+    checkpoint() {
+      db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    },
     sluit() {
       db.close();
     },

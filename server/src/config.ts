@@ -37,6 +37,11 @@ export interface Config {
   readonly piperMap: string | undefined;
   /** Alleen voor e2e en demo's: nep-AI en nep-spraak voor elk gezin. Nooit in productie. */
   readonly nepAi: boolean;
+  /** E-mail voor meldingen (terugval en overzichten): smtp(s)://… Zonder: geen e-mail. */
+  readonly smtpUrl: string | undefined;
+  readonly mailVan: string | undefined;
+  /** Contact voor de pushdiensten (VAPID `sub`): mailto:… of https://… Standaard de origin. */
+  readonly pushContact: string;
 }
 
 export class ConfigFout extends Error {
@@ -127,9 +132,19 @@ export function leesConfig(env: Omgeving): Config {
   const nepAi = leesTekst(env, 'WAAROM_NEP_AI') === '1';
   if (nepAi && env['NODE_ENV'] === 'production') fouten.push('WAAROM_NEP_AI is alleen voor tests en kan niet in productie.');
 
+  const smtpUrl = leesTekst(env, 'WAAROM_SMTP_URL');
+  const mailVan = leesTekst(env, 'WAAROM_MAIL_VAN');
+  if (smtpUrl && !/^smtps?:\/\//.test(smtpUrl)) fouten.push('WAAROM_SMTP_URL moet met smtp:// of smtps:// beginnen.');
+  if (smtpUrl && !mailVan) fouten.push('WAAROM_MAIL_VAN ontbreekt (afzender van de e-mails).');
+  const pushContact = leesTekst(env, 'WAAROM_PUSH_CONTACT') ?? origin;
+  if (!/^(mailto:|https:\/\/)/.test(pushContact)) {
+    // Pushdiensten willen mailto: of https:; voor localhost-tests is dat niet nodig.
+    if (!pushContact.startsWith('http://localhost') && !pushContact.startsWith('http://127.0.0.1')) fouten.push('WAAROM_PUSH_CONTACT moet met mailto: of https:// beginnen.');
+  }
+
   if (fouten.length > 0 || modus === undefined) {
     throw new ConfigFout(`Waarom start niet: de configuratie klopt niet.\n- ${fouten.join('\n- ')}`);
   }
 
-  return { modus, dataMap, poort, host, webMap, logNiveau, origin, tijdzone, vertrouwdeProxies, piperMap, nepAi };
+  return { modus, dataMap, poort, host, webMap, logNiveau, origin, tijdzone, vertrouwdeProxies, piperMap, nepAi, smtpUrl, mailVan, pushContact };
 }

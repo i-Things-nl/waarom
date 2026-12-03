@@ -411,5 +411,7 @@ export interface Opslag {
   readonly toegang: Toegang;
   /** Toegang tot de gegevens van één gezin. Gooit `OpslagFout` als het gezin niet bestaat. */
   voorGezin(gezinId: GezinId): GezinOpslag;
+  /** Schrijft de WAL weg (na wissen: gewiste pagina's ook uit waarom.db-wal). */
+  checkpoint(): void;
   sluit(): void;
 }

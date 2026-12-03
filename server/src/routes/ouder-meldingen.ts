@@ -1,0 +1,64 @@
+/**
+ * Push en e-mail van de ouder (M4): VAPID-sleutel ophalen, abonnement registreren (pas na de uitleg in
+ * de app), "Werken meldingen?" testen, e-mail voor de terugval. Elke ouder beheert alleen zijn eigen
+ * apparaten; de verzorger krijgt geen zorgmeldingen en registreert dus geen push.
+ */
+import type { Hono } from 'hono';
+import { leesJson, type AuthVariabelen } from '../auth/sessie.js';
+import type { Bezorger } from '../meldingen/bezorging.js';
+import { OpslagFout } from '../opslag/types.js';
+import type { OuderHulp } from './ouder.js';
+
+export function meldingRoutes(app: Hono<{ Variables: AuthVariabelen }>, h: OuderHulp, bezorger: Bezorger | undefined): void {
+  app.get('/push/sleutel', h.inhoud, (c) => {
+    if (!bezorger?.push) return h.fout(c, 503, 'Pushmeldingen zijn op deze server niet ingesteld.');
+    return c.json({ publiekeSleutel: bezorger.push.publiekeSleutel });
+  });
+
+  app.post('/push/abonnement', h.inhoud, async (c) => {
+    const body = await leesJson(c);
+    const keys = body?.['keys'] as Record<string, unknown> | undefined;
+    const endpoint = body?.['endpoint'];
+    const naam = typeof body?.['naam'] === 'string' && body['naam'].trim() ? body['naam'].trim() : 'Telefoon';
+    if (typeof endpoint !== 'string' || typeof keys?.['p256dh'] !== 'string' || typeof keys['auth'] !== 'string') return h.fout(c, 400, 'Ongeldig abonnement.');
+    try {
+      h.gezin(c).push.zet(c.get('ouder').ouderId, { endpoint, p256dh: keys['p256dh'], auth: keys['auth'] }, naam);
+    } catch (f) {
+      if (f instanceof OpslagFout) return h.fout(c, 400, f.message);
+      throw f;
+    }
+    h.log(c, `Meldingen aangezet op ${naam.slice(0, 40)}`);
+    return c.json({ ok: true });
+  });
+
+  app.delete('/push/abonnement', h.inhoud, async (c) => {
+    const endpoint = (await leesJson(c))?.['endpoint'];
+    if (typeof endpoint !== 'string') return h.fout(c, 400, 'Ongeldig abonnement.');
+    const g = h.gezin(c);
+    if (!g.push.lijst().some((a) => a.endpoint === endpoint && a.ouderId === c.get('ouder').ouderId)) return h.fout(c, 404, 'Niet gevonden.');
+    g.push.verwijder(endpoint);
+    return c.json({ ok: true });
+  });
+
+  /** "Werken meldingen?": een vaste testmelding naar je eigen apparaten. */
+  app.post('/push/test', h.inhoud, async (c) => {
+    if (!bezorger?.push) return h.fout(c, 503, 'Pushmeldingen zijn op deze server niet ingesteld.');
+    const r = await bezorger.test(c.get('ouder').gezinId, c.get('ouder').ouderId);
+    return c.json({ apparaten: r.push, gelukt: r.gelukt });
+  });
+
+  /** E-mail voor de terugval (alleen je eigen adres). Leeg = uit. */
+  app.put('/email', async (c) => {
+    const e = (await leesJson(c))?.['email'];
+    if (!(e === null || typeof e === 'string')) return h.fout(c, 400, 'Ongeldig e-mailadres.');
+    const email = typeof e === 'string' && e.trim() ? e.trim().toLowerCase() : null;
+    try {
+      h.gezin(c).ouders.zetEmail(c.get('ouder').ouderId, email);
+    } catch (f) {
+      if (f instanceof OpslagFout) return h.fout(c, 400, f.message);
+      throw f;
+    }
+    h.log(c, email ? 'E-mail voor meldingen ingesteld' : 'E-mail voor meldingen uitgezet');
+    return c.json({ ok: true });
+  });
+}

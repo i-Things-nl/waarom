@@ -48,7 +48,8 @@ const LEERMODUS_TEKST = { hint: 'Hint', uitleg: 'Uitleg', antwoord_buiten_huiswe
 export function openMeldingen(g: GezinOpslag, nu: Date, kindId?: KindId): MeldingRij[] {
   return g.meldingen
     .lijst({ ...(kindId ? { kindId } : {}), sinds: new Date(nu.getTime() - OPEN_MS).toISOString(), max: 50 })
-    .filter((m) => m.terecht === null && m.ernst !== 'laag');
+    // Zorgmeldingen: geen systeemmeldingen (tablet stil/ontkoppeld; die staan bij Apparaten en in het overzicht).
+    .filter((m) => m.terecht === null && m.ernst !== 'laag' && !m.categorie.startsWith('apparaat_'));
 }
 
 interface MeldingInhoud {
