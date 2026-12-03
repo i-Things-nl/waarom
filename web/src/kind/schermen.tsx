@@ -270,7 +270,7 @@ export function Kleuren(p: {
   );
 }
 
-export function Ouders(p: { leeftijd: Leeftijdsgroep; ouders: string; onTerug: () => void; onLeesVoor: () => void }): JSX.Element {
+export function Ouders(p: { leeftijd: Leeftijdsgroep; ouders: string; onTerug: () => void; onLeesVoor: () => void; onOuderPoort: () => void }): JSX.Element {
   const jong = p.leeftijd === '3-5';
   const groot = p.leeftijd === '9-11' || p.leeftijd === '12+';
   const kop = `Wat zien ${p.ouders}?`;
@@ -315,6 +315,7 @@ export function Ouders(p: { leeftijd: Leeftijdsgroep; ouders: string; onTerug: (
           <span class="c">{T.ouders.kindertelefoon.klein}</span>
         </div>
       </div>
+      <button type="button" class="ouderpoort-link" data-testid="ouderpoort-open" onClick={p.onOuderPoort}>Ik ben een ouder</button>
     </div>
   );
 }

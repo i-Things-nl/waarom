@@ -5,6 +5,7 @@ import type { KindApi, VraagUitkomst } from '../gemeen/api.ts';
 import type { Opname, Spraak } from '../gemeen/spraak.ts';
 import { Decoratie } from './decoratie.tsx';
 import { Bovenbalk, MicKnop } from './onderdelen.tsx';
+import { OuderPoort } from './ouderpoort.tsx';
 import { Afgerond, Antwoord, Crisis, IkHoorde, Intro, Kleuren, Ouders, Samen, Vast, Werelden } from './schermen.tsx';
 import { BEGINSTAAT, verwerk } from './staat.ts';
 import { T } from './teksten.ts';
@@ -25,6 +26,8 @@ const HOOGTE = 820;
 export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
   const [s, dispatch] = useReducer(verwerk, BEGINSTAAT);
   const [schaal, zetSchaal] = useState(1);
+  // De ouderpoort is een vervolg op het Ouders-scherm, geen eigen route (één pagina, geen hash).
+  const [poort, zetPoort] = useState(false);
   const opname = useRef<Opname | null>(null);
   const afgebroken = useRef(false);
   const eerste = useRef(true);
@@ -232,9 +235,10 @@ export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
         />
       )}
 
-      {s.scherm === 'ouders' && (
-        <Ouders leeftijd={s.leeftijd} ouders={ouders} onTerug={() => dispatch({ t: 'terug' })} onLeesVoor={() => void spraak.leesVoor(`Wat zien ${ouders}?`, { langzaam: false })} />
+      {s.scherm === 'ouders' && !poort && (
+        <Ouders leeftijd={s.leeftijd} ouders={ouders} onTerug={() => dispatch({ t: 'terug' })} onLeesVoor={() => void spraak.leesVoor(`Wat zien ${ouders}?`, { langzaam: false })} onOuderPoort={() => zetPoort(true)} />
       )}
+      {s.scherm === 'ouders' && poort && <OuderPoort onTerug={() => zetPoort(false)} />}
 
       {s.scherm === 'afgerond' && (
         <Afgerond

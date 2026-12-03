@@ -5,3 +5,5 @@
 .ouderpoort .fout { color: #8a1c0f; margin: 0; }
 .ouderpoort .qr { width: 280px; height: 280px; align-self: center; }
 .ouderpoort .code { align-self: center; font-family: ui-monospace, monospace; font-size: 22px; letter-spacing: 0.06em; }
+
+.ouderpoort .poort-terug { align-self: flex-start; height: 56px; padding: 0 22px; background: #fff; color: #1c1c1a; border: 2px solid #1c1c1a; }

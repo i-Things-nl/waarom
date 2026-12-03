@@ -9,12 +9,13 @@ import './ouderpoort.css';
  * route is `?ouder=sleutel`. De tablet toont de QR pas nadat de ouder de eenmalige code van zijn telefoon
  * heeft ingevoerd, zodat een kind nooit zomaar een sleutel te zien krijgt. Nep: vaste codes (nep-sleutel.ts).
  */
-export function OuderPoort(): JSX.Element {
+export function OuderPoort(p: { onTerug?: () => void }): JSX.Element {
   const [invoer, zetInvoer] = useState('');
   const [fout, zetFout] = useState(false);
   const [open, zetOpen] = useState(false);
   return (
     <main class="ouderpoort" data-testid="ouderpoort">
+      {p.onTerug && <button type="button" class="poort-terug" data-testid="poort-terug" onClick={p.onTerug}>Terug naar Waarom</button>}
       <h1>Voor ouders</h1>
       {!open ? (
         <>

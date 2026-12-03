@@ -252,6 +252,26 @@ test('eigen kleuren: te weinig contrast wordt gecorrigeerd en uitgelegd; Zoals e
   await expect(page.getByTestId('fix-melding')).toHaveCount(0);
 });
 
+test('ouderpoort via de Ouders-tegel: zonder juiste telefooncode geen QR, en terug naar Waarom', async ({ page }) => {
+  await open(page);
+  await page.getByTestId('tegel-ouders').click();
+  await page.getByTestId('ouderpoort-open').click();
+  await expect(page.getByTestId('ouderpoort')).toBeVisible();
+  await expect(page.getByTestId('qr')).toHaveCount(0);
+  await page.getByTestId('poort-invoer').fill('000000');
+  await page.getByTestId('poort-open').click();
+  await expect(page.getByTestId('poort-fout')).toBeVisible();
+  await expect(page.getByTestId('qr')).toHaveCount(0);
+  await page.getByTestId('poort-invoer').fill('483920');
+  await page.getByTestId('poort-open').click();
+  await expect(page.getByTestId('qr')).toBeVisible();
+  await page.getByTestId('poort-terug').click();
+  await expect(page.getByTestId('scherm-ouders')).toBeVisible();
+  // terug op de poort: weer vergrendeld, de QR blijft niet staan
+  await page.getByTestId('ouderpoort-open').click();
+  await expect(page.getByTestId('qr')).toHaveCount(0);
+});
+
 test('"Wat zien papa en mama?": altijd bereikbaar, met Kindertelefoon en Lees voor', async ({ page }) => {
   await open(page);
   await page.getByTestId('tegel-ouders').click();
