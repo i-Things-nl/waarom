@@ -108,3 +108,12 @@ pre.instructie { white-space: pre-wrap; background: #f6f5f1; border: 1px solid v
 }
 .klein, .uitleg, .chip, .gesprek .inhoud { overflow-wrap: anywhere; }
 .keuze { height: auto; min-height: 48px; padding: 6px 8px; line-height: 1.25; }
+
+/* herstelkaart */
+.herstelkaart { border: 2px dashed #8d8a7e; border-radius: 14px; padding: 18px; background: #fff; display: flex; flex-direction: column; gap: 12px; }
+.herstelkaart .sleutel { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 16px; font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; font-size: 20px; font-weight: 700; letter-spacing: 0.06em; }
+@media print {
+  body * { visibility: hidden; }
+  .herstelkaart, .herstelkaart * { visibility: visible; }
+  .herstelkaart { position: absolute; inset: 0 auto auto 0; width: 148mm; border-style: solid; }
+}

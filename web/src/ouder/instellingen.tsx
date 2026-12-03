@@ -18,9 +18,12 @@ export function Instellingen(p: { api: OuderApi; gezinNaam: string; rol: Rol; on
   const [bevestig, zetBevestig] = useState('');
   const [verwijderFout, zetVerwijderFout] = useState(false);
   const [bewaard, zetBewaard] = useState(false);
+  const [email, zetEmail] = useState<string | null>(null);
+  const [emailBewaard, zetEmailBewaard] = useState(false);
+  const [test, zetTest] = useState<{ apparaten: number; gelukt: number } | null>(null);
 
   useEffect(() => {
-    void p.api.instellingen().then(zetI);
+    void p.api.instellingen().then((x) => { zetI(x); zetEmail(x.email ?? ''); });
   }, [p.api]);
   if (!i) return <div class="telefoon" role="status">Laden…</div>;
   const t = i.bewaartermijn;
@@ -39,6 +42,21 @@ export function Instellingen(p: { api: OuderApi; gezinNaam: string; rol: Rol; on
         <span class="klein">Verbruik (zonder inhoud) blijft {t.verbruikMaanden} maanden bewaard voor je kosten.</span>
         <button type="button" class="knop blauw" style={{ alignSelf: 'flex-start' }} data-testid="bewaar-termijn" onClick={() => void p.api.bewaarBewaartermijn(t).then(() => zetBewaard(true))}>Bewaren</button>
         {bewaard && <span class="klein goed" role="status" data-testid="termijn-bewaard">Bewaard.</span>}
+      </section>
+
+      <section class="kaart" data-testid="meldingen-kaart">
+        <h2>Meldingen</h2>
+        <div class="veld">
+          <label for="email">E-mail als terugval</label>
+          <input id="email" type="email" autoComplete="email" value={email ?? ''} data-testid="email" onInput={(e) => { zetEmail(e.currentTarget.value); zetEmailBewaard(false); }} />
+          <span class="klein">Werkt de pushmelding niet, dan sturen we een e-mail met een inloglink. Nooit met wat je kind zei.</span>
+        </div>
+        <div class="rij">
+          <button type="button" class="knop blauw" data-testid="bewaar-email" onClick={() => void p.api.zetEmail((email ?? '').trim() === '' ? null : (email ?? '').trim()).then(() => zetEmailBewaard(true))}>Bewaren</button>
+          <button type="button" class="knop" data-testid="test-meldingen" onClick={() => void p.api.testMeldingen().then(zetTest)}>Werken meldingen?</button>
+        </div>
+        {emailBewaard && <span class="klein goed" role="status" data-testid="email-bewaard">Bewaard.</span>}
+        {test && <span class="klein" role="status" data-testid="test-uitkomst">{test.gelukt === test.apparaten ? `Gelukt: de testmelding kwam aan op ${test.gelukt} ${test.gelukt === 1 ? 'apparaat' : 'apparaten'}.` : `Op ${test.gelukt} van de ${test.apparaten} apparaten kwam de testmelding aan. Open op het andere apparaat Waarom en zet meldingen aan.`}</span>}
       </section>
 
       {p.rol === 'beheerder' && (
