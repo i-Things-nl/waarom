@@ -129,7 +129,7 @@ function browser(app: ReturnType<typeof maakApp>, opslag: ReturnType<typeof open
     }
     return { status: res.status, json, tekst };
   };
-  return { vraag, ouderId };
+  return { vraag, ouderId, cookie: `waarom_sessie=${token}` };
 }
 
 function tablet(app: ReturnType<typeof maakApp>, opslag: ReturnType<typeof openSqliteOpslag>, gezinId: GezinId, kindId: KindId) {

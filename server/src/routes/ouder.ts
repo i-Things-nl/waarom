@@ -14,6 +14,7 @@
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import type { Bezorger } from '../meldingen/bezorging.js';
 import { meldingRoutes } from './ouder-meldingen.js';
+import { instellingenRoutes } from './ouder-instellingen.js';
 import { onboardingRoutes, type OnboardingAfhankelijkheden } from './ouder-onboarding.js';
 import { systeemMelding } from '../meldingen/systeem.js';
 import { dashboardRoutes, kindKort, openMeldingen } from './ouder-dashboard.js';
@@ -311,6 +312,7 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4 }: OuderAfhankeli
     dashboardRoutes(app, hulp, m4);
     meldingRoutes(app, hulp, m4.bezorger);
     onboardingRoutes(app, hulp, m4);
+    instellingenRoutes(app, hulp, m4);
   }
 
   app.get('/wijzigingen', (c) => {
