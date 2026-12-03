@@ -1,11 +1,11 @@
 /// <reference lib="dom" />
 // QA (dev-qa) M3: kind-app op de echte server (nep-AI/STT, echte Piper) op iPad-viewport, liggend en staand,
 // voor 3–5, 6–8 en 9–11. Meet tikdoelen/ruimte per scherm en de tijden; rapporteert via console.info (QA-regels).
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, devices, expect, test, type Page } from '@playwright/test';
-import { NepAuthenticator } from '../server/test/nep-authenticator.js';
+import { ouderCookie } from './ouder-sessie.js';
 
 const POORT = Number(process.env['WAAROM_E2E_POORT']);
 const ORIGIN = `http://localhost:${POORT}`;
@@ -72,12 +72,9 @@ const GROEPEN: { groep: string; bijnaam: string }[] = [
 
 test.describe.configure({ mode: 'serial' });
 test('00 opzet ouder', async () => {
-  const code = readFileSync(join(process.env['WAAROM_E2E_DATA_MAP'] ?? '', 'installatiecode'), 'utf8').trim();
-  const sleutel = new NepAuthenticator(ORIGIN);
-  const s = await ouderApi('POST', '/api/installatie/start', { installatiecode: code, gezinsnaam: 'QA UI', naam: 'Ouder' });
-  expect(s.status).toBe(200);
-  const k = await ouderApi('POST', '/api/installatie/voltooi', { uitdagingId: s.json['uitdagingId'], antwoord: sleutel.registreer(s.json['opties'] as never) });
-  expect(k.status).toBe(200);
+  // Gedeelde installatie met m3-server.spec.ts (e2e/ouder-sessie.ts).
+  cookie = await ouderCookie(API, ORIGIN);
+  expect((await ouderApi('GET', '/api/ouder/gezin')).status).toBe(200);
 });
 
 for (const [oriName, viewport] of [['liggend 1180x820', { width: 1180, height: 820 }], ['staand 820x1180', { width: 820, height: 1180 }], ['klein 1024x768', { width: 1024, height: 768 }], ['iPad10.2 liggend 1080x810', { width: 1080, height: 810 }], ['iPad10.2 staand 810x1080', { width: 810, height: 1080 }], ['iPadAir liggend 1194x834', { width: 1194, height: 834 }], ['iPadPro12 liggend 1366x1024', { width: 1366, height: 1024 }]] as const) {

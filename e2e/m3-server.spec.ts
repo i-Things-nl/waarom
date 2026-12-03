@@ -3,11 +3,11 @@
 // (WAAROM_NEP_AI=1) en, als Piper op deze machine staat, de echte stem. Een ouder installeert (software-
 // authenticator), maakt een kind en een koppelcode; de tablet opent de koppellink, het kind tikt, praat
 // (Chromium's nep-microfoon), ziet "Ik hoorde", krijgt het antwoord per zin, de leervraag en "Hoe weet je dat?".
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { devices, expect, test as basis } from '@playwright/test';
-import { NepAuthenticator } from '../server/test/nep-authenticator.js';
+import { ouderCookie } from './ouder-sessie.js';
 
 const POORT = Number(process.env['WAAROM_E2E_POORT']);
 const ORIGIN = `http://localhost:${POORT}`;
@@ -54,12 +54,7 @@ async function ouder() {
     if (gezet) cookie = gezet.split(';')[0] ?? '';
     return { status: res.status, json: (await res.json().catch(() => ({}))) as Record<string, unknown> };
   };
-  const code = readFileSync(join(process.env['WAAROM_E2E_DATA_MAP'] ?? '', 'installatiecode'), 'utf8').trim();
-  const sleutel = new NepAuthenticator(ORIGIN);
-  const start = await vraag('POST', '/api/installatie/start', { installatiecode: code, gezinsnaam: 'Gezin E2E', naam: 'Ouder' });
-  expect(start.status, JSON.stringify(start.json)).toBe(200);
-  const klaar = await vraag('POST', '/api/installatie/voltooi', { uitdagingId: start.json['uitdagingId'], antwoord: sleutel.registreer(start.json['opties'] as never) });
-  expect(klaar.status).toBe(200);
+  cookie = await ouderCookie(API, ORIGIN);
   return vraag;
 }
 
