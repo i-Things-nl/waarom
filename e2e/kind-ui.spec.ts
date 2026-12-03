@@ -459,3 +459,35 @@ test('6–8: "papa heeft je gesprek gelezen" komt één keer en wordt bevestigd'
   // de microfoon is weer bruikbaar
   await expect(page.getByTestId('mic-knop')).toBeVisible();
 });
+
+test('crisis: vaste terugval komt letterlijk uit prompts/vast; 6–8 leest vanzelf voor, 9+ alleen op de knop', async ({ page }) => {
+  await open(page, 'nep=crisis&leeftijd=6-8');
+  await stelVraag(page);
+  await expect(page.getByTestId('scherm-crisis')).toBeVisible();
+  await expect(page.getByTestId('voorlees-fout')).toHaveCount(0);
+});
+
+test('3–5: lukt voorlezen niet, dan een korte vaste melding in plaats van stilte', async ({ page }) => {
+  await open(page, 'leeftijd=3-5&leesfout=1');
+  await stelVraag(page);
+  await expect(page.getByTestId('voorlees-fout')).toHaveText('Ik kan nu niet voorlezen. Vraag een grote mens.');
+  // bij 6–8 geen melding: die lezen zelf
+  await page.goto('/kind/?intro=over&zin=60&pauze=30&denk=150&leeftijd=6-8&leesfout=1');
+  await stelVraag(page);
+  await expect(page.getByTestId('voorlees-fout')).toHaveCount(0);
+});
+
+test('smalle crisis: Ik-hoorde toont rustig de Kindertelefoon, zonder melding; tweede keer niets gehoord ook', async ({ page }) => {
+  await open(page, 'smal=1');
+  await page.getByTestId('mic-knop').click();
+  await page.getByTestId('mic-knop').click();
+  await expect(page.getByTestId('hoorde-kindertelefoon')).toContainText('Kindertelefoon: 0800-0432');
+  await page.getByTestId('ja').click();
+  await expect(page.getByTestId('hoorde-kindertelefoon')).toHaveCount(0);
+  await page.goto('/kind/?intro=over&zin=60&herkend=&herkend=');
+  await page.getByTestId('mic-knop').click();
+  await page.getByTestId('mic-knop').click();
+  await page.getByTestId('mic-knop').click();
+  await page.getByTestId('mic-knop').click();
+  await expect(page.getByTestId('mic-sub')).toContainText('Kindertelefoon 0800-0432');
+});

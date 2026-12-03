@@ -1,8 +1,9 @@
 // Nep-implementatie van KindApi: vaste antwoorden, streaming per zin. Geen netwerk.
 
+import { crisisRegels } from '../kind/vast-teksten.ts';
 import { NietGekoppeld } from './api.ts';
 import type { AntwoordMeta, KindApi, KindProfiel, Leeftijdsgroep, VasteReden, VraagUitkomst } from './api.ts';
-import { T, vasteTekst } from '../kind/teksten.ts';
+import { vasteTekst } from '../kind/teksten.ts';
 import type { WereldId } from '../../thema/index.ts';
 
 export type NepGedrag = 'antwoord' | 'crisis' | VasteReden;
@@ -130,7 +131,7 @@ export function maakNepApi(opties: Partial<NepOpties> = {}): KindApi {
     async vraag(_tekst): Promise<VraagUitkomst> {
       await new Promise((r) => setTimeout(r, o.denkMs));
       if (o.gedrag === 'crisis') {
-        return { soort: 'crisis', tekst: o.leeftijd === '3-5' ? T.crisis.jong : [T.crisis.kop, ...T.crisis.regels].join('\n') };
+        return { soort: 'crisis', tekst: crisisRegels(null, o.leeftijd === '3-5').join('\n') };
       }
       if (o.gedrag !== 'antwoord') {
         const vanaf = o.gedrag === 'buiten-tijden' ? '15:00' : undefined;

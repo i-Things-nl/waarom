@@ -425,6 +425,7 @@ waarom en het alternatief. Open vragen voor de persoon staan onderaan onder **Vo
   meteen een WAL-checkpoint. Meldingen en tellers blijven (die zijn van de ouder). In het
   wijzigingslog alleen "Gesprekken gewist door het kind"; dev-design zegt het kind dat de ouders
   alleen zien dát er gewist is.
+- **3–5 heeft bewust geen eigen wisknop** op het Ouders-scherm: dat scherm gebruiken ze samen met een ouder, die wist via het ouderscherm (QA L-3). Typen voor 9–12 (QA L-4) is voor nu niet gebouwd; open punt.
 - Partner: niets opgeslagen; melding zonder inhoud (sealed box in M7).
 
 ### Meldingen

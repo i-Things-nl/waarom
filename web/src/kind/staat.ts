@@ -34,6 +34,10 @@ export interface Staat {
   leeftijd: Leeftijdsgroep;
   vraag: string;
   geenStem: number;
+  /** de gehoorde vraag klonk zorgwekkend (smalle crisis): rustige regel met de Kindertelefoon */
+  smalCrisis: boolean;
+  /** 3–5: het voorlezen lukte niet; vaste melding in plaats van stilte */
+  voorleesFout: boolean;
   zinnen: string[];
   /** komt pas na de zinnen binnen (of nooit, als de server die niet kon maken) */
   meta: AntwoordMeta | null;
@@ -66,6 +70,8 @@ export const BEGINSTAAT: Staat = {
   leeftijd: '6-8',
   vraag: '',
   geenStem: 0,
+  smalCrisis: false,
+  voorleesFout: false,
   zinnen: [],
   meta: null,
   antwoord: false,
@@ -87,7 +93,8 @@ export type Actie =
   | { t: 'profiel'; profiel: KindProfiel }
   | { t: 'introKlaar' }
   | { t: 'luister' }
-  | { t: 'gehoord'; tekst: string }
+  | { t: 'gehoord'; tekst: string; smalCrisis?: boolean }
+  | { t: 'voorleesFout' }
   | { t: 'geenStem' }
   | { t: 'stopLuisteren' }
   | { t: 'nogEens' }
@@ -140,7 +147,9 @@ export function verwerk(s: Staat, a: Actie): Staat {
     case 'luister':
       return s.stem === 'klaar' ? { ...s, scherm: 'start', stem: 'luistert' } : s;
     case 'gehoord':
-      return { ...s, scherm: 'ikHoorde', stem: 'klaar', vraag: a.tekst, geenStem: 0 };
+      return { ...s, scherm: 'ikHoorde', stem: 'klaar', vraag: a.tekst, geenStem: 0, smalCrisis: a.smalCrisis === true };
+    case 'voorleesFout':
+      return { ...s, voorleesFout: true };
     case 'stopLuisteren':
       return s.stem === 'luistert' ? { ...s, stem: 'klaar' } : s;
     case 'geenStem':
@@ -148,7 +157,7 @@ export function verwerk(s: Staat, a: Actie): Staat {
     case 'nogEens':
       return { ...s, scherm: 'start', stem: 'luistert' };
     case 'denk':
-      return { ...s, scherm: 'start', stem: 'denkt', zinnen: [], meta: null, antwoord: false, hoe: false };
+      return { ...s, scherm: 'start', stem: 'denkt', zinnen: [], meta: null, antwoord: false, hoe: false, smalCrisis: false, voorleesFout: false };
     case 'antwoordBegin':
       // bolletje gaat pas af bij een inhoudelijk antwoord (besluit uit overdracht §2.1): bij de eerste zin
       return { ...s, scherm: 'antwoord', stem: 'praat', antwoord: true, meta: null, over: Math.max(0, s.over - 1) };
@@ -177,7 +186,7 @@ export function verwerk(s: Staat, a: Actie): Staat {
     case 'nieuweVraag':
       return s.over > 0 ? { ...s, scherm: 'start', stem: 'klaar', hoe: false, voorlezen: false } : s;
     case 'naarStart':
-      return { ...s, scherm: s.over === 0 ? 'afgerond' : 'start', stem: 'klaar', vast: null };
+      return { ...s, scherm: s.over === 0 ? 'afgerond' : 'start', stem: 'klaar', vast: null, smalCrisis: false, voorleesFout: false };
     case 'afronden':
       return { ...s, scherm: 'afgerond', stem: 'klaar', voorlezen: false };
     case 'naar':

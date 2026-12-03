@@ -12,7 +12,7 @@ import { KindApp } from './KindApp.tsx';
 // van de nep-parameters hieronder heeft (?nep=crisis&leeftijd=3-5&intro=over …): ontwerp-e2e en demo's. Echte
 // tablets krijgen nooit een querystring (de koppellink gebruikt #koppel=), en de nep raakt de server niet.
 const q = new URLSearchParams(location.search);
-const NEP_PARAMS = ['bekeken', 'deelfout', 'nep', 'leeftijd', 'dagbudget', 'gebruikt', 'intro', 'pauze', 'denk', 'metaMs', 'ongekoppeld', 'wisfout', 'herkend', 'mic', 'woord', 'haal', 'zin'];
+const NEP_PARAMS = ['smal', 'leesfout', 'bekeken', 'deelfout', 'nep', 'leeftijd', 'dagbudget', 'gebruikt', 'intro', 'pauze', 'denk', 'metaMs', 'ongekoppeld', 'wisfout', 'herkend', 'mic', 'woord', 'haal', 'zin'];
 const metNep = NEP_PARAMS.some((p) => q.has(p));
 const getal = (naam: string, standaard: number) => {
   const n = Number(q.get(naam));
@@ -46,7 +46,7 @@ const spraak = server
   ? maakWebSpraak(server.spraak)
   : echt
     ? maakWebSpraak(nepServer)
-    : maakStubSpraak({ herkend, zinMs: getal('zin', 300) });
+    : maakStubSpraak({ herkend, zinMs: getal('zin', 300), smalCrisis: q.get('smal') === '1', leesFout: q.get('leesfout') === '1' });
 
 const wortel = document.getElementById('app');
 if (wortel) render(<KindApp api={api} spraak={spraak} />, wortel);

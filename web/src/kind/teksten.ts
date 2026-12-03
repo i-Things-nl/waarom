@@ -1,6 +1,7 @@
 // Vaste Nederlandse teksten van de kind-app (docs/ontwerp-overdracht.md §4). Deze gaan nooit via de AI.
 
 import type { VasteReden } from '../gemeen/api.ts';
+import { HULPLIJN_REGELS } from './vast-teksten.ts';
 
 export const T = {
   merk: 'Waarom',
@@ -43,7 +44,8 @@ export const T = {
     klaar: 'Je gesprekken zijn gewist.',
     fout: 'Dat lukte niet. Probeer het straks nog eens.',
   },
-  hoorde: { kop: 'Ik hoorde:', ja: 'Ja, klopt', nogEens: 'Nog eens' },
+  hoorde: { kop: 'Ik hoorde:', ja: 'Ja, klopt', nogEens: 'Nog eens', kindertelefoon: HULPLIJN_REGELS[0] ?? '' },
+  voorleesFout: 'Ik kan nu niet voorlezen. Vraag een grote mens.',
   voorlezen: { aan: 'Ik lees voor', langzaam: 'Ik lees langzaam voor', klaar: 'Klaar met voorlezen' },
   knoppen: {
     nogEens: 'Nog eens',
@@ -98,16 +100,6 @@ export const T = {
     voorbeeld: 'Papa las je gesprek over vulkanen',
     kindertelefoon: { vraag: 'Liever met iemand anders praten?', nummer: 'Kindertelefoon 0800-0432', klein: 'gratis · zie je niet bij papa en mama' },
   },
-  crisis: {
-    kop: 'Dit klinkt heel belangrijk.',
-    regels: [
-      'Praat er nu over met een volwassene bij jou in de buurt, bijvoorbeeld papa, mama of een juf.',
-      'Wil je met iemand anders praten? Bel de Kindertelefoon: 0800-0432. Het is gratis.',
-      'Voel je je heel verdrietig of wil je jezelf pijn doen? Bel 113.',
-      'Is er nu gevaar? Zeg het meteen tegen een volwassene, of laat een volwassene 112 bellen.',
-    ],
-    jong: 'Dit is belangrijk. Zeg het meteen tegen papa of mama.',
-  },
 } as const;
 
 export function bolletjesLabel(over: number): string {
@@ -128,7 +120,7 @@ export function vasteTekst(reden: VasteReden, ouders: string, vanaf?: string): s
     case 'storing':
       return `Waarom werkt nu niet. Vraag het aan ${ouders}.`;
     case 'hulplijn':
-      return 'Praat hierover met een grote mens die je vertrouwt.';
+      return HULPLIJN_REGELS.join(' ');
     case 'opnieuw':
       return 'Dat lukte niet. Probeer het nog een keer.';
     case 'te-lang':
