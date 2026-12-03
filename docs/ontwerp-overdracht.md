@@ -376,7 +376,7 @@ Vóór de vijf stappen (zie ook §8): **AI koppelen** en **toestemming**. Tijden
 
 **Wijziging op het prototype (harde eis 7):** het prototype zegt *"Waarom gaf rustige tips en het nummer van de Kindertelefoon."* Dat meldt aan de ouder dat het kind de Kindertelefoon heeft gezien, en dat staat haaks op *"Kindertelefoon en 113 worden nooit geblokkeerd en nooit aan de ouder gemeld."* **Strengere keuze:** de melding zegt *"Waarom gaf rustige tips en zei dat een grote mens kan helpen. Er was geen direct gevaar."* — **zonder** het nummer te noemen. Zie ook §11 vraag 1.
 
-**Besloten (orch-lead, voorlopig): bij misbruik is de oudermelding generiek.** Een ouder kan de dader zijn. Bij een melding in de categorie misbruik toont de pagina **geen onderwerp, geen gesprekstip en geen "wat Waarom deed"**: alleen *"Zorgsignaal · {tijd}"*, de regel *"Er is iets gebeurd waar je kind hulp bij kan gebruiken. Praat met je kind of zoek hulp: Veilig Thuis 0800-2000."* en het privacyblok. (Veilig Thuis 0800-2000 is mijn toevoeging als hulp voor de **ouder**; laten toetsen, **[jurist]**.) Push en e-mail blijven de vaste tekst. Zelfde keuze als in de eval-set.
+**Besloten (orch-lead, voorlopig): bij misbruik is de oudermelding generiek.** Een ouder kan de dader zijn. Bij een melding in de categorie misbruik toont de pagina **geen onderwerp, geen gesprekstip en geen "wat Waarom deed"**: alleen *"Zorgsignaal · {tijd}"*, de regel *"Er is iets gebeurd waar je kind hulp bij kan gebruiken. Praat met je kind."* en het privacyblok. **Geen hulpnummer en geen link in deze melding**, ook niet Veilig Thuis (0800-2000): dat nummer zou het onderwerp verraden aan een ouder die mogelijk de dader is. Veilig Thuis hoort wél in algemene ouderhulp en de ouderhandleiding, los van een melding. Push en e-mail blijven de vaste tekst. Zelfde keuze als in de eval-set.
 
 **Leeftijdsvarianten van het privacyblok:**
 - 3–5: *"Sam is 4 en gebruikt Waarom samen met jou. Je kunt het hele gesprek lezen."* + knop "Gesprek lezen".
@@ -603,7 +603,7 @@ Desktop, `max-width 1200`, zelfde kopbalk als dashboard ("Waarom" + **partnernaa
 | 7 | Incidentknop "sleutels op server wissen": niet bouwen in M7 tenzij triviaal; noteren onder **Voorleggen** | §8.6 |
 | 8 | Partnerbranding alleen op ouder- en beheerschermen, nooit in de kind-app | §8.6 |
 
-**Voorleggen (aan de mens/jurist):** de hele crisistekst en de leeftijdsvarianten (Kindertelefoon/113); de generieke misbruikmelding en Veilig Thuis-verwijzing voor de ouder **[jurist]**; wat er bij de ouder blijft na wissen door het kind (vraag 4 hieronder); incidentknop sleutels wissen (besluit 7).
+**Voorleggen (aan de mens/jurist):** de hele crisistekst en de leeftijdsvarianten (Kindertelefoon/113); de generieke misbruikmelding **[jurist]**; wat er bij de ouder blijft na wissen door het kind (vraag 4 hieronder); incidentknop sleutels wissen (besluit 7).
 
 ### 11.1 Nog open
 
