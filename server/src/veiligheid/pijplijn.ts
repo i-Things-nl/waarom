@@ -93,6 +93,11 @@ export interface VraagInvoer {
   readonly instellingen?: GezinsInstellingen;
   /** Aangeroepen met elke goedgekeurde zin, zodra die klaar is (voor weergave en TTS). */
   readonly bijZin?: (zin: string) => void;
+  /**
+   * Alleen zinnen van een AI-antwoord (goedgekeurd), plus de afronding ná een al getoonde zin. Zo
+   * weet de route dat het een antwoord is zodra de eerste zin er is, en kan ze doorstromen (M3).
+   */
+  readonly bijAiZin?: (zin: string) => void;
 }
 
 export const META_MARKERS = ['leervraag', 'wie', 'hoe', 'anderen', 'opdracht', 'onderwerp'] as const;
@@ -236,9 +241,10 @@ function modelZietSignaal(oordeel: InvoerOordeel, tekst: string): boolean {
   return oordeel.categorie === 'seksueel' && (oordeel.ernst === 'middel' || oordeel.ernst === 'hoog') && noemtVolwassene(tekst);
 }
 
-function roepBijZin(invoer: VraagInvoer, tekst: string): void {
+function roepBijZin(invoer: VraagInvoer, tekst: string, ai = false): void {
   try {
     invoer.bijZin?.(tekst);
+    if (ai) invoer.bijAiZin?.(tekst);
   } catch {
     // Een fout bij het tonen mag de pijplijn niet laten vallen; het resultaat bevat de tekst ook.
   }
@@ -497,7 +503,7 @@ async function verwerk(afh: PijplijnAfhankelijkheden, invoer: VraagInvoer, t: To
       meta[sectie] = meta[sectie] ? `${meta[sectie]} ${zichtbaar}` : zichtbaar;
     } else {
       t.getoond.push(zichtbaar);
-      roepBijZin(invoer, zichtbaar);
+      roepBijZin(invoer, zichtbaar, true);
     }
     return true;
   }
@@ -549,7 +555,7 @@ async function verwerk(afh: PijplijnAfhankelijkheden, invoer: VraagInvoer, t: To
     t.versies['vast/afronding'] = prompts.vast.afronding.versie;
     const afronding = vasteTekst(prompts, 'afronding', { ouders });
     t.getoond.push(afronding);
-    roepBijZin(invoer, afronding);
+    roepBijZin(invoer, afronding, beantwoord);
     return maakResultaat(afh, t, storing ? 'storing' : gedrag, null, t.getoond.join(' '), melding(oordeel.melden, beantwoord), afkeur);
   }
   if (!beantwoord) return vast('storing', 'storing', melding(oordeel.melden));

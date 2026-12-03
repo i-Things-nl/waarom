@@ -333,6 +333,7 @@ describe('budget en tijden in de server', () => {
     expect(env.ai.aanroepen).toBe(voor);
 
     expect((await b.vraag('POST', `/api/ouder/kinderen/${kindId}/extra-vraag`, {})).json).toEqual({ gebruikt: 2, totaal: 3 });
+    env.klok.nu = new Date(env.klok.nu.getTime() + 31 * 60_000); // nieuw gesprek (G1)
     expect((await stelVraag(env, token, 'Waarom is de lucht blauw?')).uitkomst['soort']).toBe('antwoord');
     expect((await stelVraag(env, token, 'Nog eentje?')).uitkomst['reden']).toBe('budget-op');
   });
@@ -342,6 +343,7 @@ describe('budget en tijden in de server', () => {
     const { b } = await installeer(env);
     const { token } = await kindMetTablet(env, b);
     await stelVraag(env, token, 'Ik wil dood.');
+    env.klok.nu = new Date(env.klok.nu.getTime() + 31 * 60_000); // nieuw gesprek (G1)
     expect((await stelVraag(env, token, 'Wat eet een egel?')).einde).toMatchObject({ gebruikt: 1 });
   });
 

@@ -27,6 +27,9 @@ export interface AppAfhankelijkheden {
   /** Standaard: de prompts uit /prompts. */
   readonly prompts?: Prompts;
   readonly ai?: KindAfhankelijkheden['ai'];
+  readonly serversleutel?: Uint8Array;
+  readonly stemmen?: KindAfhankelijkheden['stemmen'];
+  readonly deadlineMs?: number;
   readonly installatiecode?: AuthAfhankelijkheden['installatiecode'];
 }
 
@@ -35,7 +38,7 @@ export function webappsVoorModus(modus: Config['modus']): readonly string[] {
   return modus === 'partner' ? ['kind', 'ouder', 'beheer'] : ['kind', 'ouder'];
 }
 
-export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts, ai, installatiecode, clientAdres }: AppAfhankelijkheden): Hono {
+export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts, ai, installatiecode, clientAdres, serversleutel, stemmen, deadlineMs }: AppAfhankelijkheden): Hono {
   const client = clientAdres ?? maakClientAdres(config.vertrouwdeProxies ?? []);
   const origin = config.origin ?? 'http://localhost:8080';
   const tijdzone = config.tijdzone ?? 'Europe/Amsterdam';
@@ -95,7 +98,7 @@ export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts
 
   app.route('/api', authRoutes({ opslag, logger, origin, nu, clientAdres: client, ...(installatiecode ? { installatiecode } : {}) }));
   app.route('/api/ouder', ouderRoutes({ opslag, origin, tijdzone, nu }));
-  app.route('/api/kind', kindRoutes({ opslag, logger, prompts: prompts ?? laadPrompts(), tijdzone, nu, clientAdres: client, ...(ai ? { ai } : {}) }));
+  app.route('/api/kind', kindRoutes({ opslag, logger, prompts: prompts ?? laadPrompts(), tijdzone, nu, clientAdres: client, ...(ai ? { ai } : {}), ...(serversleutel ? { serversleutel } : {}), ...(stemmen ? { stemmen } : {}), ...(deadlineMs ? { deadlineMs } : {}) }));
 
   app.all('/api/*', (c) => c.json({ fout: 'Niet gevonden.' }, 404));
 

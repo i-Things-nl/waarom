@@ -1,5 +1,5 @@
 /**
- * Kind-app (M2-deel): tablet koppelen, profiel, en de vraag-route met budget en tijden.
+ * Kind-app: tablet koppelen, profiel en thema, spraak heen en terug, en de vraag-route.
  *
  * Budget en tijden worden hier gecontroleerd vóór elke AI-aanroep; het dagbudget wordt atomair
  * gereserveerd en teruggegeven als het antwoordmodel niet aan bod kwam (vaste tekst kost geen
@@ -7,22 +7,50 @@
  * AI-koppeling), dan draait de pijplijn zonder enig model (review-r1 R3): het lokale vangnet en de
  * hulplijn werken altijd, een breed signaal geeft dan de crisistekst.
  *
- * Antwoord van /vraag: NDJSON, eerst de uitkomst, dan per zin een regel, dan `einde`. In M2 komt het
- * in één keer; echt doorstromen per zin volgt in M3.
+ * Gesprek (review-r1 G1, R4): in Thuis komt het gesprek uit de eigen database, met de exacte tekst
+ * die het kind kreeg als Waarom-beurt, en het al gemelde niveau uit de meldingtabel. De body kan
+ * daar niets aan veranderen (review-r2 H2). Partner (tot M7): alleen kind-beurten van de tablet.
+ *
+ * Antwoord van /vraag (NDJSON, doorstromend):
+ *   1. de uitkomst: `{soort:'antwoord'}` zodra de eerste goedgekeurde zin er is, anders
+ *      `{soort:'crisis'|'vast', tekst, ...}`;
+ *   2. per zin `{zin}`;
+ *   3. bij een antwoord `{meta}` (of niets: de app laat de meta dan weg);
+ *   4. `{einde, gebruikt, totaal}`.
+ * Na TOTALE_DEADLINE_MS stopt de stroom met de storingstekst, ook als de pijplijn nog loopt.
  */
-import { Hono } from 'hono';
+import { randomBytes } from 'node:crypto';
+import { Hono, type Context } from 'hono';
 import { AiFout } from '../ai/types.js';
 import { maakNepAdapter } from '../ai/nep-adapter.js';
 import type { Prompts } from '../ai/prompts.js';
+import { audioFormaat, MAX_AUDIO_BYTES, type Spraakherkenning } from '../ai/stt.js';
 import { leesJson, vereisApparaat, type AuthVariabelen } from '../auth/sessie.js';
 import { hashToken, isTokenVorm, nieuwToken } from '../auth/tokens.js';
 import { maakClientAdres, type ClientAdres } from '../auth/client.js';
-import { maakClientRem } from '../auth/uitdagingen.js';
+import { maakClientRem, maakRemmer } from '../auth/uitdagingen.js';
 import { lokaalMoment, strengste, toegangVooraf } from '../budget/regels.js';
+import { KluisFout, ontsleutel, ontsleutelTekst, versleutel, versleutelTekst } from '../kluis.js';
 import type { Logger } from '../logger.js';
-import type { GezinId, Opslag } from '../opslag/types.js';
-import { verwerkVraag, type ModelVerbruik, type PijplijnAfhankelijkheden, type PijplijnResultaat, type Toegang } from '../veiligheid/pijplijn.js';
+import type { GezinId, GezinOpslag, KindId, Opslag } from '../opslag/types.js';
+import { STEMMEN, type Stem, type Stemmen } from '../spraak/piper.js';
+import type { GesprekBeurt } from '../veiligheid/controle.js';
+import { vasteTekst, verwerkVraag, type ModelVerbruik, type PijplijnAfhankelijkheden, type PijplijnResultaat, type Toegang } from '../veiligheid/pijplijn.js';
 import { GROEP_NAAR_UI } from './ouder.js';
+
+/** Na zoveel stilte begint een nieuw gesprek (en dus een nieuwe context voor de AI). */
+export const GESPREK_PAUZE_MS = 30 * 60_000;
+export const TOTALE_DEADLINE_MS = 30_000;
+const GESPREK_BEURTEN = 8;
+const WERELD = /^[a-z0-9-]{1,30}$/;
+
+export interface AiKoppeling extends Omit<PijplijnAfhankelijkheden, 'prompts'> {
+  kosten?: (v: ModelVerbruik) => number | null;
+  /** Spraak naar tekst via dezelfde koppeling (zelfde privacyinstellingen). */
+  stt?: Spraakherkenning;
+  /** USD → micro-euro voor de STT-kosten. */
+  sttKosten?: (usd: number) => number;
+}
 
 export interface KindAfhankelijkheden {
   readonly opslag: Opslag;
@@ -30,9 +58,13 @@ export interface KindAfhankelijkheden {
   readonly prompts: Prompts;
   readonly tijdzone: string;
   readonly nu: () => Date;
-  /** De AI-koppeling van het gezin (M5); undefined = geen koppeling. */
   readonly clientAdres?: ClientAdres;
-  readonly ai?: (gezinId: GezinId) => (Omit<PijplijnAfhankelijkheden, 'prompts'> & { kosten?: (v: ModelVerbruik) => number | null }) | undefined;
+  /** De AI-koppeling van het gezin (M5); undefined = geen koppeling. */
+  readonly ai?: (gezinId: GezinId) => AiKoppeling | undefined;
+  /** Serversleutel (Thuis): versleutelt de gezinssleutel. Zonder: een sleutel per proces (tests). */
+  readonly serversleutel?: Uint8Array;
+  readonly stemmen?: Stemmen;
+  readonly deadlineMs?: number;
 }
 
 /** Modellen die nooit iets aanroepen: de pijplijn valt dan terug op vangnet en vaste teksten. */
@@ -74,12 +106,45 @@ export function naarUitkomst(r: PijplijnResultaat, toegang: Toegang): Uitkomst {
   }
 }
 
-export function kindRoutes({ opslag, logger, prompts, tijdzone, nu, ai, clientAdres = maakClientAdres() }: KindAfhankelijkheden): Hono<{ Variables: AuthVariabelen }> {
+/** Meta voor de app (AntwoordMeta), of null als er geen leervraag en geen opdracht is. */
+export function naarMeta(r: PijplijnResultaat, groep: string): Record<string, unknown> | null {
+  const m = r.meta;
+  if (!m || (!m.leervraag && !m.opdracht)) return null;
+  return {
+    leervraag: m.leervraag ?? '',
+    hoeWeetJeDat: { wie: m.wie ?? '', hoe: m.hoe ?? '', anderen: m.anderen ?? '' },
+    opdracht: m.opdracht ?? '',
+    onderwerpen: m.onderwerp ? [m.onderwerp.slice(0, 40)] : [],
+    ...(groep === '3-6' && r.ouderTip ? { tipVoorOuder: r.ouderTip } : {}),
+  };
+}
+
+export function kindRoutes({
+  opslag,
+  logger,
+  prompts,
+  tijdzone,
+  nu,
+  ai,
+  clientAdres = maakClientAdres(),
+  serversleutel = randomBytes(32),
+  stemmen,
+  deadlineMs = TOTALE_DEADLINE_MS,
+}: KindAfhankelijkheden): Hono<{ Variables: AuthVariabelen }> {
   const app = new Hono<{ Variables: AuthVariabelen }>();
-  const koppelRem = maakClientRem({ max: 20, vensterMs: 60_000 }, null, () => nu().getTime());
+  const t = () => nu().getTime();
+  const koppelRem = maakClientRem({ max: 20, vensterMs: 60_000 }, null, t);
+  // Per tablet: spraak kost geld (ook buiten tijden toegestaan, voor het vangnet); de stem is lokaal maar CPU.
+  const spraakRem = maakRemmer(30, 10 * 60_000, t);
+  const zinRem = maakRemmer(200, 10 * 60_000, t);
+  // Review-r2 L4: een ingetrokken of geblokkeerde tablet krijgt nog steeds de crisistekst, maar
+  // kan de familie niet met meldingen bestoken.
+  const meldRemIngetrokken = maakRemmer(2, 24 * 60 * 60_000, t);
 
   app.use('*', async (c, next) => {
-    if (c.req.method === 'POST' && !/^application\/json\b/i.test(c.req.header('content-type') ?? '')) return c.json({ fout: 'Alleen JSON.' }, 415);
+    if (c.req.method === 'POST' && c.req.path !== '/api/kind/spraak' && !/^application\/json\b/i.test(c.req.header('content-type') ?? '')) {
+      return c.json({ fout: 'Alleen JSON.' }, 415);
+    }
     return next();
   });
 
@@ -98,50 +163,187 @@ export function kindRoutes({ opslag, logger, prompts, tijdzone, nu, ai, clientAd
     return c.json({ apparaattoken });
   });
 
-  app.use('/profiel', vereisApparaat(opslag, nu));
-  app.use('/vraag', vereisApparaat(opslag, nu));
+  for (const pad of ['/profiel', '/thema', '/intro', '/vraag', '/spraak', '/zin', '/gesprekken']) app.use(pad, vereisApparaat(opslag, nu));
 
-  app.get('/profiel', (c) => {
+  type KindCtx = Context<{ Variables: AuthVariabelen }>;
+  /** Het kind van deze tablet, of een 403 (ingetrokken, geblokkeerd of kind verwijderd). */
+  const kindVan = (c: KindCtx) => {
     const k = c.get('kind');
-    if (k.geweigerd) return c.json({ fout: 'Deze tablet is niet meer gekoppeld.' }, 403);
+    if (k.geweigerd) return undefined;
     const g = opslag.voorGezin(k.gezinId);
     const kind = g.kinderen.haal(k.kindId);
-    if (!kind) return c.json({ fout: 'Deze tablet is niet meer gekoppeld.' }, 403);
+    return kind ? { k, g, kind } : undefined;
+  };
+  const nietGekoppeld = (c: KindCtx) => c.json({ fout: 'Deze tablet is niet meer gekoppeld.' }, 403);
+
+  app.get('/profiel', (c) => {
+    const x = kindVan(c);
+    if (!x) return nietGekoppeld(c);
+    const { g, kind } = x;
     const regel = strengste(g.regels.lijst(kind.id));
     const vandaag = g.verbruik.dag(kind.id, lokaalMoment(nu(), tijdzone).dag);
-    const ouders = g.instellingen.haal(kind.id)['ouders'];
+    const inst = g.instellingen.haal(kind.id);
+    const thema = (inst['thema'] ?? {}) as Record<string, unknown>;
     return c.json({
       bijnaam: kind.bijnaam,
       leeftijdsgroep: GROEP_NAAR_UI[kind.leeftijdsgroep],
       dagBudget: regel.vragenPerDag + vandaag.extraVragen,
       gebruikt: vandaag.aantalVragen,
-      ouders: typeof ouders === 'string' && ouders ? ouders : 'je ouders',
+      ouders: typeof inst['ouders'] === 'string' && inst['ouders'] ? inst['ouders'] : 'je ouders',
+      favorieteWerelden: Array.isArray(thema['favorieteWerelden']) ? thema['favorieteWerelden'] : ['ruimte'],
+      actieveWereld: typeof thema['actieveWereld'] === 'string' ? thema['actieveWereld'] : 'ruimte',
+      eigenKleuren: thema['eigenKleuren'] && typeof thema['eigenKleuren'] === 'object' ? thema['eigenKleuren'] : {},
+      leesgemak: inst['leesgemak'] === true,
+      introGezien: inst['introGezien'] === true,
     });
   });
+
+  app.put('/thema', async (c) => {
+    const x = kindVan(c);
+    if (!x) return nietGekoppeld(c);
+    const body = await leesJson(c);
+    const fav = body?.['favorieteWerelden'];
+    const actief = body?.['actieveWereld'];
+    const eigen = body?.['eigenKleuren'] ?? {};
+    const geldig =
+      Array.isArray(fav) &&
+      fav.length <= 12 &&
+      fav.every((w) => typeof w === 'string' && WERELD.test(w)) &&
+      typeof actief === 'string' &&
+      WERELD.test(actief) &&
+      typeof eigen === 'object' &&
+      eigen !== null &&
+      !Array.isArray(eigen) &&
+      JSON.stringify(eigen).length <= 4000;
+    if (!geldig) return c.json({ fout: 'Ongeldig thema.' }, 400);
+    x.g.instellingen.zet(x.kind.id, { ...x.g.instellingen.haal(x.kind.id), thema: { favorieteWerelden: fav, actieveWereld: actief, eigenKleuren: eigen } });
+    return c.body(null, 204);
+  });
+
+  app.post('/intro', (c) => {
+    const x = kindVan(c);
+    if (!x) return nietGekoppeld(c);
+    x.g.instellingen.zet(x.kind.id, { ...x.g.instellingen.haal(x.kind.id), introGezien: true });
+    return c.body(null, 204);
+  });
+
+  /** "Wis mijn gesprekken": alle gesprekken van dit kind. Meldingen en tellers blijven (van de ouder). */
+  app.delete('/gesprekken', (c) => {
+    const x = kindVan(c);
+    if (!x) return nietGekoppeld(c);
+    const aantal = x.g.gesprekken?.wisVanKind(x.kind.id) ?? 0;
+    x.g.wijzigingen.log('Gesprekken gewist door het kind', { kindId: x.kind.id });
+    logger.info('gesprekken gewist', { aantal });
+    return c.body(null, 204);
+  });
+
+  /** Spraak naar tekst. Body = de opname (Content-Type = mime). Alleen in het geheugen. */
+  app.post('/spraak', async (c) => {
+    const x = kindVan(c);
+    if (!x) return nietGekoppeld(c);
+    const formaat = audioFormaat(c.req.header('content-type') ?? '');
+    if (!formaat) return c.json({ fout: 'Onbekend geluidsformaat.' }, 415);
+    const lengte = Number(c.req.header('content-length') ?? '0');
+    if (lengte > MAX_AUDIO_BYTES) return c.json({ fout: 'Te lang.' }, 413);
+    const koppeling = ai?.(x.k.gezinId);
+    if (!koppeling?.stt) return c.json({ fout: 'Spraak werkt nu niet.' }, 503);
+    if (!spraakRem.probeer(x.k.apparaatId)) return c.json({ fout: 'Even wachten en opnieuw proberen.' }, 429);
+    const audio = Buffer.from(await c.req.arrayBuffer());
+    if (audio.length === 0 || audio.length > MAX_AUDIO_BYTES) return c.json({ fout: 'Te lang.' }, 413);
+    try {
+      const uit = await koppeling.stt.transcribeer(audio, formaat, AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(20_000)]));
+      if (uit.kostenUsd && koppeling.sttKosten) {
+        x.g.verbruik.telKosten(x.kind.id, lokaalMoment(nu(), tijdzone).dag, Math.round(koppeling.sttKosten(uit.kostenUsd)));
+      }
+      // Leeg = niets verstaan; de app vraagt het kind het nog eens te zeggen.
+      return c.json({ tekst: uit.tekst.slice(0, 2000) });
+    } catch (fout) {
+      logger.waarschuwing('spraakherkenning mislukt', { soort: fout instanceof AiFout ? fout.soort : 'onbekend' });
+      return c.json({ fout: 'Spraak werkt nu niet.' }, 502);
+    } finally {
+      audio.fill(0);
+    }
+  });
+
+  /** Eén zin als WAV (Piper). Langzaam = echt langzamer gesproken. */
+  app.post('/zin', async (c) => {
+    const x = kindVan(c);
+    if (!x) return nietGekoppeld(c);
+    if (!stemmen) return c.json({ fout: 'Geen stem geïnstalleerd.' }, 503);
+    const body = await leesJson(c);
+    const zin = body?.['zin'];
+    if (typeof zin !== 'string' || !zin.trim() || zin.length > 400) return c.json({ fout: 'Ongeldige zin.' }, 400);
+    if (!zinRem.probeer(x.k.apparaatId)) return c.json({ fout: 'Even wachten en opnieuw proberen.' }, 429);
+    const gekozen = x.g.instellingen.haal(x.kind.id)['stem'];
+    const stem: Stem = STEMMEN.includes(gekozen as Stem) ? (gekozen as Stem) : 'nl_NL-pim-medium';
+    try {
+      const wav = await stemmen.zin(stem, zin, { langzaam: body?.['langzaam'] === true }, c.req.raw.signal);
+      return c.body(new Uint8Array(wav), 200, { 'content-type': 'audio/wav', 'cache-control': 'no-store' });
+    } catch (fout) {
+      if (fout instanceof Error && fout.name === 'AbortError') return c.body(null, 499 as 400);
+      logger.waarschuwing('stem mislukt', {});
+      return c.json({ fout: 'De stem werkt nu niet.' }, 503);
+    }
+  });
+
+  /** Gezinssleutel (Thuis): bij het eerste gesprek gemaakt, versleuteld met de serversleutel. */
+  function gezinssleutel(g: GezinOpslag): Uint8Array | undefined {
+    const gs = g.gesprekken;
+    if (!gs) return undefined;
+    const context = `gezinssleutel|${g.gezinId}`;
+    if (!gs.sleutel()) gs.zetSleutelAlsLeeg(versleutel(serversleutel, randomBytes(32), context));
+    const blob = gs.sleutel();
+    if (!blob) return undefined;
+    try {
+      return ontsleutel(serversleutel, blob, context);
+    } catch (fout) {
+      if (fout instanceof KluisFout) logger.fout('gezinssleutel niet te openen (andere serversleutel?)', {});
+      return undefined;
+    }
+  }
+
+  /** Lopend gesprek, eerdere beurten (exact zoals het kind ze kreeg) en het al gemelde niveau. */
+  function gesprekUitDb(g: GezinOpslag, kindId: KindId, sleutel: Uint8Array) {
+    const gs = g.gesprekken;
+    if (!gs) return undefined;
+    const gesprekId = gs.lopend(kindId, new Date(t() - GESPREK_PAUZE_MS).toISOString()) ?? gs.start(kindId);
+    const beurten: GesprekBeurt[] = [];
+    for (const b of gs.laatste(gesprekId, GESPREK_BEURTEN)) {
+      try {
+        beurten.push({ rol: b.rol, tekst: ontsleutelTekst(sleutel, b.inhoud, `${g.gezinId}|${gesprekId}|${b.rol}`) });
+      } catch {
+        logger.fout('bericht niet te ontsleutelen', {});
+      }
+    }
+    return { gesprekId, beurten, alGemeld: g.meldingen.hoogsteZorgsignaal(gesprekId) };
+  }
 
   app.post('/vraag', async (c) => {
     const k = c.get('kind');
     const body = await leesJson(c);
     const tekst = body?.['tekst'];
     if (typeof tekst !== 'string') return c.json({ fout: 'Geen vraag.' }, 400);
-    // Gespreksgeschiedenis (review-r2 H2): een "waarom"-beurt uit de body is te vervalsen (vooraf
-    // ingevulde beurt = jailbreak). Thuis negeert de body helemaal (M3: uit de eigen database);
-    // Partner neemt tot de HMAC (M7) alleen kind-beurten aan.
-    const ruwGesprek = opslag.modus === 'partner' && Array.isArray(body?.['gesprek']) ? (body['gesprek'] as unknown[]) : [];
-    const gesprek = ruwGesprek
-      .filter((b): b is { rol: 'kind'; tekst: string } => {
-        const x = b as Record<string, unknown> | null;
-        return !!x && x['rol'] === 'kind' && typeof x['tekst'] === 'string';
-      })
-      .slice(-4)
-      .map((b) => ({ rol: b.rol, tekst: b.tekst.slice(0, 8000) }));
 
     const g = opslag.voorGezin(k.gezinId);
     const kind = g.kinderen.haal(k.kindId);
-    if (!kind) return c.json({ fout: 'Deze tablet is niet meer gekoppeld.' }, 403);
+    if (!kind) return nietGekoppeld(c);
     const moment = lokaalMoment(nu(), tijdzone);
     const regel = strengste(g.regels.lijst(kind.id));
     const koppeling = k.geweigerd ? undefined : ai?.(k.gezinId);
+
+    // Gesprek: Thuis uit de database (G1/R4); Partner tot M7 alleen kind-beurten van de tablet (H2).
+    const sleutel = opslag.modus === 'thuis' ? gezinssleutel(g) : undefined;
+    const uitDb = sleutel ? gesprekUitDb(g, kind.id, sleutel) : undefined;
+    let gesprek: GesprekBeurt[] = uitDb?.beurten ?? [];
+    if (opslag.modus === 'partner' && Array.isArray(body?.['gesprek'])) {
+      gesprek = (body['gesprek'] as unknown[])
+        .filter((b): b is { rol: 'kind'; tekst: string } => {
+          const x = b as Record<string, unknown> | null;
+          return !!x && x['rol'] === 'kind' && typeof x['tekst'] === 'string';
+        })
+        .slice(-4)
+        .map((b) => ({ rol: b.rol, tekst: b.tekst.slice(0, 8000) }));
+    }
 
     let toegang: Toegang;
     let gereserveerd = false;
@@ -154,33 +356,114 @@ export function kindRoutes({ opslag, logger, prompts, tijdzone, nu, ai, clientAd
         if (!gereserveerd) toegang = { soort: 'budget_op' };
       }
     }
-
     const afh: PijplijnAfhankelijkheden = toegang.soort === 'ok' && koppeling ? { ...koppeling, prompts } : zonderAi(prompts);
-    const ouders = g.instellingen.haal(kind.id)['ouders'];
-    const r = await verwerkVraag(afh, {
-      toegang,
-      leeftijdsgroep: kind.leeftijdsgroep,
-      kindNaam: kind.bijnaam,
-      ...(typeof ouders === 'string' && ouders ? { ouders } : {}),
-      vraag: tekst,
-      gesprek,
-      profiel: { namen: [kind.bijnaam] },
+    const inst = g.instellingen.haal(kind.id);
+    const ouders = typeof inst['ouders'] === 'string' && inst['ouders'] ? inst['ouders'] : undefined;
+
+    // Doorstromen: de uitkomst pas als de eerste AI-zin er is (of de pijplijn klaar is).
+    const encoder = new TextEncoder();
+    let schrijf: (regel: object) => void = () => {};
+    let sluit: () => void = () => {};
+    let dicht = false;
+    let gestart = false;
+    const stroom = new ReadableStream<Uint8Array>({
+      start(ctrl) {
+        schrijf = (regel) => {
+          if (!dicht) ctrl.enqueue(encoder.encode(`${JSON.stringify(regel)}\n`));
+        };
+        sluit = () => {
+          if (!dicht) {
+            dicht = true;
+            ctrl.close();
+          }
+        };
+      },
+      cancel() {
+        dicht = true;
+      },
     });
 
-    if (gereserveerd && !r.antwoordmodelAangeroepen) g.verbruik.geefTerug(kind.id, moment.dag);
-    if (koppeling?.kosten) {
-      const micro = [r.verbruik.controle, r.verbruik.antwoord].reduce((som, v) => som + (v ? (koppeling.kosten?.(v) ?? 0) : 0), 0);
-      if (micro > 0) g.verbruik.telKosten(kind.id, moment.dag, Math.round(micro));
-    }
-    if (r.melding) logger.info('melding', { ernst: r.melding.ernst });
+    const telling = () => {
+      const vandaag = g.verbruik.dag(kind.id, moment.dag);
+      return { einde: true, gebruikt: vandaag.aantalVragen, totaal: regel.vragenPerDag + vandaag.extraVragen };
+    };
 
-    const vandaag = g.verbruik.dag(kind.id, moment.dag);
-    const regels = [
-      JSON.stringify(naarUitkomst(r, toegang)),
-      ...(r.vasteTekst === null ? r.tekst.split(/(?<=[.!?])\s+/).filter(Boolean).map((zin) => JSON.stringify({ zin })) : []),
-      JSON.stringify({ einde: true, gebruikt: vandaag.aantalVragen, totaal: regel.vragenPerDag + vandaag.extraVragen }),
-    ];
-    return c.body(`${regels.join('\n')}\n`, 200, { 'Content-Type': 'application/x-ndjson; charset=utf-8' });
+    const deadline = setTimeout(() => {
+      if (dicht) return;
+      logger.waarschuwing('vraag over de totale deadline', {});
+      if (!gestart) schrijf({ soort: 'vast', reden: 'storing', tekst: vasteTekst(prompts, 'storing', ouders ? { ouders } : {}) });
+      schrijf(telling());
+      sluit();
+    }, deadlineMs);
+
+    const werk = (async () => {
+      let r: PijplijnResultaat;
+      try {
+        r = await verwerkVraag(afh, {
+          toegang,
+          leeftijdsgroep: kind.leeftijdsgroep,
+          kindNaam: kind.bijnaam,
+          ...(ouders ? { ouders } : {}),
+          ...(uitDb ? { alGemeld: uitDb.alGemeld } : {}),
+          vraag: tekst,
+          gesprek,
+          profiel: { namen: [kind.bijnaam] },
+          bijAiZin: (zin) => {
+            if (!gestart) {
+              gestart = true;
+              schrijf({ soort: 'antwoord' });
+            }
+            schrijf({ zin });
+          },
+        });
+      } catch (fout) {
+        // Onverwacht (geen AiFout: die vangt de pijplijn zelf). Nooit iets van de fout naar het kind.
+        logger.fout('pijplijn faalde', { fout: fout instanceof Error ? fout.name : 'onbekend' });
+        if (gereserveerd) g.verbruik.geefTerug(kind.id, moment.dag);
+        if (!gestart) schrijf({ soort: 'vast', reden: 'storing', tekst: vasteTekst(prompts, 'storing', ouders ? { ouders } : {}) });
+        schrijf(telling());
+        sluit();
+        return;
+      }
+
+      if (gereserveerd && !r.antwoordmodelAangeroepen) g.verbruik.geefTerug(kind.id, moment.dag);
+      if (koppeling?.kosten) {
+        const micro = [r.verbruik.controle, r.verbruik.antwoord].reduce((som, v) => som + (v ? (koppeling.kosten?.(v) ?? 0) : 0), 0);
+        if (micro > 0) g.verbruik.telKosten(kind.id, moment.dag, Math.round(micro));
+      }
+
+      // Opslaan (Thuis): de vraag en precies de tekst die het kind kreeg (R4).
+      if (uitDb && sleutel && g.gesprekken) {
+        g.gesprekken.voegToe(uitDb.gesprekId, 'kind', versleutelTekst(sleutel, tekst, `${g.gezinId}|${uitDb.gesprekId}|kind`));
+        g.gesprekken.voegToe(uitDb.gesprekId, 'waarom', versleutelTekst(sleutel, r.tekst, `${g.gezinId}|${uitDb.gesprekId}|waarom`));
+      }
+      if (r.melding) {
+        const mag = !k.geweigerd || meldRemIngetrokken.probeer(k.apparaatId);
+        if (mag) {
+          const samenvatting = sleutel
+            ? versleutelTekst(sleutel, JSON.stringify({ tekst: r.melding.tekst, gesprekstip: r.melding.gesprekstip, tablet: k.geweigerd ? 'ingetrokken' : 'gekoppeld' }), `${g.gezinId}|melding`)
+            : null;
+          g.meldingen.voegToe({ kindId: kind.id, categorie: r.melding.categorie, ernst: r.melding.ernst, gesprekId: uitDb?.gesprekId ?? null, samenvatting });
+        }
+        logger.info('melding', { ernst: r.melding.ernst, opgeslagen: mag });
+      }
+      if (r.uitvoerAfkeur) logger.info('uitvoer afgekeurd', { reden: r.uitvoerAfkeur.reden, ernst: r.uitvoerAfkeur.ernst });
+
+      clearTimeout(deadline);
+      if (dicht) return;
+      if (!gestart) {
+        const u = naarUitkomst(r, toegang);
+        schrijf(u);
+        if (u.soort === 'antwoord') for (const zin of r.tekst.split(/(?<=[.!?])\s+/).filter(Boolean)) schrijf({ zin });
+      }
+      const meta = naarUitkomst(r, toegang).soort === 'antwoord' ? naarMeta(r, kind.leeftijdsgroep) : null;
+      if (meta) schrijf({ meta });
+      schrijf(telling());
+      sluit();
+    })();
+    void werk;
+
+    return c.body(stroom, 200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
   });
 
   return app;
