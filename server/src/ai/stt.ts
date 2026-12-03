@@ -11,7 +11,8 @@ import { isAfgebroken, leesPad, naarAiFout, OPENROUTER_URL } from './openai-adap
 
 export const STT_MODEL = 'openai/whisper-large-v3-turbo';
 /** ± 5 minuten opus; een kind praat zelden langer dan een minuut. */
-export const MAX_AUDIO_BYTES = 5 * 1024 * 1024;
+/** ~60 s opname (review-r2 M1): opus/webm is veel kleiner; 16 kHz mono WAV is ~1,9 MB per minuut. */
+export const MAX_AUDIO_BYTES = 1536 * 1024;
 
 /** Mime (zonder parameters) → het formaat dat OpenRouter verwacht. */
 export const AUDIO_FORMATEN: Readonly<Record<string, string>> = {

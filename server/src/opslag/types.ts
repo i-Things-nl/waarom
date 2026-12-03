@@ -173,6 +173,8 @@ export interface Gesprekken {
   sleutel(): Uint8Array | undefined;
   /** Zet de sleutel alleen als er nog geen is (twee verzoeken tegelijk: de eerste wint). */
   zetSleutelAlsLeeg(versleuteld: Uint8Array): void;
+  /** Pakt de gezinssleutel opnieuw in (migratie), alleen als de oude er nog staat. */
+  vervangSleutel(oud: Uint8Array, nieuw: Uint8Array): void;
 }
 
 export interface NieuweMelding {

@@ -18,7 +18,7 @@
     "test": "vitest run",
     "build": "npm run build --workspace web && npm run build --workspace server",
     "e2e": "playwright test",
-    "ci": "npm run lint && npm run typecheck && npm run test && npm run build && npm run e2e",
+    "ci": "npm run lint && npm run typecheck && npm run build && npm run test && npm run e2e",
     "evals": "npm run build --workspace server && node server/dist/evals/draai.js",
     "start": "npm run start --workspace server"
   },

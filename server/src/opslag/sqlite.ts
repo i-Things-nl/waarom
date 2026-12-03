@@ -229,6 +229,10 @@ export function openSqliteOpslag(opties: SqliteOpties): Opslag {
       zetSleutelAlsLeeg(versleuteld) {
         db.prepare('INSERT OR IGNORE INTO gezin_sleutel (gezin_id, sleutel_versleuteld, gemaakt_op) VALUES (?, ?, ?)').run(gezinId, versleuteld, tijd());
       },
+      vervangSleutel(oud, nieuw) {
+        // Alleen als er nog precies de oude staat (geen race met een andere aanroep).
+        db.prepare('UPDATE gezin_sleutel SET sleutel_versleuteld = ? WHERE gezin_id = ? AND sleutel_versleuteld = ?').run(nieuw, gezinId, oud);
+      },
     };
   }
 

@@ -39,6 +39,8 @@ function start(): void {
   const opslag = openSqliteOpslag({ modus: config.modus, bestand: join(config.dataMap, 'waarom.db') });
   const stemmen = config.piperMap ? maakStemmen(config.piperMap, logger) : undefined;
   if (!stemmen?.beschikbaar('nl_NL-pim-medium')) logger.waarschuwing('geen stem gevonden; de app toont dan alleen tekst', { map: config.piperMap ?? '' });
+  // QA L-2: de standaardstem (beide tempo's) meteen laden, zodat de eerste zin niet op het model wacht.
+  else void stemmen.voorverwarm?.('nl_NL-pim-medium');
   if (config.nepAi) logger.waarschuwing('NEP-AI staat aan: alleen voor tests', {});
   const nep = config.nepAi ? maakNepKoppeling() : undefined;
   const app = maakApp({

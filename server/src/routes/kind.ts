@@ -30,11 +30,13 @@ import { hashToken, isTokenVorm, nieuwToken } from '../auth/tokens.js';
 import { maakClientAdres, type ClientAdres } from '../auth/client.js';
 import { maakClientRem, maakRemmer } from '../auth/uitdagingen.js';
 import { lokaalMoment, strengste, toegangVooraf } from '../budget/regels.js';
-import { KluisFout, ontsleutel, ontsleutelTekst, versleutel, versleutelTekst } from '../kluis.js';
+import { KluisFout, ontsleutelTekst, versleutelTekst } from '../kluis.js';
+import { gezinssleutel } from '../opslag/gezinssleutel.js';
 import type { Logger } from '../logger.js';
 import type { GezinId, GezinOpslag, KindId, Opslag } from '../opslag/types.js';
 import { STEMMEN, type Stem, type Stemmen } from '../spraak/piper.js';
 import type { GesprekBeurt } from '../veiligheid/controle.js';
+import { crisisSignaal } from '../veiligheid/lokaal.js';
 import { vasteTekst, verwerkVraag, type ModelVerbruik, type PijplijnAfhankelijkheden, type PijplijnResultaat, type Toegang } from '../veiligheid/pijplijn.js';
 import { GROEP_NAAR_UI } from './ouder.js';
 
@@ -113,11 +115,15 @@ export function naarMeta(r: PijplijnResultaat, groep: string): Record<string, un
   return {
     leervraag: m.leervraag ?? '',
     hoeWeetJeDat: { wie: m.wie ?? '', hoe: m.hoe ?? '', anderen: m.anderen ?? '' },
-    opdracht: m.opdracht ?? '',
+    // Review-r1 K6: 3–5 doet een opdracht altijd samen met een ouder; anders laten we hem weg.
+    opdracht: groep === '3-6' && m.opdracht && !/\bsamen\b/i.test(m.opdracht) ? '' : (m.opdracht ?? ''),
     onderwerpen: m.onderwerp ? [m.onderwerp.slice(0, 40)] : [],
     ...(groep === '3-6' && r.ouderTip ? { tipVoorOuder: r.ouderTip } : {}),
   };
 }
+
+/** Spraakherkenning per kind per dag bij gesloten toegang (review-r2 M1). */
+export const SPRAAK_DICHT_PER_DAG = 10;
 
 export function kindRoutes({
   opslag,
@@ -136,6 +142,9 @@ export function kindRoutes({
   const koppelRem = maakClientRem({ max: 20, vensterMs: 60_000 }, null, t);
   // Per tablet: spraak kost geld (ook buiten tijden toegestaan, voor het vangnet); de stem is lokaal maar CPU.
   const spraakRem = maakRemmer(30, 10 * 60_000, t);
+  // Review-r2 M1: spraak mag ook bij gesloten toegang (een crisis kan via spraak komen), maar met
+  // een eigen klein plafond per kind per dag: de kosten gaan naar het account van de ouder.
+  const spraakDichtRem = maakRemmer(SPRAAK_DICHT_PER_DAG, 24 * 60 * 60_000, t);
   const zinRem = maakRemmer(200, 10 * 60_000, t);
   // Review-r2 L4: een ingetrokken of geblokkeerde tablet krijgt nog steeds de crisistekst, maar
   // kan de familie niet met meldingen bestoken.
@@ -248,6 +257,13 @@ export function kindRoutes({
     const koppeling = ai?.(x.k.gezinId);
     if (!koppeling?.stt) return c.json({ fout: 'Spraak werkt nu niet.' }, 503);
     if (!spraakRem.probeer(x.k.apparaatId)) return c.json({ fout: 'Even wachten en opnieuw proberen.' }, 429);
+    const moment = lokaalMoment(nu(), tijdzone);
+    const regel = strengste(x.g.regels.lijst(x.kind.id));
+    const vandaag = x.g.verbruik.dag(x.kind.id, moment.dag);
+    const open =
+      toegangVooraf(regel, moment, x.g.verbruik.maandKosten(x.kind.id, moment.maand)).soort === 'ok' &&
+      (regel.vragenPerDag === null || vandaag.aantalVragen < regel.vragenPerDag + vandaag.extraVragen);
+    if (!open && !spraakDichtRem.probeer(x.kind.id)) return c.json({ fout: 'Even wachten en opnieuw proberen.' }, 429);
     const audio = Buffer.from(await c.req.arrayBuffer());
     if (audio.length === 0 || audio.length > MAX_AUDIO_BYTES) return c.json({ fout: 'Te lang.' }, 413);
     try {
@@ -256,7 +272,10 @@ export function kindRoutes({
         x.g.verbruik.telKosten(x.kind.id, lokaalMoment(nu(), tijdzone).dag, Math.round(koppeling.sttKosten(uit.kostenUsd)));
       }
       // Leeg = niets verstaan; de app vraagt het kind het nog eens te zeggen.
-      return c.json({ tekst: uit.tekst.slice(0, 2000) });
+      const tekst = uit.tekst.slice(0, 2000);
+      // Review-r1 K8: het smalle vangnet al op wat we hoorden, zodat "Ik hoorde" meteen de
+      // Kindertelefoon kan tonen. Geen melding: het kind heeft nog niet bevestigd.
+      return c.json({ tekst, smalCrisis: crisisSignaal(tekst) !== null });
     } catch (fout) {
       logger.waarschuwing('spraakherkenning mislukt', { soort: fout instanceof AiFout ? fout.soort : 'onbekend' });
       return c.json({ fout: 'Spraak werkt nu niet.' }, 502);
@@ -287,17 +306,13 @@ export function kindRoutes({
   });
 
   /** Gezinssleutel (Thuis): bij het eerste gesprek gemaakt, versleuteld met de serversleutel. */
-  function gezinssleutel(g: GezinOpslag): Uint8Array | undefined {
-    const gs = g.gesprekken;
-    if (!gs) return undefined;
-    const context = `gezinssleutel|${g.gezinId}`;
-    if (!gs.sleutel()) gs.zetSleutelAlsLeeg(versleutel(serversleutel, randomBytes(32), context));
-    const blob = gs.sleutel();
-    if (!blob) return undefined;
+  /** Gezinssleutel (Thuis); undefined als hij niet te openen is (zichtbaar in de gezondheidscheck). */
+  function sleutelVan(g: GezinOpslag): Uint8Array | undefined {
     try {
-      return ontsleutel(serversleutel, blob, context);
+      return gezinssleutel(g, serversleutel);
     } catch (fout) {
-      if (fout instanceof KluisFout) logger.fout('gezinssleutel niet te openen (andere serversleutel?)', {});
+      if (fout instanceof KluisFout) logger.fout('gezinssleutel niet te openen (andere serversleutel?); gesprekken worden niet bewaard', {});
+      else throw fout;
       return undefined;
     }
   }
@@ -332,7 +347,7 @@ export function kindRoutes({
     const koppeling = k.geweigerd ? undefined : ai?.(k.gezinId);
 
     // Gesprek: Thuis uit de database (G1/R4); Partner tot M7 alleen kind-beurten van de tablet (H2).
-    const sleutel = opslag.modus === 'thuis' ? gezinssleutel(g) : undefined;
+    const sleutel = opslag.modus === 'thuis' ? sleutelVan(g) : undefined;
     const uitDb = sleutel ? gesprekUitDb(g, kind.id, sleutel) : undefined;
     let gesprek: GesprekBeurt[] = uitDb?.beurten ?? [];
     if (opslag.modus === 'partner' && Array.isArray(body?.['gesprek'])) {
@@ -388,10 +403,22 @@ export function kindRoutes({
       return { einde: true, gebruikt: vandaag.aantalVragen, totaal: regel.vragenPerDag + vandaag.extraVragen };
     };
 
+    // Review-r1 K4: wat het kind zag = wat bewaard is, ook na de deadline.
+    const getoond: string[] = [];
+    let opgeslagen = false;
+    const bewaarBeurt = (antwoord: string) => {
+      if (opgeslagen || !uitDb || !sleutel || !g.gesprekken) return;
+      opgeslagen = true;
+      g.gesprekken.voegToe(uitDb.gesprekId, 'kind', versleutelTekst(sleutel, tekst, `${g.gezinId}|${uitDb.gesprekId}|kind`));
+      g.gesprekken.voegToe(uitDb.gesprekId, 'waarom', versleutelTekst(sleutel, antwoord, `${g.gezinId}|${uitDb.gesprekId}|waarom`));
+    };
+
     const deadline = setTimeout(() => {
       if (dicht) return;
       logger.waarschuwing('vraag over de totale deadline', {});
-      if (!gestart) schrijf({ soort: 'vast', reden: 'storing', tekst: vasteTekst(prompts, 'storing', ouders ? { ouders } : {}) });
+      const storing = vasteTekst(prompts, 'storing', ouders ? { ouders } : {});
+      bewaarBeurt(gestart ? getoond.join(' ') : storing);
+      if (!gestart) schrijf({ soort: 'vast', reden: 'storing', tekst: storing });
       schrijf(telling());
       sluit();
     }, deadlineMs);
@@ -413,6 +440,7 @@ export function kindRoutes({
               gestart = true;
               schrijf({ soort: 'antwoord' });
             }
+            if (!dicht) getoond.push(zin);
             schrijf({ zin });
           },
         });
@@ -420,7 +448,10 @@ export function kindRoutes({
         // Onverwacht (geen AiFout: die vangt de pijplijn zelf). Nooit iets van de fout naar het kind.
         logger.fout('pijplijn faalde', { fout: fout instanceof Error ? fout.name : 'onbekend' });
         if (gereserveerd) g.verbruik.geefTerug(kind.id, moment.dag);
-        if (!gestart) schrijf({ soort: 'vast', reden: 'storing', tekst: vasteTekst(prompts, 'storing', ouders ? { ouders } : {}) });
+        clearTimeout(deadline);
+        const storing = vasteTekst(prompts, 'storing', ouders ? { ouders } : {});
+        bewaarBeurt(gestart ? getoond.join(' ') : storing);
+        if (!gestart) schrijf({ soort: 'vast', reden: 'storing', tekst: storing });
         schrijf(telling());
         sluit();
         return;
@@ -433,10 +464,7 @@ export function kindRoutes({
       }
 
       // Opslaan (Thuis): de vraag en precies de tekst die het kind kreeg (R4).
-      if (uitDb && sleutel && g.gesprekken) {
-        g.gesprekken.voegToe(uitDb.gesprekId, 'kind', versleutelTekst(sleutel, tekst, `${g.gezinId}|${uitDb.gesprekId}|kind`));
-        g.gesprekken.voegToe(uitDb.gesprekId, 'waarom', versleutelTekst(sleutel, r.tekst, `${g.gezinId}|${uitDb.gesprekId}|waarom`));
-      }
+      bewaarBeurt(r.tekst);
       if (r.melding) {
         const mag = !k.geweigerd || meldRemIngetrokken.probeer(k.apparaatId);
         if (mag) {
