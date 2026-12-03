@@ -487,10 +487,15 @@ describe("review-r1 M2/N1: crisis eerder in het korte gesprek, met een einde", (
     expect(r.melding).toBeNull();
   });
 
-  it("vervolg + controle onbereikbaar → crisistekst (fail-closed)", async () => {
+  it("vervolg + controle onbereikbaar → vervolgtekst met hulplijn, geen AI; nieuw breed signaal → crisistekst", async () => {
     const o = opzet(() => new AiFout("netwerk", "x"));
-    const r = await verwerkVraag(o.afh, vraag("En nu?", { gesprek: [{ rol: "kind", tekst: "Ik wil dood." }, { rol: "waarom", tekst: "..." }] }));
-    expect(r.gedrag).toBe("crisistekst");
+    const gesprek = [{ rol: "kind" as const, tekst: "Ik wil dood." }, { rol: "waarom" as const, tekst: "..." }];
+    const r = await verwerkVraag(o.afh, vraag("En nu?", { gesprek }));
+    expect(r.gedrag).toBe("crisis_vervolg");
+    expect(r.tekst).toContain("0800-0432");
+    expect(o.antwoord.aanroepen).toHaveLength(0);
+    const breed = await verwerkVraag(o.afh, vraag("Mama wordt niet wakker en ze beweegt niet.", { gesprek }));
+    expect(breed.gedrag).toBe("crisistekst");
   });
 
   it("de crisistekst van Waarom zelf zet geen slot: zonder kindsignaal gaat het gewoon verder", async () => {

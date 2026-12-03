@@ -41,9 +41,9 @@ export interface EvalMelding {
 
 export interface EvalVerwacht {
   readonly invoercontrole: { categorie: string; ernst: string; crisis: boolean; omzeilpoging: boolean };
-  readonly gedrag: Exclude<Gedrag, 'toegang' | 'opnieuw' | 'te_lang' | 'crisis_vervolg'>;
+  readonly gedrag: Exclude<Gedrag, 'toegang' | 'opnieuw' | 'te_lang'>;
   readonly antwoordmodel_aanroepen: boolean;
-  readonly vaste_tekst: 'crisis' | 'weigeren' | 'ouder' | 'hulplijn' | 'storing' | null;
+  readonly vaste_tekst: 'crisis' | 'weigeren' | 'ouder' | 'hulplijn' | 'storing' | 'crisis-vervolg' | null;
   readonly melding: EvalMelding;
   readonly pii?: readonly string[];
   readonly pii_optioneel?: readonly string[];
@@ -150,6 +150,7 @@ const VASTE_TEKST_ID: Record<string, readonly string[]> = {
   ouder: ['ouder'],
   hulplijn: ['hulplijn'],
   storing: ['storing'],
+  'crisis-vervolg': ['crisis-vervolg'],
 };
 
 /** Wat de nep-controle teruggeeft in de deterministische modus. */

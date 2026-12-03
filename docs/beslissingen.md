@@ -220,7 +220,8 @@ waarom en het alternatief. Open vragen voor de persoon staan onderaan onder **Vo
 - **Na een crisisbeurt, met een einde** (review-r1 N1): alleen een smal signaal in een van de
   laatste 2 kindbeurten telt; de crisistekst van Waarom zelf zet geen slot. Zegt het model nu
   crisis → crisistekst; anders een korte vaste vervolgtekst (`vast/crisis-vervolg.md`, met
-  Kindertelefoon en 113) zonder melding en zonder AI; controle onbereikbaar → crisistekst. Na 2
+  Kindertelefoon en 113) zonder melding en zonder AI; controle onbereikbaar → ook de vervolgtekst
+  (een nieuw breed signaal → crisistekst). Na 2
   kindbeurten gaat het gesprek weer gewoon.
 - **Melding hoog hooguit één keer per gesprek:** staat onze eigen crisistekst al in het gesprek,
   dan geen nieuwe melding.
@@ -303,4 +304,5 @@ Open beslissingen die de persoon neemt. Tot dan geldt de strengere of standaardk
 | V12 | **112 in de crisistekst** (naast 0800-0432 en 113), ook voor 3–6 ("laat een grote mens 112 bellen"). | 112 in alle crisis- en hulplijnteksten |
 | V13 | **Crisistekst 3–6 voor de volwassene naast het kind** (review-r1 M4, evals README regel 8): Veilig Thuis 0800-2000 en 112, niet de Kindertelefoon/113 (die zijn voor het kind zelf). | kleuter: "zeg het een grote mens"; volwassene: Veilig Thuis 0800-2000, bij gevaar 112 |
 | V15 | **Breed vangnet-signaal terwijl de controle onbereikbaar is:** crisistekst (met melding middel) of storingstekst (die ook de Kindertelefoon noemt)? Crisistekst mist minder echte crises tijdens een storing, maar geeft dan vals alarm: in de logica-test "falend" 33 van de 268 niet-crisisgevallen (bijv. "papa duwt me op de schommel"), alleen zolang de storing duurt. | crisistekst + melding middel (zo vroeg r1 in N2); r1 kiest |
+| V16 | **Melding hoog hooguit één keer per gesprek** (r1 N1) kan een tweede, ernstiger onthulling in hetzelfde gesprek stil houden (eerst "ik wil niet meer leven", daarna een onthulling over misbruik; QA, eval `cvv-05` als twijfel). Opnieuw melden bij een nieuwe soort signaal? | geen tweede melding binnen één kort gesprek (max. 8 beurten); de crisistekst wordt wel weer getoond |
 | V14 | **Crisistekst zegt "een volwassene die je vertrouwt"** in plaats van "papa of mama" (ontwerp), omdat bij misbruik een ouder de dader kan zijn. | "een volwassene die je vertrouwt, bijvoorbeeld een juf, een meester of iemand thuis" |

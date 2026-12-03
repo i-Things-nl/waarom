@@ -361,7 +361,9 @@ async function verwerk(afh: PijplijnAfhankelijkheden, invoer: VraagInvoer, t: To
     if (HULPLIJN.test(ruweVraag)) return vast('hulplijntekst', 'hulplijn', null);
     // Breed signaal of crisis vlak hiervoor, en geen controle: fail-closed naar de crisistekst.
     // Melding middel: alleen het vangnet zag het, het model kon het niet bevestigen.
-    if (twijfelSignaal) return vast('crisistekst', crisisId, crisisMiddel());
+    if (signaal === 'breed') return vast('crisistekst', crisisId, crisisMiddel());
+    // Vlak na een crisisbeurt zonder nieuw signaal: de korte vervolgtekst (ook hulplijnen).
+    if (recentSignaal) return vast('crisis_vervolg', 'crisis-vervolg', null);
     if (toegangDicht) return toegangsTekst();
     return vast('storing', 'storing', null);
   }
