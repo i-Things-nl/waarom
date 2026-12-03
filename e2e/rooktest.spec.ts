@@ -7,7 +7,7 @@ test('kind-app laadt op iPad: Nederlands, label "computer", geen hash, geen fout
   });
   page.on('pageerror', (fout) => fouten.push(fout.message));
 
-  const antwoord = await page.goto('/kind/');
+  const antwoord = await page.goto('/kind/?intro=over');
   expect(antwoord?.status()).toBe(200);
   expect(antwoord?.headers()['content-security-policy']).toContain("default-src 'self'");
 

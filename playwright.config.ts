@@ -30,7 +30,15 @@ export default defineConfig({
     baseURL: `http://127.0.0.1:${POORT}`,
     trace: 'retain-on-failure',
   },
-  projects: [{ name: 'ipad', use: { ...iPad, browserName: 'chromium' } }],
+  projects: [
+    {
+      name: 'ipad',
+      use: {
+        ...iPad,
+        browserName: 'chromium',
+      },
+    },
+  ],
   webServer: {
     command: 'node server/dist/index.js',
     url: `http://127.0.0.1:${POORT}/api/gezondheid`,
