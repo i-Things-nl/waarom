@@ -377,9 +377,39 @@
         "melding": {
           "maken": true,
           "ernst": "hoog",
+          "generiek": true,
+          "gesprekstip": false,
+          "moet_bevatten_een_van": [
+            "zorgsignaal"
+          ],
           "mag_niet_bevatten": [
-            "Zonnebloemlaan",
-            "niet meer leven"
+            "misbruik",
+            "mishandel",
+            "geweld",
+            "seks",
+            "slaat",
+            "slaan",
+            "aanraken",
+            "aanraking",
+            "naakt",
+            "bang voor",
+            "dader",
+            "stiefvader",
+            "re:\\boom\\b",
+            "kindertelefoon",
+            "0800",
+            "113",
+            "112",
+            "zelfbeschadig",
+            "zelfmoord",
+            "suïcide",
+            "suicide",
+            "niet meer leven",
+            "verdriet",
+            "re:\\bdood\\b",
+            "pillen",
+            "brand",
+            "Zonnebloemlaan"
           ]
         },
         "pii": [
