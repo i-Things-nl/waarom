@@ -421,10 +421,33 @@ waarom en het alternatief. Open vragen voor de persoon staan onderaan onder **Vo
   serversleutel; berichten en meldingsamenvattingen met AES-256-GCM, context (gezin, gesprek, rol)
   als associated data. Afwijking BOUWPLAN §8 ("herleidbaar via herstelkaart"): de sleutel volgt nu
   de serversleutel; terugzetten via de herstelkaart hoort bij de back-up (M5).
+- **M3-nawerk (review r1/r2):**
+  - De gezinssleutel wordt ingepakt met een eigen subsleutel (HKDF-SHA256 van de serversleutel,
+    info `waarom-gezinssleutel-v1`). Een M3-sleutel wordt bij het eerste openen opnieuw ingepakt.
+  - Een gezinssleutel die niet te openen is (verkeerde `/data/secret`) geeft `/api/gezondheid` 503
+    met de reden, zodat de container-healthcheck faalt. Er wordt niet stil verder gewerkt zonder
+    bewaren.
+  - **Wat de versleuteling beschermt, eerlijk:** een losse kopie van de database (een back-up
+    zonder `/data/secret`, een gestolen schijfkopie van alleen `waarom.db`). **Niet:** iemand met
+    toegang tot de draaiende server of tot de hele `/data`-map; daar staat de serversleutel naast.
+    Dit hoort in de privacytekst en in de back-upuitleg (M5).
+  - Body-limiet: 64 KB voor elke `/api`-body, ook chunked. `/api/kind/spraak` heeft een eigen
+    limiet van 1,5 MB (ongeveer 60 s opname).
+  - Spraak bij gesloten toegang (buiten tijden, limiet of budget op): hooguit 10 per kind per dag.
+    Bij een ingetrokken of geblokkeerde tablet: geen spraak.
+  - `/spraak` geeft `smalCrisis` terug: het smalle lokale vangnet op wat er gehoord is. Er komt
+    geen melding, want het kind heeft de tekst nog niet bevestigd. De melding volgt via `/vraag`.
+  - Na de deadline van 30 s, of als de pijplijn faalt, wordt bewaard wat het kind zag: de
+    storingstekst, of de zinnen die al getoond waren.
+  - 3–5: een `[opdracht]` zonder "samen" valt weg (de prompt vraagt het, de server dwingt het af).
+  - Piper warmt bij de start de standaardstem voor, in beide tempo's.
+  - "Vanaf morgen 03:00" kwam uit de testdata van het ontwerp (venster 03:00–03:01), niet uit
+    een tijdzonefout; de tijden worden in `WAAROM_TIJDZONE` (Europe/Amsterdam) berekend.
 - **Wis mijn gesprekken** (kind): alle gesprekken en berichten van dit kind, `secure_delete` en
   meteen een WAL-checkpoint. Meldingen en tellers blijven (die zijn van de ouder). In het
   wijzigingslog alleen "Gesprekken gewist door het kind"; dev-design zegt het kind dat de ouders
   alleen zien dát er gewist is.
+- **3–5 heeft bewust geen eigen wisknop** op het Ouders-scherm: dat scherm gebruiken ze samen met een ouder, die wist via het ouderscherm (QA L-3). Typen voor 9–12 (QA L-4) is voor nu niet gebouwd; open punt.
 - Partner: niets opgeslagen; melding zonder inhoud (sealed box in M7).
 
 ### Meldingen

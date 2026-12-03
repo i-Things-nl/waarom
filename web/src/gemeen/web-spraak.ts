@@ -13,8 +13,11 @@ import { SpraakWachtrij } from './spraak-wachtrij.ts';
 import type { ZinOpties } from './spraak-wachtrij.ts';
 import { StilteDetector, rms } from './stilte.ts';
 
-/** Verstuurt de opname en geeft de herkende tekst ('' = niets verstaan). `mime` is wat MediaRecorder echt maakte. */
-export type Transcribeer = (audio: Blob, mime: string) => Promise<string>;
+/**
+ * Verstuurt de opname en geeft de herkende tekst ('' = niets verstaan). `mime` is wat MediaRecorder echt maakte.
+ * Een object mag ook: `smalCrisis` komt van de server als de opname zorgwekkend klonk.
+ */
+export type Transcribeer = (audio: Blob, mime: string) => Promise<string | { tekst: string; smalCrisis?: boolean }>;
 /** Levert de audio van één zin (WAV aanbevolen: decodeAudioData op iOS kent het zeker). */
 export type ZinAudio = (zin: string, opties: ZinOpties, signal: AbortSignal) => Promise<ArrayBuffer>;
 
@@ -131,7 +134,9 @@ export function maakWebSpraak(bronnen: WebSpraakBronnen): Spraak {
       opnemer.start();
 
       let uitkomst: Promise<string> | null = null;
+      let smal = false;
       return {
+        get smalCrisis() { return smal; },
         annuleer() {
           if (uitkomst) return;
           uitkomst = Promise.resolve('');
@@ -153,7 +158,11 @@ export function maakWebSpraak(bronnen: WebSpraakBronnen): Spraak {
             const gesproken = detector.heeftGesproken;
             const audio = new Blob(brokken.splice(0), { type: gemaakt });
             // Geen spraak: niets versturen.
-            return gesproken && audio.size > 0 ? bronnen.transcribeer(audio, gemaakt) : '';
+            if (!(gesproken && audio.size > 0)) return '';
+            const r = await bronnen.transcribeer(audio, gemaakt);
+            if (typeof r === 'string') return r;
+            smal = r.smalCrisis === true;
+            return r.tekst;
           })();
           return uitkomst;
         },

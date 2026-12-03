@@ -9,6 +9,7 @@ import { Bovenbalk, MicKnop } from './onderdelen.tsx';
 import { Afgerond, Antwoord, Crisis, IkHoorde, Intro, Kleuren, Koppelen, Ouders, Samen, Vast, Werelden } from './schermen.tsx';
 import { BEGINSTAAT, verwerk } from './staat.ts';
 import { T } from './teksten.ts';
+import { crisisRegels, voorleesRegels } from './vast-teksten.ts';
 import './kind.css';
 
 export interface KindAppProps {
@@ -16,16 +17,12 @@ export interface KindAppProps {
   spraak: Spraak;
 }
 
-const BREEDTE = 1180;
-const HOOGTE = 820;
-
 /**
  * Kind-app: één pagina. Alle schermwissels lopen via de staat (staat.ts); er is geen router,
  * geen hash en geen history-gebruik (iOS vraagt anders opnieuw om microfoontoestemming).
  */
 export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
   const [s, dispatch] = useReducer(verwerk, BEGINSTAAT);
-  const [schaal, zetSchaal] = useState(1);
   // De lopende start: een snelle tweede tik wacht erop, zodat er nooit een opname achterblijft.
   const opname = useRef<Promise<Opname | null> | null>(null);
   const afgebroken = useRef(false);
@@ -34,6 +31,16 @@ export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
   const eerste = useRef(true);
   const langzaamRef = useRef(false);
   langzaamRef.current = s.langzaam;
+  const leeftijdRef = useRef(s.leeftijd);
+  leeftijdRef.current = s.leeftijd;
+  /** voorlezen met een vaste melding bij 3–5 als het niet lukt (de tekst staat nog in beeld, maar 3–5 leest niet zelf) */
+  const lees = useCallback(
+    (zin: string, langzaam: boolean) =>
+      spraak.leesVoor(zin, { langzaam }).catch(() => {
+        if (leeftijdRef.current === '3-5') dispatch({ t: 'voorleesFout' });
+      }),
+    [spraak],
+  );
 
   // Laden. Eerst een eventuele koppelcode uit `#koppel=<code>`: eenmalig lezen en meteen uit de adresbalk halen
   // (replaceState, geen herlaad: de microfoontoestemming blijft staan). Daarna het profiel; zonder token het koppelscherm.
@@ -60,13 +67,6 @@ export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
     };
   }, [api, laadPoging]);
 
-  useEffect(() => {
-    const meet = () => zetSchaal(Math.min(window.innerWidth / BREEDTE, window.innerHeight / HOOGTE));
-    meet();
-    window.addEventListener('resize', meet);
-    return () => window.removeEventListener('resize', meet);
-  }, []);
-
   const wereld = WERELDEN.find((w) => w.id === s.actief) ?? WERELDEN[0]!;
   const palet = useMemo(() => paletStrikt(wereld, s.eigen[s.actief]), [wereld, s.eigen, s.actief]);
 
@@ -85,10 +85,10 @@ export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
       afgebroken.current = false;
       dispatch({ t: 'voorlezen', aan: true });
       // Alles in één keer in de wachtrij: de volgende zin wordt opgehaald terwijl de vorige speelt.
-      await Promise.all(zinnen.map((z) => spraak.leesVoor(z, { langzaam }).catch(() => undefined)));
+      await Promise.all(zinnen.map((z) => lees(z, langzaam)));
       dispatch({ t: 'voorlezen', aan: false });
     },
-    [spraak],
+    [lees],
   );
 
   const stelVraag = useCallback(
@@ -98,7 +98,13 @@ export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
       const uit: VraagUitkomst | null = await api.vraag(tekst).catch(() => null);
       if (nr !== vraagNr.current) return;
       if (!uit) return dispatch({ t: 'vast', reden: 'storing' });
-      if (uit.soort === 'crisis') return dispatch({ t: 'crisis', tekst: uit.tekst });
+      if (uit.soort === 'crisis') {
+        dispatch({ t: 'crisis', tekst: uit.tekst });
+        // 3–5 en 6–8: de vraag kwam via spraak, dus de crisistekst vanzelf voorlezen. Vanaf 9 alleen op de knop.
+        const l = leeftijdRef.current;
+        if (l === '3-5' || l === '6-8') void lees(voorleesRegels(crisisRegels(uit.tekst, l === '3-5'), l === '3-5').join(' '), false);
+        return;
+      }
       if (uit.soort === 'vast') return dispatch(uit.vanaf ? { t: 'vast', reden: uit.reden, tekst: uit.tekst, vanaf: uit.vanaf } : { t: 'vast', reden: uit.reden, tekst: uit.tekst });
       // De meta volgt na de zinnen. Mislukt ze, dan blijft het antwoord staan zonder leervraag en "Hoe weet je dat?".
       void Promise.resolve(uit.meta).then(
@@ -119,7 +125,7 @@ export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
             dispatch({ t: 'voorlezen', aan: true });
           }
           dispatch({ t: 'zin', zin });
-          if (!afgebroken.current) klaar.push(spraak.leesVoor(zin, { langzaam: langzaamRef.current }).catch(() => undefined));
+          if (!afgebroken.current) klaar.push(lees(zin, langzaamRef.current));
         }
       } catch {
         // de stroom brak af: wat al staat blijft staan; was er niets, dan een vaste tekst
@@ -138,11 +144,11 @@ export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
     opname.current = null;
     if (!lopend) return;
     void lopend
-      .then((o) => (o ? o.stop() : null)) // null: de microfoon startte niet; daar is al een vaste tekst voor
+      .then((o) => (o ? o.stop().then((tekst) => ({ tekst, smal: o.smalCrisis === true })) : null)) // null: de microfoon startte niet; daar is al een vaste tekst voor
       .then(
-        (tekst) => {
-          if (tekst === null) return;
-          dispatch(tekst.trim() ? { t: 'gehoord', tekst } : { t: 'geenStem' });
+        (uit) => {
+          if (uit === null) return;
+          dispatch(uit.tekst.trim() ? { t: 'gehoord', tekst: uit.tekst, smalCrisis: uit.smal } : { t: 'geenStem' });
         },
         () => dispatch({ t: 'vast', reden: 'storing' }),
       );
@@ -203,7 +209,7 @@ export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
   };
 
   const ouders = s.profiel?.ouders ?? 'je ouders';
-  const stijl = Object.entries({ ...paletNaarCssVars(palet), '--schaal': String(schaal) })
+  const stijl = Object.entries({ ...paletNaarCssVars(palet) })
     .map(([k, v]) => `${k}:${v}`)
     .join(';');
   const toonBalk = s.scherm === 'start' || s.scherm === 'ikHoorde' || s.scherm === 'vast' || (s.scherm === 'antwoord' && s.leeftijd !== '3-5');
@@ -259,7 +265,7 @@ export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
           </p>
           {(s.stem === 'luistert' || (s.stem === 'klaar' && s.geenStem > 0)) && (
             <p class="mic-sub" data-testid="mic-sub">
-              {s.geenStem >= 2 ? T.mic.geenStemTwee : s.geenStem === 1 ? `${T.mic.geenStem} ${T.mic.geenStemTik}` : s.vraag ? T.mic.nogEens : T.mic.luisterHint}
+              {s.geenStem >= 2 ? `${T.mic.geenStemTwee} ${T.klaar.kindertelefoon}` : s.geenStem === 1 ? `${T.mic.geenStem} ${T.mic.geenStemTik}` : s.vraag ? T.mic.nogEens : T.mic.luisterHint}
             </p>
           )}
           {s.stem === 'denkt' && <p class="mic-vraag" data-testid="mic-vraag">Jij vroeg: “{s.vraag}”</p>}
@@ -283,6 +289,7 @@ export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
       {s.scherm === 'ikHoorde' && (
         <IkHoorde
           vraag={s.vraag}
+          smalCrisis={s.smalCrisis}
           onJa={() => void stelVraag(s.vraag)}
           onNogEens={() => {
             dispatch({ t: 'nogEens' });
@@ -355,7 +362,7 @@ export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
           jong={s.leeftijd === '3-5'}
           tekst={s.crisisTekst}
           onTerug={() => dispatch({ t: 'naarStart' })}
-          onLeesVoor={() => void spraak.leesVoor(s.crisisTekst ? s.crisisTekst.replace(/\n+/g, ' ') : s.leeftijd === '3-5' ? T.crisis.jong : T.crisis.regels.join(' '), { langzaam: false })}
+          onLeesVoor={() => void lees(voorleesRegels(crisisRegels(s.crisisTekst, s.leeftijd === '3-5'), s.leeftijd === '3-5').join(' '), false)}
         />
       )}
 
@@ -368,6 +375,8 @@ export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
           </div>
         </div>
       )}
+
+      {s.voorleesFout && s.leeftijd === '3-5' && <div class="voorlees-fout" role="status" data-testid="voorlees-fout">{T.voorleesFout}</div>}
 
       {s.scherm === 'koppelen' && <Koppelen reden={s.koppel} onOpnieuw={() => zetLaadPoging((n) => n + 1)} />}
     </div>

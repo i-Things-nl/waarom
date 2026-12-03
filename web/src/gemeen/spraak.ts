@@ -14,6 +14,8 @@ export interface Opname {
   stop(): Promise<string>;
   /** gooit de opname weg zonder iets te versturen (ander scherm, app naar de achtergrond) */
   annuleer(): void;
+  /** na `stop()`: de server markeerde de opname als smalle crisis (zorgwekkend, maar geen vraag): Ik-hoorde toont rustig de Kindertelefoon */
+  readonly smalCrisis?: boolean;
 }
 
 export interface StartOpties {
@@ -43,6 +45,10 @@ export interface StubOpties {
   herkend: string[];
   /** duur per voorgelezen zin in ms (0 = direct) */
   zinMs: number;
+  /** de nep-server meldt een smalle crisis bij de opname */
+  smalCrisis?: boolean;
+  /** voorlezen mislukt (503/429/netwerk) */
+  leesFout?: boolean;
 }
 
 export function maakStubSpraak(opties: StubOpties): Spraak {
@@ -54,16 +60,20 @@ export function maakStubSpraak(opties: StubOpties): Spraak {
   return {
     ontgrendel() {},
     async start() {
+      let smal = false;
       return {
         async stop() {
           const tekst = opties.herkend[Math.min(nr, opties.herkend.length - 1)] ?? '';
           nr += 1;
+          smal = opties.smalCrisis === true && tekst !== '';
           return tekst;
         },
         annuleer() {},
+        get smalCrisis() { return smal; },
       };
     },
     leesVoor(_zin, { langzaam }) {
+      if (opties.leesFout) return Promise.reject(new Error('voorlezen mislukt'));
       const ms = opties.zinMs * (langzaam ? 1.25 : 1);
       let afgebroken = false;
       const klaar = beurt.then(

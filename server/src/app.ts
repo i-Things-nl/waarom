@@ -4,14 +4,17 @@
  */
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
+import { gezinssleutelLeesbaar } from './opslag/gezinssleutel.js';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono, type Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { routePath } from 'hono/route';
 import { secureHeaders } from 'hono/secure-headers';
 import type { Config } from './config.js';
 import type { Logger } from './logger.js';
 import type { GezinId, Opslag } from './opslag/index.js';
 import { soortFout } from './procesbewaking.js';
+import { MAX_AUDIO_BYTES } from './ai/stt.js';
 import { laadPrompts, type Prompts } from './ai/prompts.js';
 import { authRoutes, type AuthAfhankelijkheden } from './routes/auth.js';
 import { maakBezorger, type Bezorger } from './meldingen/bezorging.js';
@@ -41,6 +44,9 @@ export interface AppAfhankelijkheden {
 }
 
 /** Webapps per modus. `/beheer` (partnerbeheer, M7) bestaat alleen in partnermodus. */
+/** Review-r2 H1: grootste JSON-body voor de API (de grootste echte is een gezinslaag, < 4 KB). */
+export const MAX_BODY_BYTES = 64 * 1024;
+
 export function webappsVoorModus(modus: Config['modus']): readonly string[] {
   return modus === 'partner' ? ['kind', 'ouder', 'beheer'] : ['kind', 'ouder'];
 }
@@ -98,14 +104,28 @@ export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts
     c.header('Cache-Control', 'no-store');
   });
 
+  // Review-r2 H1: elke body begrensd, ook chunked zonder Content-Length (de limiet telt de bytes
+  // tijdens het lezen). /api/kind/spraak heeft een eigen, grotere limiet voor de opname.
+  const teGroot = (c: Context) => c.json({ fout: 'Dit is te groot.' }, 413);
+  const algemeen = bodyLimit({ maxSize: MAX_BODY_BYTES, onError: teGroot });
+  const spraak = bodyLimit({ maxSize: MAX_AUDIO_BYTES, onError: teGroot });
+  app.use('/api/*', (c, next) => (c.req.path === '/api/kind/spraak' ? spraak(c, next) : algemeen(c, next)));
+
+  // Eén serversleutel voor alle routes; zonder (tests) een sleutel per proces.
+  const sleutel = serversleutel ?? randomBytes(32);
+
   app.get('/api/gezondheid', (c) => {
     // Geen versienummer zonder login (geen fingerprinting); dat komt in de ouderomgeving.
+    // Review-r2 L2(c): een gezinssleutel die niet te openen is (andere serversleutel) is een storing,
+    // geen stille toestand: de gesprekken worden dan niet bewaard.
+    const gezinId = opslag.modus === 'thuis' ? opslag.gezinnen.enige() : undefined;
+    if (gezinId && !gezinssleutelLeesbaar(opslag.voorGezin(gezinId), sleutel)) {
+      return c.json({ status: 'fout', reden: 'De gezinssleutel is niet te openen met deze serversleutel (/data/secret).', modus: opslag.modus }, 503);
+    }
     return c.json({ status: 'ok', modus: opslag.modus });
   });
 
   app.route('/api', authRoutes({ opslag, logger, origin, nu, clientAdres: client, ...(installatiecode ? { installatiecode } : {}) }));
-  // Eén serversleutel voor kind- en ouderroutes; zonder (tests) een sleutel per proces.
-  const sleutel = serversleutel ?? randomBytes(32);
   const p = prompts ?? laadPrompts();
   const bezorger = gegevenBezorger ?? maakBezorger({ opslag, logger, origin, nu });
   app.route('/api/ouder', ouderRoutes({ opslag, origin, tijdzone, nu, m4: { prompts: p, logger, serversleutel: sleutel, bezorger, ...(ai ? { ai } : {}), ...(openRouterFetch ? { openRouterFetch } : {}), ...(aiSleutel ? { aiSleutel } : {}), ...(stemmen ? { stemmen } : {}) } }));

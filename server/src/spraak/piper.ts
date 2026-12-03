@@ -151,6 +151,8 @@ export function maakPiper(map: string, stem: Stem, logger: Logger, lengte = LENG
 export interface Stemmen {
   zin(stem: Stem, tekst: string, opties: { langzaam: boolean }, signal?: AbortSignal): Promise<Buffer>;
   beschikbaar(stem: Stem): boolean;
+  /** QA L-2: start de processen van deze stem (beide tempo's) en laat ze één korte zin maken. */
+  voorverwarm?(stem: Stem): Promise<void>;
   sluit(): void;
 }
 
@@ -168,6 +170,19 @@ export function maakStemmen(map: string, logger: Logger): Stemmen {
       return b.zin(tekst, signal);
     },
     beschikbaar: (stem) => existsSync(join(map, 'piper', 'piper')) && existsSync(join(map, `${stem}.onnx`)),
+    async voorverwarm(stem) {
+      const start = Date.now();
+      await Promise.all(
+        [false, true].map(async (langzaam) => {
+          try {
+            await bron(stem, langzaam)?.zin('Hallo.');
+          } catch {
+            logger.waarschuwing('stem voorverwarmen mislukt', { stem, langzaam });
+          }
+        }),
+      );
+      logger.info('stem voorverwarmd', { stem, ms: Date.now() - start });
+    },
     sluit() {
       for (const b of bronnen.values()) b?.sluit();
     },

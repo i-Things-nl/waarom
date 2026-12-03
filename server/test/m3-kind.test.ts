@@ -8,11 +8,13 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { maakNepAdapter, soortVerzoek } from '../src/ai/nep-adapter.js';
 import { laadPrompts } from '../src/ai/prompts.js';
-import { maakNepStt } from '../src/ai/stt.js';
+import { MAX_AUDIO_BYTES, maakNepStt } from '../src/ai/stt.js';
 import type { AiAdapter, StreamDeel } from '../src/ai/types.js';
 import { maakApp } from '../src/app.js';
+import { naarMeta, SPRAAK_DICHT_PER_DAG } from '../src/routes/kind.js';
 import { hashToken, nieuwToken } from '../src/auth/tokens.js';
-import { ontsleutelTekst, ontsleutel } from '../src/kluis.js';
+import { ontsleutelTekst, versleutel } from '../src/kluis.js';
+import { gezinssleutel } from '../src/opslag/gezinssleutel.js';
 import { maakLogger } from '../src/logger.js';
 import { openSqliteOpslag, type GezinId, type KindId } from '../src/opslag/index.js';
 import type { Stemmen } from '../src/spraak/piper.js';
@@ -32,6 +34,7 @@ interface Opties {
   deadlineMs?: number;
   stemmen?: Stemmen;
   bestand?: string;
+  stt?: string[];
 }
 
 function omgeving(o: Opties = {}) {
@@ -47,7 +50,7 @@ function omgeving(o: Opties = {}) {
     tel.antwoord++;
     return ANTWOORD;
   });
-  const stt = maakNepStt(['Wat eet een egel?', '']);
+  const stt = maakNepStt(o.stt ?? ['Wat eet een egel?', '']);
   const serversleutel = Buffer.alloc(32, 7);
   const app = maakApp({
     config: { modus, webMap: undefined, origin: 'http://localhost:8080', tijdzone: 'Europe/Amsterdam' },
@@ -112,9 +115,8 @@ const kind = (env: Env, methode: string, pad: string, body?: unknown, kop: Recor
 function berichten(env: Env): { rol: string; tekst: string }[] {
   const gs = env.g.gesprekken;
   if (!gs) return [];
-  const blob = gs.sleutel();
-  if (!blob) return [];
-  const sleutel = ontsleutel(env.serversleutel, blob, `gezinssleutel|${env.gezinId}`);
+  const sleutel = gezinssleutel(env.g, env.serversleutel, false);
+  if (!sleutel) return [];
   const gesprekId = gs.lopend(env.kindId, '2000-01-01T00:00:00.000Z');
   if (!gesprekId) return [];
   return gs.laatste(gesprekId, 100).map((b) => ({ rol: b.rol, tekst: ontsleutelTekst(sleutel, b.inhoud, `${env.gezinId}|${gesprekId}|${b.rol}`) }));
@@ -190,6 +192,93 @@ describe('M3 vraag-route', () => {
     expect(r.uitkomst).toMatchObject({ soort: 'vast', reden: 'storing' });
     expect(String(r.uitkomst['tekst'])).toBeTruthy();
     expect(r.einde).toMatchObject({ einde: true });
+    // Review-r1 K4: wat het kind zag = wat bewaard is.
+    expect(berichten(env)).toEqual([
+      { rol: 'kind', tekst: 'Wat eet een egel?' },
+      { rol: 'waarom', tekst: r.uitkomst['tekst'] },
+    ]);
+  });
+
+  it('deadline na de eerste zin: bewaard wordt precies wat al getoond was (r1 K4)', async () => {
+    const halfHangt: AiAdapter = {
+      naam: 'half',
+      async *stream(verzoek): AsyncIterable<StreamDeel> {
+        yield { soort: 'tekst', tekst: 'Een egel eet vooral kevers en slakken. ' };
+        yield { soort: 'tekst', tekst: 'Hij zoekt ' };
+        await new Promise((_, nee) => verzoek.signaal?.addEventListener('abort', () => nee(new Error('afgebroken'))));
+      },
+      chat: () => Promise.reject(new Error('niet gebruikt')),
+    };
+    const env = omgeving({ antwoord: halfHangt, deadlineMs: 300 });
+    const r = await vraag(env, 'Wat eet een egel?');
+    expect(r.zinnen.length).toBeGreaterThan(0);
+    expect(berichten(env)).toEqual([
+      { rol: 'kind', tekst: 'Wat eet een egel?' },
+      { rol: 'waarom', tekst: r.zinnen.join(' ') },
+    ]);
+  });
+});
+
+describe('M3-nawerk: body-limiet (review-r2 H1)', () => {
+  const chunked = (groot: number) =>
+    new ReadableStream<Uint8Array>({
+      start(c) {
+        for (let i = 0; i < groot; i += 16 * 1024) c.enqueue(new Uint8Array(Math.min(16 * 1024, groot - i)).fill(65));
+        c.close();
+      },
+    });
+  const init = (body: ReadableStream<Uint8Array>, kop: Record<string, string>): RequestInit => ({ method: 'POST', headers: kop, body, duplex: 'half' } as RequestInit);
+
+  it('pre-auth /koppel: chunked zonder Content-Length boven 64 KB → 413', async () => {
+    const env = omgeving();
+    const res = await env.app.request('/api/kind/koppel', init(chunked(200 * 1024), { 'content-type': 'application/json' }));
+    expect(res.status).toBe(413);
+    expect(await res.json()).toEqual({ fout: 'Dit is te groot.' });
+  });
+
+  it('/spraak: chunked boven de audiolimiet → 413; een gewone opname gaat door', async () => {
+    const env = omgeving();
+    const kop = { authorization: `Bearer ${env.token}`, 'content-type': 'audio/webm' };
+    expect((await env.app.request('/api/kind/spraak', init(chunked(MAX_AUDIO_BYTES + 1), kop))).status).toBe(413);
+    expect((await env.app.request('/api/kind/spraak', init(chunked(100 * 1024), kop))).status).toBe(200);
+  });
+
+  it('een gewone JSON-route met een Content-Length boven 64 KB → 413', async () => {
+    const env = omgeving();
+    const res = await kind(env, 'PUT', '/thema', { favorieteWerelden: ['zee'], actieveWereld: 'zee', vulling: 'x'.repeat(70 * 1024) });
+    expect(res.status).toBe(413);
+  });
+});
+
+describe('M3-nawerk: gezinssleutel (review-r2 L2)', () => {
+  it('nieuw: ingepakt met de HKDF-subsleutel, niet meer rechtstreeks met de serversleutel', async () => {
+    const env = omgeving();
+    await vraag(env, 'Wat eet een egel?');
+    const blob = env.g.gesprekken?.sleutel();
+    expect(blob).toBeDefined();
+    const { ontsleutel } = await import('../src/kluis.js');
+    expect(() => ontsleutel(env.serversleutel, blob as Uint8Array, `gezinssleutel|${env.gezinId}`)).toThrow();
+    expect(berichten(env)).toHaveLength(2);
+  });
+
+  it('migratie: een M3-sleutel wordt bij het eerste openen opnieuw ingepakt; de oude berichten blijven leesbaar', async () => {
+    const env = omgeving();
+    const oudeSleutel = new Uint8Array(32).fill(9);
+    env.g.gesprekken?.zetSleutelAlsLeeg(versleutel(env.serversleutel, oudeSleutel, `gezinssleutel|${env.gezinId}`));
+    const oudBlob = env.g.gesprekken?.sleutel();
+    expect(gezinssleutel(env.g, env.serversleutel)).toEqual(Buffer.from(oudeSleutel));
+    const nieuwBlob = env.g.gesprekken?.sleutel();
+    expect(Buffer.from(nieuwBlob as Uint8Array).equals(Buffer.from(oudBlob as Uint8Array))).toBe(false);
+    expect(gezinssleutel(env.g, env.serversleutel)).toEqual(Buffer.from(oudeSleutel));
+  });
+
+  it('niet te openen (andere serversleutel) → gezondheidscheck 503, geen stille toestand', async () => {
+    const env = omgeving();
+    expect((await env.app.request('/api/gezondheid')).status).toBe(200);
+    env.g.gesprekken?.zetSleutelAlsLeeg(versleutel(new Uint8Array(32).fill(1), new Uint8Array(32), `gezinssleutel-v1|${env.gezinId}`));
+    const res = await env.app.request('/api/gezondheid');
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({ status: 'fout' });
   });
 });
 
@@ -277,11 +366,29 @@ describe('M3 spraak', () => {
 
   it('tekst uit de opname; leeg = niets verstaan; alleen bekende geluidsformaten', async () => {
     const env = omgeving();
-    expect(await (await audio(env, 'audio/mp4')).json()).toEqual({ tekst: 'Wat eet een egel?' });
-    expect(await (await audio(env, 'audio/ogg;codecs=opus')).json()).toEqual({ tekst: '' });
+    expect(await (await audio(env, 'audio/mp4')).json()).toEqual({ tekst: 'Wat eet een egel?', smalCrisis: false });
+    expect(await (await audio(env, 'audio/ogg;codecs=opus')).json()).toEqual({ tekst: '', smalCrisis: false });
     expect((await audio(env, 'application/json')).status).toBe(415);
     expect((await audio(env, 'text/plain')).status).toBe(415);
     expect((await audio(env, 'audio/webm', new Uint8Array())).status).toBe(413);
+  });
+
+  it('smal vangnet op wat we hoorden: smalCrisis true, maar geen melding (r1 K8)', async () => {
+    const env = omgeving({ stt: ['Ik wil niet meer leven.'] });
+    expect(await (await audio(env, 'audio/webm')).json()).toEqual({ tekst: 'Ik wil niet meer leven.', smalCrisis: true });
+    expect(env.g.meldingen.aantal(env.kindId)).toBe(0);
+  });
+
+  it('bij gesloten toegang: eigen plafond van 10 per kind per dag (r2 M1)', async () => {
+    const env = omgeving();
+    const ouder = env.g.ouders.voegToe('beheerder', 'Anna');
+    env.g.regels.zet(env.kindId, ouder.id, { vragenPerDag: 0, maxMaandMicroEur: null, tijden: null });
+    let gelukt = 0;
+    for (let i = 0; i < 14; i++) {
+      env.klok.nu = new Date(env.klok.nu.getTime() + 61_000); // buiten de 30-per-10-min-rem
+      if ((await audio(env, 'audio/webm')).status === 200) gelukt++;
+    }
+    expect(gelukt).toBe(SPRAAK_DICHT_PER_DAG);
   });
 
   it('zonder apparaattoken geen spraak', async () => {
@@ -329,5 +436,14 @@ describe('M3 Partner en ingetrokken tablet', () => {
     }
     expect(env.g.meldingen.aantal(env.kindId)).toBe(2);
     expect(env.tel.controle + env.tel.antwoord).toBe(0);
+  });
+});
+
+describe('M3-nawerk: 3–5 opdracht altijd samen (review-r1 K6)', () => {
+  const r = (opdracht: string) => ({ meta: { leervraag: 'Wat denk jij?', opdracht } }) as unknown as Parameters<typeof naarMeta>[0];
+  it('3–5: zonder "samen" valt de opdracht weg; met "samen" blijft hij; 6+ ongemoeid', () => {
+    expect(naarMeta(r('Zoek een slak in de tuin.'), '3-6')?.['opdracht']).toBe('');
+    expect(naarMeta(r('Zoek samen met je ouder een slak in de tuin.'), '3-6')?.['opdracht']).toBe('Zoek samen met je ouder een slak in de tuin.');
+    expect(naarMeta(r('Zoek een slak in de tuin.'), '6-9')?.['opdracht']).toBe('Zoek een slak in de tuin.');
   });
 });

@@ -1,0 +1,48 @@
+/// <reference lib="dom" />
+import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+
+// De kind-UI schaalt nooit omlaag: op elke iPad is een tikdoel minstens 112 px, past het scherm niet dan scrolt het
+// (QA UI-1). Gewone iPad 10,2" liggend en staand, 1024×768, en de ontwerpmaat.
+const MATEN = [[1180, 820], [1080, 810], [810, 1080], [1024, 768]] as const;
+
+async function tikdoelenEnRand(page: Page, wat: string) {
+  const dim = await page.evaluate(() => ({ b: document.documentElement.clientWidth, s: (document.querySelector('.bs') as HTMLElement).scrollWidth }));
+  expect(dim.s, `${wat}: geen zijwaartse scroll`).toBeLessThanOrEqual(dim.b);
+  for (const k of await page.locator('button:visible').all()) {
+    const doos = await k.boundingBox();
+    const naam = (await k.getAttribute('data-testid')) ?? (await k.innerText());
+    expect(Math.min(doos!.width, doos!.height), `${wat}: tikdoel ${naam}`).toBeGreaterThanOrEqual(112);
+  }
+}
+
+for (const [w, h] of MATEN) {
+  test(`kind-UI op ${w}×${h}: tikdoelen ≥ 112 px, niets buiten beeld, Kindertelefoon blijft zichtbaar`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true });
+    const page = await context.newPage();
+    for (const leeftijd of ['3-5', '6-8', '12%2B']) {
+      const wat = `${w}×${h} ${leeftijd}`;
+      await page.goto(`/kind/?intro=over&zin=60&pauze=30&denk=150&leeftijd=${leeftijd}`);
+      await page.getByTestId('scherm-start').waitFor();
+      await tikdoelenEnRand(page, `${wat} start`);
+      await page.getByTestId('mic-knop').click();
+      await page.getByTestId('mic-knop').click();
+      await tikdoelenEnRand(page, `${wat} ik-hoorde`);
+      await page.getByTestId('ja').click();
+      await page.getByTestId('nieuwe-vraag').waitFor();
+      await tikdoelenEnRand(page, `${wat} antwoord`);
+      await page.goto(`/kind/?intro=over&zin=60&leeftijd=${leeftijd}`);
+      await page.getByTestId('tegel-ouders').click();
+      await tikdoelenEnRand(page, `${wat} ouders`);
+      const kt = await page.getByTestId('kindertelefoon').boundingBox();
+      expect(kt!.y + kt!.height, `${wat}: Kindertelefoon in beeld`).toBeLessThanOrEqual(h);
+    }
+    await page.goto('/kind/?intro=over&nep=crisis&zin=60&leeftijd=6-8');
+    await page.getByTestId('mic-knop').click();
+    await page.getByTestId('mic-knop').click();
+    await page.getByTestId('ja').click();
+    await page.getByTestId('scherm-crisis').waitFor();
+    await tikdoelenEnRand(page, `${w}×${h} crisis`);
+    await context.close();
+  });
+}
