@@ -1,11 +1,12 @@
 import type { JSX } from 'preact';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
 import { WERELDEN, paletNaarCssVars, paletStrikt } from '../../thema/index.ts';
+import { NietGekoppeld } from '../gemeen/api.ts';
 import type { KindApi, VraagUitkomst } from '../gemeen/api.ts';
 import type { Opname, Spraak } from '../gemeen/spraak.ts';
 import { Decoratie } from './decoratie.tsx';
 import { Bovenbalk, MicKnop } from './onderdelen.tsx';
-import { Afgerond, Antwoord, Crisis, IkHoorde, Intro, Kleuren, Ouders, Samen, Vast, Werelden } from './schermen.tsx';
+import { Afgerond, Antwoord, Crisis, IkHoorde, Intro, Kleuren, Koppelen, Ouders, Samen, Vast, Werelden } from './schermen.tsx';
 import { BEGINSTAAT, verwerk } from './staat.ts';
 import { T } from './teksten.ts';
 import './kind.css';
@@ -28,13 +29,36 @@ export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
   // De lopende start: een snelle tweede tik wacht erop, zodat er nooit een opname achterblijft.
   const opname = useRef<Promise<Opname | null> | null>(null);
   const afgebroken = useRef(false);
+  /** telt vragen: een late meta van een eerdere vraag mag een nieuw antwoord niet overschrijven */
+  const vraagNr = useRef(0);
   const eerste = useRef(true);
   const langzaamRef = useRef(false);
   langzaamRef.current = s.langzaam;
 
+  // Laden. Eerst een eventuele koppelcode uit `#koppel=<code>`: eenmalig lezen en meteen uit de adresbalk halen
+  // (replaceState, geen herlaad: de microfoontoestemming blijft staan). Daarna het profiel; zonder token het koppelscherm.
+  const [laadPoging, zetLaadPoging] = useState(0);
   useEffect(() => {
-    void api.profiel().then((profiel) => dispatch({ t: 'profiel', profiel }));
-  }, [api]);
+    let weg = false;
+    const laad = () =>
+      api.profiel().then(
+        (profiel) => !weg && dispatch({ t: 'profiel', profiel }),
+        (e: unknown) => !weg && dispatch(e instanceof NietGekoppeld ? { t: 'nietGekoppeld', reden: 'geen' } : { t: 'vast', reden: 'storing' }),
+      );
+    const code = /^#koppel=(.+)$/.exec(location.hash)?.[1];
+    if (code) {
+      history.replaceState(null, '', location.pathname + location.search);
+      void api.koppel(decodeURIComponent(code)).then(
+        (r) => (r.ok ? laad() : !weg && dispatch({ t: 'nietGekoppeld', reden: r.reden })),
+        () => !weg && dispatch({ t: 'nietGekoppeld', reden: 'storing' }),
+      );
+    } else {
+      void laad();
+    }
+    return () => {
+      weg = true;
+    };
+  }, [api, laadPoging]);
 
   useEffect(() => {
     const meet = () => zetSchaal(Math.min(window.innerWidth / BREEDTE, window.innerHeight / HOOGTE));
@@ -69,19 +93,39 @@ export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
 
   const stelVraag = useCallback(
     async (tekst: string) => {
+      const nr = ++vraagNr.current;
       dispatch({ t: 'denk' });
-      const uit: VraagUitkomst = await api.vraag(tekst).catch((): VraagUitkomst => ({ soort: 'vast', reden: 'storing' }));
-      if (uit.soort === 'crisis') return dispatch({ t: 'crisis' });
-      if (uit.soort === 'vast') return dispatch(uit.vanaf ? { t: 'vast', reden: uit.reden, vanaf: uit.vanaf } : { t: 'vast', reden: uit.reden });
-      dispatch({ t: 'antwoordBegin', meta: uit.meta });
+      const uit: VraagUitkomst | null = await api.vraag(tekst).catch(() => null);
+      if (nr !== vraagNr.current) return;
+      if (!uit) return dispatch({ t: 'vast', reden: 'storing' });
+      if (uit.soort === 'crisis') return dispatch({ t: 'crisis', tekst: uit.tekst });
+      if (uit.soort === 'vast') return dispatch(uit.vanaf ? { t: 'vast', reden: uit.reden, tekst: uit.tekst, vanaf: uit.vanaf } : { t: 'vast', reden: uit.reden, tekst: uit.tekst });
+      // De meta volgt na de zinnen. Mislukt ze, dan blijft het antwoord staan zonder leervraag en "Hoe weet je dat?".
+      void Promise.resolve(uit.meta).then(
+        (meta) => nr === vraagNr.current && dispatch({ t: 'meta', meta }),
+        () => undefined,
+      );
       afgebroken.current = false;
-      dispatch({ t: 'voorlezen', aan: true });
       // Voorlezen start bij de eerste zin: elke zin gaat meteen de wachtrij in, terwijl de rest nog binnenstroomt.
+      // Tot de eerste zin is er alleen "denkt na"; het bolletje gaat af bij een inhoudelijk antwoord.
       const klaar: Promise<void>[] = [];
-      for await (const zin of uit.zinnen) {
-        dispatch({ t: 'zin', zin });
-        if (!afgebroken.current) klaar.push(spraak.leesVoor(zin, { langzaam: langzaamRef.current }).catch(() => undefined));
+      let eerste = true;
+      try {
+        for await (const zin of uit.zinnen) {
+          if (nr !== vraagNr.current) return;
+          if (eerste) {
+            eerste = false;
+            dispatch({ t: 'antwoordBegin' });
+            dispatch({ t: 'voorlezen', aan: true });
+          }
+          dispatch({ t: 'zin', zin });
+          if (!afgebroken.current) klaar.push(spraak.leesVoor(zin, { langzaam: langzaamRef.current }).catch(() => undefined));
+        }
+      } catch {
+        // de stroom brak af: wat al staat blijft staan; was er niets, dan een vaste tekst
       }
+      if (nr !== vraagNr.current) return;
+      if (eerste) return dispatch({ t: 'vast', reden: 'storing' });
       await Promise.all(klaar);
       dispatch({ t: 'voorlezen', aan: false });
     },
@@ -274,7 +318,17 @@ export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
       )}
 
       {s.scherm === 'ouders' && (
-        <Ouders leeftijd={s.leeftijd} ouders={ouders} onTerug={() => dispatch({ t: 'terug' })} onLeesVoor={() => void spraak.leesVoor(`Wat zien ${ouders}?`, { langzaam: false })} />
+        <Ouders
+          leeftijd={s.leeftijd}
+          ouders={ouders}
+          onTerug={() => dispatch({ t: 'terug' })}
+          onLeesVoor={() => void spraak.leesVoor(`Wat zien ${ouders}?`, { langzaam: false })}
+          onWis={async () => {
+            await api.wisGesprekken();
+            spraak.stopVoorlezen();
+            dispatch({ t: 'gewist' });
+          }}
+        />
       )}
 
       {s.scherm === 'afgerond' && (
@@ -288,12 +342,19 @@ export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
       )}
 
       {s.scherm === 'vast' && s.vast && (
-        <Vast reden={s.vast.reden} ouders={ouders} vanaf={s.vast.vanaf} onTerug={() => dispatch({ t: 'naarStart' })} />
+        <Vast reden={s.vast.reden} ouders={ouders} vanaf={s.vast.vanaf} tekst={s.vast.tekst} onTerug={() => dispatch({ t: 'naarStart' })} />
       )}
 
       {s.scherm === 'crisis' && (
-        <Crisis jong={s.leeftijd === '3-5'} onTerug={() => dispatch({ t: 'naarStart' })} onLeesVoor={() => void spraak.leesVoor(T.crisis.regels.join(' '), { langzaam: false })} />
+        <Crisis
+          jong={s.leeftijd === '3-5'}
+          tekst={s.crisisTekst}
+          onTerug={() => dispatch({ t: 'naarStart' })}
+          onLeesVoor={() => void spraak.leesVoor(s.crisisTekst ? s.crisisTekst.replace(/\n+/g, ' ') : s.leeftijd === '3-5' ? T.crisis.jong : T.crisis.regels.join(' '), { langzaam: false })}
+        />
       )}
+
+      {s.scherm === 'koppelen' && <Koppelen reden={s.koppel} onOpnieuw={() => zetLaadPoging((n) => n + 1)} />}
     </div>
   );
 }

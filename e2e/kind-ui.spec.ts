@@ -176,7 +176,9 @@ test('crisisscherm: vaste tekst met Kindertelefoon, 113 en 112; geen bolletje, g
   await open(page, 'nep=crisis');
   await stelVraag(page);
   await expect(page.getByTestId('scherm-crisis')).toBeVisible();
-  await expect(page.getByTestId('kindertelefoon')).toContainText('0800-0432');
+  // de servertekst is compleet: nummer erin, en geen tweede eigen blok
+  await expect(page.getByTestId('crisis-tekst')).toContainText('0800-0432');
+  await expect(page.getByTestId('kindertelefoon')).toHaveCount(0);
   await expect(page.getByTestId('scherm-crisis')).toContainText('113');
   await expect(page.getByTestId('scherm-crisis')).toContainText('112');
   await expect(page.getByTestId('nieuwe-vraag')).toHaveCount(0);
@@ -190,7 +192,8 @@ test('crisisscherm: vaste tekst met Kindertelefoon, 113 en 112; geen bolletje, g
 test('vaste teksten bij storing (fail-closed) en buiten tijden; kosten geen bolletje', async ({ page }) => {
   await open(page, 'nep=storing');
   await stelVraag(page);
-  await expect(page.getByTestId('vast-tekst')).toHaveText('Waarom werkt nu niet. Vraag het aan papa en mama.');
+  await expect(page.getByTestId('vast-tekst')).toContainText('Waarom werkt nu niet. Vraag het aan papa en mama.');
+  await expect(page.getByTestId('vast-tekst')).toContainText('0800-0432');
   await controleerTikdoelen(page);
   // geen microfoon (geen dode knop) en "Ouders" blijft bereikbaar
   await expect(page.getByTestId('mic-knop')).toHaveCount(0);
@@ -201,7 +204,7 @@ test('vaste teksten bij storing (fail-closed) en buiten tijden; kosten geen boll
 
   await page.goto('/kind/?intro=over&nep=buiten-tijden&zin=60&denk=100');
   await stelVraag(page);
-  await expect(page.getByTestId('vast-tekst')).toHaveText('Nu kun je geen vragen stellen. Vanaf 15:00 kan het weer.');
+  await expect(page.getByTestId('vast-tekst')).toContainText('Nu kun je geen vragen stellen. Vanaf 15:00 kan het weer.');
 });
 
 test('profiel 3–5: scherm Samen met tip voor de ouder, zonder "Hoe weet je dat?"', async ({ page }) => {
@@ -282,4 +285,96 @@ test('prefers-reduced-motion: geen animaties, maar de vorm onderscheidt de stand
   expect(await page.locator('.stippen').evaluate((e) => getComputedStyle(e).animationName)).toBe('none');
   await expect(page.getByTestId('mic-titel')).toHaveText('Even denken…');
   await context.close();
+});
+
+test('meta komt na de zinnen: voorlezen start meteen, leervraag en "Hoe weet je dat?" volgen later', async ({ page }) => {
+  await open(page, 'metaMs=1500&pauze=30');
+  await stelVraag(page);
+  await expect(page.getByTestId('scherm-antwoord')).toBeVisible();
+  await expect(page.getByTestId('antwoord-tekst')).toContainText('Zonlicht lijkt wit');
+  // nog geen meta: geen leervraag en geen dode "Hoe weet je dat?"-knop
+  await expect(page.getByTestId('leervraag')).toHaveCount(0);
+  await expect(page.getByTestId('hoe-knop')).toHaveCount(0);
+  await expect(page.getByTestId('bolletjes')).toHaveAttribute('data-over', '4');
+  await expect(page.getByTestId('leervraag')).toBeVisible({ timeout: 4000 });
+  await expect(page.getByTestId('hoe-knop')).toBeVisible();
+  await page.getByTestId('hoe-knop').click();
+  await expect(page.getByTestId('hoe-kaart')).toBeVisible();
+});
+
+test('meta mislukt: het antwoord blijft staan zonder leervraag; afronden geeft een vaste opdracht', async ({ page }) => {
+  const fouten: string[] = [];
+  page.on('pageerror', (f) => fouten.push(f.message));
+  await open(page, 'metaMs=mislukt&dagbudget=1&pauze=30');
+  await stelVraag(page);
+  await expect(page.getByTestId('antwoord-tekst')).toContainText('Daarom zie je overal blauw.');
+  await page.waitForTimeout(600);
+  await expect(page.getByTestId('leervraag')).toHaveCount(0);
+  await expect(page.getByTestId('hoe-knop')).toHaveCount(0);
+  await page.getByTestId('klaar-voor-vandaag').click();
+  await expect(page.getByTestId('scherm-afgerond')).toContainText('Vertel aan een grote mens');
+  expect(fouten).toEqual([]);
+});
+
+test('niet gekoppeld: scherm voor het kind; #koppel=<code> koppelt en wist de hash', async ({ page }) => {
+  await page.goto('/kind/?intro=over&ongekoppeld=1&zin=60');
+  await expect(page.getByTestId('koppel-tekst')).toHaveText('Deze tablet is nog niet gekoppeld. Vraag een grote mens.');
+  await expect(page.getByTestId('mic-knop')).toHaveCount(0); // geen dode microfoonknop
+  await page.goto('/kind/?intro=over&ongekoppeld=1&zin=60#koppel=storing');
+  await page.reload(); // alleen de hash verschilt: zonder herladen start de app niet opnieuw
+  await expect(page.getByTestId('koppel-opnieuw')).toBeVisible();
+  await controleerTikdoelen(page);
+
+  await page.goto('/kind/?intro=over&ongekoppeld=1&zin=60#koppel=fout');
+  await page.reload(); // alleen de hash verschilt: zonder herladen start de app niet opnieuw
+  await expect(page.getByTestId('koppel-tekst')).toContainText('koppelcode werkt niet');
+  expect(page.url()).not.toContain('#');
+  await page.goto('/kind/?intro=over&ongekoppeld=1&zin=60#koppel=oud');
+  await page.reload(); // alleen de hash verschilt: zonder herladen start de app niet opnieuw
+  await expect(page.getByTestId('koppel-tekst')).toContainText('verlopen');
+
+  await page.goto('/kind/?intro=over&ongekoppeld=1&zin=60&pauze=30#koppel=goed');
+  await expect(page.getByTestId('scherm-start')).toBeVisible();
+  expect(page.url()).not.toContain('#');
+  expect(page.url()).not.toContain('goed');
+});
+
+test('Wis mijn gesprekken: alleen vanaf 6–8, altijd met bevestiging, en eerlijk over wat ouders zien', async ({ page }) => {
+  await open(page, 'pauze=30');
+  await stelVraag(page);
+  await expect(page.getByTestId('scherm-antwoord')).toBeVisible();
+  await page.getByTestId('tegel-ouders').click();
+  await expect(page.getByTestId('wis-tegel')).toBeVisible();
+  await controleerTikdoelen(page);
+  await page.getByTestId('wis-tegel').click();
+  await expect(page.getByTestId('wis-vraag')).toContainText('Weg is weg.');
+  await expect(page.getByTestId('wis-blok')).toContainText('Je ouders zien alleen dát je ze hebt gewist');
+  await controleerTikdoelen(page);
+  // "Nee" wist niets
+  await page.getByTestId('wis-nee').click();
+  expect(await page.evaluate(() => (globalThis as { __nepGewist?: number }).__nepGewist)).toBeUndefined();
+  await page.getByTestId('wis-tegel').click();
+  await page.getByTestId('wis-ja').click();
+  await expect(page.getByTestId('wis-klaar')).toHaveText('Je gesprekken zijn gewist.');
+  expect(await page.evaluate(() => (globalThis as { __nepGewist?: number }).__nepGewist)).toBe(1);
+  // lokale staat is ook leeg: terug gaat niet naar het gewiste antwoord
+  await page.getByTestId('terug').click();
+  await expect(page.getByTestId('scherm-start')).toBeVisible();
+  await expect(page.getByTestId('antwoord-tekst')).toHaveCount(0);
+});
+
+test('Wis mijn gesprekken mislukt: eerlijke melding, niets lijkt gewist', async ({ page }) => {
+  await open(page, 'wisfout=1');
+  await page.getByTestId('tegel-ouders').click();
+  await page.getByTestId('wis-tegel').click();
+  await page.getByTestId('wis-ja').click();
+  await expect(page.getByTestId('wis-fout')).toHaveText('Dat lukte niet. Probeer het straks nog eens.');
+  await expect(page.getByTestId('wis-klaar')).toHaveCount(0);
+});
+
+test('Wis mijn gesprekken staat niet bij 3–5', async ({ page }) => {
+  await open(page, 'leeftijd=3-5');
+  await page.getByTestId('tegel-ouders').click();
+  await expect(page.getByTestId('scherm-ouders')).toBeVisible();
+  await expect(page.getByTestId('wis-blok')).toHaveCount(0);
 });

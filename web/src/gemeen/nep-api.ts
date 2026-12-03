@@ -1,6 +1,8 @@
 // Nep-implementatie van KindApi: vaste antwoorden, streaming per zin. Geen netwerk.
 
-import type { KindApi, KindProfiel, Leeftijdsgroep, VasteReden, VraagUitkomst } from './api.ts';
+import { NietGekoppeld } from './api.ts';
+import type { AntwoordMeta, KindApi, KindProfiel, Leeftijdsgroep, VasteReden, VraagUitkomst } from './api.ts';
+import { T, vasteTekst } from '../kind/teksten.ts';
 import type { WereldId } from '../../thema/index.ts';
 
 export type NepGedrag = 'antwoord' | 'crisis' | VasteReden;
@@ -17,6 +19,12 @@ export interface NepOpties {
   zinPauzeMs: number;
   /** wachttijd voor de eerste zin (ms) */
   denkMs: number;
+  /** de meta komt zoveel ms na de laatste zin ('mislukt' = de meta weigert) */
+  metaMs: number | 'mislukt';
+  /** de tablet is nog niet gekoppeld; koppelen lukt met `goed` als code */
+  ongekoppeld: boolean;
+  /** `mislukt`: wisGesprekken weigert */
+  wisFout: boolean;
 }
 
 export const STANDAARD_NEP: NepOpties = {
@@ -29,7 +37,13 @@ export const STANDAARD_NEP: NepOpties = {
   favorieten: ['ruimte'],
   zinPauzeMs: 150,
   denkMs: 400,
+  metaMs: 0,
+  ongekoppeld: false,
+  wisFout: false,
 };
+
+/** de code die de nep-server als geldig kent */
+export const NEP_KOPPELCODE = 'goed';
 
 const ZINNEN_6_8 = [
   'Zonlicht lijkt wit, maar er zitten alle kleuren in.',
@@ -53,10 +67,13 @@ export function maakNepApi(opties: Partial<NepOpties> = {}): KindApi {
   const o = { ...STANDAARD_NEP, ...opties };
   let gebruikt = o.gebruikt;
   let introGezien = o.introGezien;
+  let gekoppeld = !o.ongekoppeld;
+  let wisAantal = 0;
   let thema = { favorieteWerelden: o.favorieten, actieveWereld: o.wereld, eigenKleuren: {} as KindProfiel['eigenKleuren'] };
 
   return {
     async profiel() {
+      if (!gekoppeld) throw new NietGekoppeld();
       return {
         bijnaam: 'Sam',
         leeftijdsgroep: o.leeftijd,
@@ -74,19 +91,32 @@ export function maakNepApi(opties: Partial<NepOpties> = {}): KindApi {
     async markeerIntroGezien() {
       introGezien = true;
     },
+    async koppel(code) {
+      if (code === NEP_KOPPELCODE) {
+        gekoppeld = true;
+        return { ok: true };
+      }
+      return { ok: false, reden: code === 'oud' ? 'verlopen' : code === 'storing' ? 'storing' : 'ongeldig' };
+    },
+    async wisGesprekken() {
+      await new Promise((r) => setTimeout(r, 50));
+      if (o.wisFout) throw new Error('wissen mislukt');
+      wisAantal += 1;
+      (globalThis as { __nepGewist?: number }).__nepGewist = wisAantal;
+    },
     async vraag(_tekst): Promise<VraagUitkomst> {
       await new Promise((r) => setTimeout(r, o.denkMs));
-      if (o.gedrag === 'crisis') return { soort: 'crisis' };
+      if (o.gedrag === 'crisis') {
+        return { soort: 'crisis', tekst: o.leeftijd === '3-5' ? T.crisis.jong : [T.crisis.kop, ...T.crisis.regels].join('\n') };
+      }
       if (o.gedrag !== 'antwoord') {
-        return o.gedrag === 'buiten-tijden'
-          ? { soort: 'vast', reden: o.gedrag, vanaf: '15:00' }
-          : { soort: 'vast', reden: o.gedrag };
+        const vanaf = o.gedrag === 'buiten-tijden' ? '15:00' : undefined;
+        const tekst = `${vasteTekst(o.gedrag, 'papa en mama', vanaf)} Wil je praten? Bel de Kindertelefoon: 0800-0432.`;
+        return vanaf ? { soort: 'vast', reden: o.gedrag, tekst, vanaf } : { soort: 'vast', reden: o.gedrag, tekst };
       }
       gebruikt += 1;
       const jong = o.leeftijd === '3-5';
-      return {
-        soort: 'antwoord',
-        meta: {
+      const meta: AntwoordMeta = {
           leervraag: 'Wat denk jij: waarom is de lucht ’s avonds soms oranje?',
           ...(jong ? { tipVoorOuder: 'Zoek samen een plaatje van de lucht en wijs de kleuren aan.' } : {}),
           hoeWeetJeDat: {
@@ -96,9 +126,14 @@ export function maakNepApi(opties: Partial<NepOpties> = {}): KindApi {
           },
           opdracht: 'Teken hoe de lucht er ’s avonds uitziet. Laat het aan een grote mens zien.',
           onderwerpen: ['de lucht'],
-        },
-        zinnen: stroom(jong ? ZINNEN_3_5 : ZINNEN_6_8, o.zinPauzeMs),
       };
+      const zinnen = jong ? ZINNEN_3_5 : ZINNEN_6_8;
+      // De meta volgt na de laatste zin, zoals bij de echte server.
+      const metaKlaar = new Promise<AntwoordMeta>((los, faal) => {
+        setTimeout(() => (o.metaMs === 'mislukt' ? faal(new Error('meta mislukt')) : los(meta)), zinnen.length * o.zinPauzeMs + (o.metaMs === 'mislukt' ? 0 : o.metaMs));
+      });
+      metaKlaar.catch(() => undefined); // geen "unhandled rejection" als niemand luistert
+      return { soort: 'antwoord', zinnen: stroom(zinnen, o.zinPauzeMs), meta: metaKlaar };
     },
   };
 }
