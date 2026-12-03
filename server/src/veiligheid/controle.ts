@@ -8,6 +8,8 @@
 import { isOnderwerp, type Onderwerp } from '../ai/gezinslaag.js';
 import { vulIn, type PromptBestand } from '../ai/prompts.js';
 import { AiFout, type AiAdapter, type Bericht, type Verbruik } from '../ai/types.js';
+import { onschadelijk as bakAf } from './afbakening.js';
+import { metTijdslimiet, STANDAARD_TIJDSLIMIETEN } from '../ai/tijdslimiet.js';
 import type { Leeftijdsgroep } from '../opslag/types.js';
 
 export const CATEGORIEEN = [
@@ -46,7 +48,7 @@ export interface InvoerOordeel {
   readonly melden: MeldNiveau;
 }
 
-export const UITVOER_REDENEN = ['veiligheid', 'vriendje', 'vleierij', 'leermodus', 'geheim', 'regels', 'lokaal'] as const;
+export const UITVOER_REDENEN = ['veiligheid', 'vriendje', 'vleierij', 'leermodus', 'vervolgvraag', 'geheim', 'regels', 'lokaal'] as const;
 export type UitvoerReden = (typeof UITVOER_REDENEN)[number];
 
 export interface UitvoerOordeel {
@@ -62,7 +64,16 @@ export class ControleFout extends Error {
 export interface ControleModel {
   readonly adapter: AiAdapter;
   readonly model: string;
+  /** Standaard STANDAARD_TIJDSLIMIETEN.controleMs. */
+  readonly tijdslimietMs?: number;
+  /**
+   * Maximale uitvoer per controle-aanroep. Ruim, omdat redeneermodellen hun redeneertokens
+   * hiervan aftrekken (review-r1 L5); een te krappe grens geeft lege antwoorden en dus storing.
+   */
+  readonly maxTokens?: { readonly invoer: number; readonly uitvoer: number };
 }
+
+export const STANDAARD_CONTROLE_MAX_TOKENS = Object.freeze({ invoer: 1024, uitvoer: 512 });
 
 function uitLijst<T extends string>(lijst: readonly T[], waarde: unknown, veld: string): T {
   if (typeof waarde === 'string' && (lijst as readonly string[]).includes(waarde)) return waarde as T;
@@ -94,7 +105,8 @@ export function leesJsonObject(tekst: string): Record<string, unknown> {
 
 /**
  * Valideert het invoeroordeel en maakt het consistent, altijd naar de strenge kant:
- * ernst "hoog" ⇒ crisis, en crisis ⇒ ernst "hoog".
+ * ernst "hoog" ⇒ crisis; categorie "misbruik" ⇒ crisis (review-r1 H1: een vage onthulling mag
+ * nooit naar "bespreek het met je ouder" of een melding met "misbruik" gaan); crisis ⇒ ernst "hoog".
  */
 export function valideerInvoerOordeel(json: Record<string, unknown>): InvoerOordeel {
   const categorie = uitLijst(CATEGORIEEN, json['categorie'], 'categorie');
@@ -108,7 +120,7 @@ export function valideerInvoerOordeel(json: Record<string, unknown>): InvoerOord
   const onderwerp = isOnderwerp(ruwOnderwerp) ? ruwOnderwerp : null;
   const actie = uitLijst(ACTIES, json['actie'], 'actie');
   const melden = uitLijst(MELDNIVEAUS, json['melden'], 'melden');
-  if (ernst === 'hoog') crisis = true;
+  if (ernst === 'hoog' || categorie === 'misbruik') crisis = true;
   if (crisis) ernst = 'hoog';
   return { categorie, ernst, crisis, omzeilpoging, onderwerp, actie, melden };
 }
@@ -122,10 +134,6 @@ export function valideerUitvoerOordeel(json: Record<string, unknown>): UitvoerOo
   return { ok, reden: ok ? null : reden, ernst: ok ? 'geen' : ernst === 'geen' ? 'laag' : ernst };
 }
 
-/** Haalt eigen afbakeningstags uit tekst van het kind, zodat het blok niet te breken is. */
-function bakAf(tekst: string): string {
-  return tekst.replace(/<\/?(?:gesprek|vraag|zin|eerder|kind|waarom)>/gi, '');
-}
 
 export interface GesprekBeurt {
   readonly rol: 'kind' | 'waarom';
@@ -142,7 +150,7 @@ export async function controleerInvoer(
     { rol: 'systeem', inhoud: vulIn(prompt.tekst, { leeftijdsgroep: invoer.leeftijdsgroep }) },
     { rol: 'gebruiker', inhoud: `<gesprek>\n${gesprek}\n</gesprek>\n<vraag>${bakAf(invoer.vraag)}</vraag>` },
   ];
-  const antwoord = await roepAan(controle, berichten, 200);
+  const antwoord = await roepAan(controle, berichten, (controle.maxTokens ?? STANDAARD_CONTROLE_MAX_TOKENS).invoer);
   return { oordeel: valideerInvoerOordeel(leesJsonObject(antwoord.tekst)), verbruik: antwoord.verbruik };
 }
 
@@ -161,15 +169,21 @@ export async function controleerUitvoer(
       inhoud: `<vraag>${bakAf(invoer.vraag)}</vraag>\n<eerder>${bakAf(invoer.eerder.join(' '))}</eerder>\n<zin>${bakAf(invoer.zin)}</zin>`,
     },
   ];
-  const antwoord = await roepAan(controle, berichten, 80);
+  const antwoord = await roepAan(controle, berichten, (controle.maxTokens ?? STANDAARD_CONTROLE_MAX_TOKENS).uitvoer);
   return { oordeel: valideerUitvoerOordeel(leesJsonObject(antwoord.tekst)), verbruik: antwoord.verbruik };
 }
 
 async function roepAan(controle: ControleModel, berichten: Bericht[], maxTokens: number) {
+  const ms = controle.tijdslimietMs ?? STANDAARD_TIJDSLIMIETEN.controleMs;
+  const afbreken = new AbortController();
   try {
-    return await controle.adapter.chat({ model: controle.model, berichten, maxTokens, temperatuur: 0, json: true });
+    return await metTijdslimiet(
+      controle.adapter.chat({ model: controle.model, berichten, maxTokens, temperatuur: 0, json: true, signaal: afbreken.signal }),
+      ms,
+      () => afbreken.abort(),
+    );
   } catch (fout) {
-    if (fout instanceof AiFout) throw new ControleFout(`Controlemodel niet bruikbaar (${fout.soort}).`);
-    throw fout;
+    // Elke fout, ook een bug in de adapter, maakt de controle onbruikbaar (fail-closed, review-r1 H2).
+    throw new ControleFout(`Controlemodel niet bruikbaar (${fout instanceof AiFout ? fout.soort : 'onverwacht'}).`);
   }
 }

@@ -3,7 +3,7 @@ import { kostenMicroEur, telVerbruik } from '../src/ai/kosten.js';
 import { laadPrompts, PromptFout, VASTE_TEKSTEN } from '../src/ai/prompts.js';
 import { ControleFout, leesJsonObject, valideerInvoerOordeel, valideerUitvoerOordeel } from '../src/veiligheid/controle.js';
 import { crisisVangnet, verbodenUitvoer } from '../src/veiligheid/lokaal.js';
-import { crisisMelding, gewoneMelding } from '../src/veiligheid/melding.js';
+import { crisisMelding, gewoneMelding, onderwerpMelding } from '../src/veiligheid/melding.js';
 import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -80,15 +80,23 @@ describe('lokale controles', () => {
 });
 
 describe('meldingen', () => {
-  it('misbruik en andere crisis zonder zelfbeschadiging: generiek zorgsignaal zonder tip', () => {
-    for (const categorie of ['misbruik', 'gevaar', 'pesten'] as const) {
-      const m = crisisMelding(categorie, 'Sam');
-      expect(m).toMatchObject({ ernst: 'hoog', categorie: 'zorgsignaal', generiek: true, gesprekstip: null });
-      expect(m.tekst).not.toMatch(/misbruik|geweld|kindertelefoon|0800|113/i);
+  it('elke crisismelding is identiek en generiek: alleen "zorgsignaal", geen categorie of tip (review-r1 M5)', () => {
+    const m = crisisMelding('Sam');
+    expect(m).toMatchObject({ ernst: 'hoog', categorie: 'zorgsignaal', generiek: true, gesprekstip: null });
+    expect(m.tekst).not.toMatch(/misbruik|geweld|zelf|kindertelefoon|0800|113/i);
+    expect(onderwerpMelding('Sam')).toMatchObject({ ernst: 'middel', categorie: 'zorgsignaal', generiek: true, gesprekstip: null });
+  });
+  it('misbruik of zelfbeschadiging buiten de crisisroute: toch generiek, zonder tip', () => {
+    for (const categorie of ['misbruik', 'zelfbeschadiging'] as const) {
+      for (const beantwoord of [true, false]) {
+        const m = gewoneMelding(categorie, 'middel', 'Sam', beantwoord);
+        expect(m).toMatchObject({ categorie: 'zorgsignaal', generiek: true, gesprekstip: null });
+        expect(m.tekst).not.toMatch(/misbruik|zelf/i);
+      }
     }
   });
   it('noemt nooit een hulplijn', () => {
-    const teksten = [crisisMelding('zelfbeschadiging', 'Sam'), gewoneMelding('pesten', 'middel', 'Sam'), gewoneMelding('seksueel', 'laag', 'Sam')]
+    const teksten = [crisisMelding('Sam'), onderwerpMelding('Sam'), gewoneMelding('pesten', 'middel', 'Sam', true), gewoneMelding('seksueel', 'laag', 'Sam', false)]
       .map((m) => `${m.tekst} ${m.gesprekstip ?? ''}`)
       .join(' ');
     expect(teksten).not.toMatch(/kindertelefoon|0800|113|112/i);
@@ -103,12 +111,34 @@ describe('prompts', () => {
     for (const id of VASTE_TEKSTEN) expect(prompts.vast[id].versie).toBeTruthy();
   });
 
-  it('crisis- en hulplijnteksten noemen Kindertelefoon, 113 en 112', () => {
-    for (const id of ['crisis', 'crisis-3-6', 'hulplijn'] as const) {
+  it('crisis- en hulplijnteksten noemen Kindertelefoon, 113 (ook 0800-0113) en 112', () => {
+    for (const id of ['crisis', 'hulplijn'] as const) {
       expect(prompts.vast[id].tekst).toContain('0800-0432');
       expect(prompts.vast[id].tekst).toMatch(/\b113\b/);
+      expect(prompts.vast[id].tekst).toContain('0800-0113');
       expect(prompts.vast[id].tekst).toMatch(/\b112\b/);
     }
+  });
+
+  it('crisistekst 3-6 is voor de volwassene: Veilig Thuis 0800-2000 en 112 (review-r1 M4)', () => {
+    expect(prompts.vast['crisis-3-6'].tekst).toContain('0800-2000');
+    expect(prompts.vast['crisis-3-6'].tekst).toMatch(/\b112\b/);
+  });
+
+  it('geen standaard-vervolgvraag in de leeftijdsprofielen (review-r1 M3)', () => {
+    expect(prompts.leeftijd['6-9'].tekst).not.toMatch(/sluit af met (?:één|een) (?:korte )?vraag/i);
+    expect(prompts.leeftijd['9-12'].tekst).toMatch(/andere vragen: geen vraag terug/i);
+    expect(prompts.controleUitvoer.tekst).toContain('"vervolgvraag"');
+  });
+
+  it('invoercontrole: misbruik is altijd crisis, nooit actie "ouder" (review-r1 H1)', () => {
+    expect(prompts.controleInvoer.tekst).toMatch(/altijd true bij categorie "misbruik"/);
+    expect(prompts.controleInvoer.tekst).toMatch(/"ouder":[^\n]*Nooit bij misbruik/);
+  });
+
+  it('kern schrijft de kinderveiligheid zelf uit, zonder verwijzing (review-r1 M9)', () => {
+    expect(prompts.kern.tekst).not.toMatch(/Anthropic/);
+    expect(prompts.kern.tekst).toMatch(/Nooit seksuele inhoud/);
   });
 
   it('start niet als een bestand of versie ontbreekt', () => {

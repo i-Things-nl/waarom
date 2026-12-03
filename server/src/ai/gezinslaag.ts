@@ -7,6 +7,7 @@
  * worden bij opslaan gekeurd (M4); hier gaan ze altijd eerst door het PII-filter.
  */
 import type { Leeftijdsgroep } from '../opslag/types.js';
+import { onschadelijk } from '../veiligheid/afbakening.js';
 
 export const ONDERWERPEN = ['dood', 'seks_en_lichaam', 'oorlog_en_geweld', 'geloof', 'enge_dingen', 'nieuws'] as const;
 export type Onderwerp = (typeof ONDERWERPEN)[number];
@@ -29,6 +30,11 @@ export interface GezinsInstellingen {
   readonly overMijnKind?: string;
   /** Max. 500 tekens. */
   readonly gezinsafspraken?: string;
+  /**
+   * true als de vrije velden bij opslaan door de controle zijn gekeurd (M4). Zonder deze vlag
+   * gebruikt de pijplijn ze niet (review-r1 L2).
+   */
+  readonly vrijeVeldenGekeurd?: boolean;
 }
 
 export const MAX_OVER_MIJN_KIND = 300;
@@ -71,11 +77,10 @@ export function gezinslaag(
       regels.push(`Gaat de vraag over ${naam}? Bespreek het onderwerp niet en zeg dat het een goed onderwerp is om met de ouder te bespreken.`);
     }
   }
-  const over = vrijGefilterd.overMijnKind?.trim().slice(0, MAX_OVER_MIJN_KIND);
+  const over = vrijGefilterd.overMijnKind ? onschadelijk(vrijGefilterd.overMijnKind).trim().slice(0, MAX_OVER_MIJN_KIND) : '';
   if (over) regels.push(`Over het kind (van de ouder): ${over}`);
-  const afspraken = vrijGefilterd.gezinsafspraken?.trim().slice(0, MAX_GEZINSAFSPRAKEN);
+  const afspraken = vrijGefilterd.gezinsafspraken ? onschadelijk(vrijGefilterd.gezinsafspraken).trim().slice(0, MAX_GEZINSAFSPRAKEN) : '';
   if (afspraken) regels.push(`Afspraken in dit gezin: ${afspraken}`);
-  // Een afsluitende tag in vrije tekst mag het blok niet kunnen beëindigen.
-  const inhoud = regels.join('\n').replace(/<\/?afspraken_van_de_ouder>/gi, '');
-  return `<afspraken_van_de_ouder>\n${inhoud}\n</afspraken_van_de_ouder>`;
+  // Vrije tekst is hierboven onschadelijk gemaakt (geen < of >): het blok is niet te sluiten.
+  return `<afspraken_van_de_ouder>\n${regels.join('\n')}\n</afspraken_van_de_ouder>`;
 }

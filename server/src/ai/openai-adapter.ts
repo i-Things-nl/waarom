@@ -18,6 +18,21 @@ export const OPENROUTER_URL = 'https://openrouter.ai/api/v1';
 /** De privacyinstellingen die bij elke OpenRouter-aanroep meegaan. Niet aanpasbaar. */
 export const OPENROUTER_PROVIDER = Object.freeze({ zdr: true, data_collection: 'deny', allow_fallbacks: false } as const);
 
+/**
+ * true als de URL naar OpenRouter wijst (openrouter.ai of een subdomein). Dan gaan de
+ * privacyinstellingen altijd mee, ook als de koppeling als "eigen sleutel / OpenAI-compatibel" is
+ * ingesteld (review-r2 B3).
+ */
+export function isOpenRouterUrl(url: string): boolean {
+  let host: string;
+  try {
+    host = new URL(url).hostname.toLowerCase().replace(/\.$/, '');
+  } catch {
+    return false;
+  }
+  return host === 'openrouter.ai' || host.endsWith('.openrouter.ai');
+}
+
 export interface OpenAiAdapterOpties {
   /** `openrouter` krijgt de privacyinstellingen; `openai_compatibel` is elke andere aanbieder of lokaal model. */
   readonly soort: 'openrouter' | 'openai_compatibel';
@@ -35,7 +50,8 @@ export function maakOpenAiAdapter(opties: OpenAiAdapterOpties): AiAdapter {
   const basisUrl = (opties.basisUrl ?? (opties.soort === 'openrouter' ? OPENROUTER_URL : '')).replace(/\/+$/, '');
   if (!basisUrl) throw new AiFout('ongeldig_antwoord', 'Geen basis-URL voor de AI-koppeling.');
   const doeFetch: Fetch = opties.fetch ?? ((url, init) => fetch(url, init));
-  const naam = opties.soort === 'openrouter' ? 'openrouter' : `openai-compatibel (${new URL(basisUrl).host})`;
+  const openRouter = opties.soort === 'openrouter' || isOpenRouterUrl(basisUrl);
+  const naam = openRouter ? 'openrouter' : `openai-compatibel (${new URL(basisUrl).host})`;
 
   function lichaam(verzoek: ChatVerzoek, stream: boolean): Record<string, unknown> {
     if (opties.toegestaneModellen && !opties.toegestaneModellen.includes(verzoek.model)) {
@@ -49,7 +65,7 @@ export function maakOpenAiAdapter(opties: OpenAiAdapterOpties): AiAdapter {
     };
     if (verzoek.temperatuur !== undefined) body['temperature'] = verzoek.temperatuur;
     if (stream) body['stream_options'] = { include_usage: true };
-    if (opties.soort === 'openrouter') {
+    if (openRouter) {
       body['provider'] = { ...OPENROUTER_PROVIDER };
       body['usage'] = { include: true };
     }
@@ -66,8 +82,7 @@ export function maakOpenAiAdapter(opties: OpenAiAdapterOpties): AiAdapter {
       if (verzoek.signaal) init.signal = verzoek.signaal;
       res = await doeFetch(`${basisUrl}/chat/completions`, init);
     } catch (fout) {
-      if (fout instanceof Error && fout.name === 'AbortError') throw new AiFout('afgebroken', 'Aanroep afgebroken.');
-      throw new AiFout('netwerk', 'AI-aanbieder niet bereikbaar.');
+      throw naarAiFout(fout, 'AI-aanbieder niet bereikbaar.');
     }
     if (!res.ok) {
       // Bewust zonder de body: daarin kan de vraag of (bij sommige aanbieders) een deel van de sleutel staan.
@@ -84,7 +99,8 @@ export function maakOpenAiAdapter(opties: OpenAiAdapterOpties): AiAdapter {
       let json: unknown;
       try {
         json = await res.json();
-      } catch {
+      } catch (fout) {
+        if (isAfgebroken(fout)) throw new AiFout('afgebroken', 'Aanroep afgebroken.');
         throw new AiFout('ongeldig_antwoord', 'Antwoord van de AI-aanbieder is geen JSON.');
       }
       const tekst = leesPad(json, ['choices', 0, 'message', 'content']);
@@ -95,7 +111,7 @@ export function maakOpenAiAdapter(opties: OpenAiAdapterOpties): AiAdapter {
       const res = await verstuur(verzoek, true);
       if (!res.body) throw new AiFout('ongeldig_antwoord', 'Lege stream van de AI-aanbieder.');
       let verbruik: Verbruik | undefined;
-      for await (const data of leesSse(res.body)) {
+      for await (const data of veiligeStroom(leesSse(res.body))) {
         if (data === '[DONE]') break;
         let json: unknown;
         try {
@@ -113,6 +129,29 @@ export function maakOpenAiAdapter(opties: OpenAiAdapterOpties): AiAdapter {
       yield { soort: 'verbruik', verbruik: verbruik ?? { invoerTokens: 0, uitvoerTokens: 0, kostenUsd: null } };
     },
   };
+}
+
+export function isAfgebroken(fout: unknown): boolean {
+  return fout instanceof Error && (fout.name === 'AbortError' || fout.name === 'TimeoutError');
+}
+
+/** Elke fout van fetch of het lezen van een body wordt een AiFout, zonder de oorspronkelijke melding. */
+export function naarAiFout(fout: unknown, melding: string): AiFout {
+  if (fout instanceof AiFout) return fout;
+  if (isAfgebroken(fout)) return new AiFout('afgebroken', 'Aanroep afgebroken.');
+  return new AiFout('netwerk', melding);
+}
+
+/**
+ * Een stream die halverwege wegvalt (netwerk, afbreken) geeft altijd een AiFout, zodat de pijplijn
+ * netjes afrondt in plaats van halve zinnen te laten staan (review-r2 P2).
+ */
+export async function* veiligeStroom<T>(bron: AsyncIterable<T>): AsyncGenerator<T> {
+  try {
+    yield* bron;
+  } catch (fout) {
+    throw naarAiFout(fout, 'Verbinding met de AI-aanbieder viel weg.');
+  }
 }
 
 export function leesPad(waarde: unknown, pad: readonly (string | number)[]): unknown {

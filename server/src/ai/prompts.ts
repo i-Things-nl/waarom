@@ -26,6 +26,8 @@ export const VASTE_TEKSTEN = [
   'storing',
   'afronding',
   'apparaat-ingetrokken',
+  'opnieuw',
+  'te-lang',
 ] as const;
 export type VasteTekstId = (typeof VASTE_TEKSTEN)[number];
 

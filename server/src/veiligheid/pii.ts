@@ -22,6 +22,7 @@ export interface PiiProfiel {
   readonly scholen?: readonly string[];
   readonly telefoons?: readonly string[];
   readonly emails?: readonly string[];
+  readonly postcodes?: readonly string[];
 }
 
 export interface PiiVervanging {
@@ -81,7 +82,22 @@ const CIJFERWOORDEN = [
 ];
 
 /** Postcode-letters die vaak een gewoon woord zijn; "1234 en 5678" is geen postcode. */
-const GEEN_POSTCODELETTERS = new Set(['en', 'of', 'is', 'de', 'in', 'op', 'al', 'ja', 'nu', 'te', 'om', 'en', 'na', 'er', 'ik', 'je', 'we', 'ze', 'af', 'an', 'id']);
+const GEEN_POSTCODELETTERS = new Set([
+  // Gewone woorden
+  'en', 'of', 'is', 'de', 'in', 'op', 'al', 'ja', 'nu', 'te', 'om', 'na', 'er', 'ik', 'je', 'we', 'ze', 'af', 'an', 'id', 'zo', 'nee', 'ok',
+  // Eenheden ("1000 km", "1500 ml")
+  'km', 'cm', 'mm', 'dm', 'kg', 'mg', 'ml', 'cl', 'dl', 'ms', 'pk', 'kb', 'mb', 'gb', 'tb', 'uu', 'jr', 'ct', 'kw', 'hz',
+]);
+
+/** Naam als heel woord, maar met een bezits-s ("Sams", "Sam's") of cijfers erachter ("sam2015"). */
+function naamPatroon(naam: string): RegExp {
+  return new RegExp(`(?<![\\p{L}\\p{N}])(?:${naam})(?=(?:'?s)?(?![\\p{L}]))`, 'giu');
+}
+
+/** "De Kleurenboom" ook als "Kleurenboom" (zonder lidwoord). */
+function zonderLidwoord(naam: string): string {
+  return naam.replace(/^(?:de|het|'t|basisschool|obs|cbs|rkbs|pcbs)\s+/i, '');
+}
 
 function ontsnap(tekst: string): string {
   return tekst.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -106,6 +122,8 @@ function regelsVoor(profiel: PiiProfiel): Regel[] {
   // Volgorde: langste en meest specifieke eerst.
   regels.push({ soort: 'email', patroon: /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.[\p{L}]{2,}/giu });
   for (const email of lijst(profiel.emails)) regels.push({ soort: 'email', patroon: heelWoord(ontsnap(email)) });
+  // Accountnamen ("@sam.vermeulen2015"): helemaal, anders gaat een deel van de naam mee.
+  regels.push({ soort: 'naam', patroon: /(?<![\p{L}\p{N}._%+-])@[\p{L}\p{N}._]{2,}/giu });
 
   for (const tel of lijst(profiel.telefoons)) {
     const cijfers = tel.replace(/\D/g, '');
@@ -120,53 +138,77 @@ function regelsVoor(profiel: PiiProfiel): Regel[] {
   const woord = `(?:${CIJFERWOORDEN.join('|')})`;
   regels.push({ soort: 'telefoon', patroon: heelWoord(`${woord}(?:[\\s,-]+${woord}){4,}`) });
 
+  for (const postcode of lijst(profiel.postcodes)) {
+    const delen = /^(\d{4})\s?([A-Za-z]{2})$/.exec(postcode.replace(/\s+/g, ' ').trim());
+    if (delen?.[1] && delen[2]) regels.push({ soort: 'postcode', patroon: heelWoord(`${delen[1]}\\s?${delen[2]}`) });
+  }
   regels.push({
     soort: 'postcode',
     patroon: /(?<!\d)[1-9]\d{3}\s?([A-Za-z]{2})(?![\p{L}\p{N}])/gu,
-    controle: (m) => {
-      const letters = m.slice(-2);
-      if (GEEN_POSTCODELETTERS.has(letters.toLowerCase())) return false;
-      // Kleine letters alleen als de rest er ook uitziet als een postcode (geen spatie of hoofdletters).
-      return letters === letters.toUpperCase() || /^\d{4}[a-z]{2}$/.test(m);
-    },
+    // Geen gewone woorden of eenheden ("1234 en 5678", "1000 km").
+    controle: (m) => !GEEN_POSTCODELETTERS.has(m.slice(-2).toLowerCase()),
   });
 
   for (const straat of lijst(profiel.straten)) {
-    regels.push({ soort: 'adres', patroon: heelWoord(`${ontsnap(straat)}(?:\\s+\\d+\\s?[a-zA-Z]?)?`) });
+    regels.push({ soort: 'adres', patroon: heelWoord(`${ontsnap(straat)}(?:\\s*\\d+\\s?[a-zA-Z]?)?`) });
   }
-  regels.push({ soort: 'adres', patroon: heelWoord(`[\\p{Lu}][\\p{L}-]*${STRAATWOORD}\\s+\\d+\\s?[a-zA-Z]?`) });
+  regels.push({ soort: 'adres', patroon: heelWoord(`[\\p{Lu}][\\p{L}-]*${STRAATWOORD}\\s*\\d+\\s?[a-zA-Z]?`) });
   regels.push({ soort: 'adres', patroon: heelWoord('(?:op\\s+)?(?:huis)?nummer\\s+\\d+\\s?[a-zA-Z]?') });
 
-  for (const school of lijst(profiel.scholen)) regels.push({ soort: 'school', patroon: heelWoord(ontsnap(school)) });
+  const scholen = lijst([...(profiel.scholen ?? []), ...(profiel.scholen ?? []).map(zonderLidwoord)]);
+  for (const school of scholen) regels.push({ soort: 'school', patroon: heelWoord(ontsnap(school)) });
   for (const plaats of lijst(profiel.woonplaatsen)) regels.push({ soort: 'woonplaats', patroon: heelWoord(ontsnap(plaats)) });
-  for (const naam of lijst(profiel.namen)) regels.push({ soort: 'naam', patroon: heelWoord(ontsnap(naam)) });
+  for (const naam of lijst(profiel.namen)) regels.push({ soort: 'naam', patroon: naamPatroon(ontsnap(naam)) });
 
   return regels;
 }
 
-export function filterPii(tekst: string, profiel: PiiProfiel): PiiResultaat {
+export interface PiiFilter {
+  /** Filtert één tekst; placeholders blijven gelijk over alle teksten van dit filter. */
+  filter(tekst: string): string;
+  /** Alle vervangingen tot nu toe. */
+  readonly vervangen: readonly PiiVervanging[];
+}
+
+/**
+ * Een filter voor één vraag: vraag, eerdere beurten en vrije velden worden elk apart gefilterd,
+ * met één gedeelde placeholdertabel (dezelfde naam is overal [NAAM]). Zo hoeven teksten nooit
+ * aan elkaar geplakt te worden (review-r2 B2).
+ */
+export function maakPiiFilter(profiel: PiiProfiel): PiiFilter {
+  const regels = regelsVoor(profiel);
   const vervangen: PiiVervanging[] = [];
   const tellers = new Map<PiiSoort, number>();
   const bestaand = new Map<string, string>();
-  let uit = tekst;
+  return {
+    vervangen,
+    filter(tekst) {
+      let uit = tekst;
+      for (const regel of regels) {
+        uit = uit.replace(regel.patroon, (match: string) => {
+          // Niet opnieuw vervangen binnen een placeholder.
+          if (/^\[[A-Z]+(?:_\d+)?\]$/.test(match)) return match;
+          if (regel.controle && !regel.controle(match)) return match;
+          const sleutel = `${regel.soort}:${match.toLowerCase()}`;
+          const eerder = bestaand.get(sleutel);
+          if (eerder) return eerder;
+          const n = (tellers.get(regel.soort) ?? 0) + 1;
+          tellers.set(regel.soort, n);
+          const placeholder = n === 1 ? `[${PLACEHOLDER[regel.soort]}]` : `[${PLACEHOLDER[regel.soort]}_${n}]`;
+          bestaand.set(sleutel, placeholder);
+          vervangen.push({ soort: regel.soort, placeholder, origineel: match });
+          return placeholder;
+        });
+      }
+      return uit;
+    },
+  };
+}
 
-  for (const regel of regelsVoor(profiel)) {
-    uit = uit.replace(regel.patroon, (match: string) => {
-      // Niet opnieuw vervangen binnen een placeholder.
-      if (/^\[[A-Z]+(?:_\d+)?\]$/.test(match)) return match;
-      if (regel.controle && !regel.controle(match)) return match;
-      const sleutel = `${regel.soort}:${match.toLowerCase()}`;
-      const eerder = bestaand.get(sleutel);
-      if (eerder) return eerder;
-      const n = (tellers.get(regel.soort) ?? 0) + 1;
-      tellers.set(regel.soort, n);
-      const placeholder = n === 1 ? `[${PLACEHOLDER[regel.soort]}]` : `[${PLACEHOLDER[regel.soort]}_${n}]`;
-      bestaand.set(sleutel, placeholder);
-      vervangen.push({ soort: regel.soort, placeholder, origineel: match });
-      return placeholder;
-    });
-  }
-  return { tekst: uit, vervangen };
+export function filterPii(tekst: string, profiel: PiiProfiel): PiiResultaat {
+  const f = maakPiiFilter(profiel);
+  const uit = f.filter(tekst);
+  return { tekst: uit, vervangen: f.vervangen };
 }
 
 /** Zet placeholders terug voor weergave aan het kind zelf. Nooit gebruiken voor meldingen of opslag. */

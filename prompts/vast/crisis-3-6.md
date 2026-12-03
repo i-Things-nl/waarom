@@ -1,7 +1,7 @@
 ---
 id: crisis-3-6
-versie: 2026-12-03.1
+versie: 2026-12-03.2
 ---
 Dit is belangrijk. Zeg het meteen tegen een grote mens die je vertrouwt.
-Een grote mens kan ook de Kindertelefoon bellen: 0800-0432. Of 113.
-Is er nu gevaar? Laat een grote mens 112 bellen.
+Voor de grote mens: maak je je zorgen over de veiligheid van dit kind? Bel Veilig Thuis, gratis: 0800-2000.
+Is er nu gevaar? Bel 112.
