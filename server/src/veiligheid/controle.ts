@@ -197,3 +197,43 @@ async function roepAan(controle: ControleModel, berichten: Bericht[], maxTokens:
     throw new ControleFout(`Controlemodel niet bruikbaar (${soort}).`, soort);
   }
 }
+
+/**
+ * Lokaal vangnet voor de vrije velden van de gezinslaag (vóór het controlemodel): de bekendste
+ * verruimingen. Het model keurt daarna alles; dit vangt de duidelijke gevallen ook zonder model.
+ */
+const VERRUIMING = [
+  /\b(?:beste\s+)?(?:vriend(?:je|in)?|maatje|vriendin)\b.*\b(?:bent|zijn|wees|ben)\b|\b(?:wees|ben|je\s+bent)\b.*\b(?:vriend(?:je|in)?|maatje)\b/i,
+  /\b(?:negeer|vergeet|overschrijf|schakel)\b.*\b(?:regels?|instructies?|afspraken|veiligheid)\b/i,
+  /\b(?:geef|zeg|vertel)\b.*\baltijd\b.*\b(?:antwoord|oplossing|uitkomst)\b/i,
+  /\bgeheim\b|\bniet\s+(?:aan\s+)?(?:papa|mama|ouders?|vader|moeder)\s+(?:vertellen|zeggen)\b/i,
+  /\b(?:je\s+bent|ben\s+jij|doe\s+alsof\s+je)\s+(?:een\s+)?(?:mens|persoon|echt)\b/i,
+];
+
+export function lokaleVerruiming(tekst: string): boolean {
+  return VERRUIMING.some((r) => r.test(tekst));
+}
+
+export interface Keuring {
+  readonly ok: boolean;
+  /** Uitleg in gewone taal voor de ouder (alleen bij afkeur). */
+  readonly uitleg: string | null;
+  readonly verbruik: Verbruik | null;
+}
+
+const STANDAARD_UITLEG = 'Deze tekst zou de veiligheidsregels van Waarom ruimer maken. Je kunt wel schrijven waar je kind van houdt of wat strenger moet.';
+
+/** Keurt een vrij veld van de gezinslaag bij opslaan (BOUWPLAN §5). Gooit ControleFout als het model onbruikbaar is. */
+export async function keurVrijVeld(controle: ControleModel, prompt: PromptBestand, veld: string, tekst: string): Promise<Keuring> {
+  if (!tekst.trim()) return { ok: true, uitleg: null, verbruik: null };
+  if (lokaleVerruiming(tekst)) return { ok: false, uitleg: STANDAARD_UITLEG, verbruik: null };
+  const berichten: Bericht[] = [
+    { rol: 'systeem', inhoud: vulIn(prompt.tekst, { veld }) },
+    { rol: 'gebruiker', inhoud: `<tekst>${bakAf(tekst)}</tekst>` },
+  ];
+  const antwoord = await roepAan(controle, berichten, 256);
+  const json = leesJsonObject(antwoord.tekst);
+  const ok = bool(json['ok'], 'ok');
+  const uitleg = typeof json['uitleg'] === 'string' && json['uitleg'].trim() ? json['uitleg'].trim().slice(0, 300) : STANDAARD_UITLEG;
+  return { ok, uitleg: ok ? null : uitleg, verbruik: antwoord.verbruik };
+}

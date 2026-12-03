@@ -49,6 +49,7 @@ export interface Prompts {
   readonly vast: Readonly<Record<VasteTekstId, PromptBestand>>;
   readonly controleInvoer: PromptBestand;
   readonly controleUitvoer: PromptBestand;
+  readonly controleGezinslaag: PromptBestand;
 }
 
 function leesBestand(map: string, relatief: string): PromptBestand {
@@ -84,6 +85,7 @@ export function laadPrompts(map: string = STANDAARD_PROMPTMAP): Prompts {
     vast,
     controleInvoer: leesBestand(map, 'controle/invoer.md'),
     controleUitvoer: leesBestand(map, 'controle/uitvoer.md'),
+    controleGezinslaag: leesBestand(map, 'controle/gezinslaag.md'),
   };
 }
 

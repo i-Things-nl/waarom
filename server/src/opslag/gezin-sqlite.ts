@@ -103,7 +103,7 @@ function transactie<T>(db: DatabaseSync, werk: () => T): T {
 }
 
 export function maakOuders(db: DatabaseSync, gezinId: GezinId, tijd: () => string): Ouders {
-  const kolommen = 'id, gezin_id, rol, weergavenaam, gemaakt_op, webauthn_id';
+  const kolommen = 'id, gezin_id, rol, weergavenaam, gemaakt_op, webauthn_id, email';
   const naarOuder = (r: Rij): Ouder => ({
     id: tekst(r, 'id') as OuderId,
     gezinId: tekst(r, 'gezin_id') as GezinId,
@@ -111,6 +111,7 @@ export function maakOuders(db: DatabaseSync, gezinId: GezinId, tijd: () => strin
     weergavenaam: tekst(r, 'weergavenaam'),
     gemaaktOp: tekst(r, 'gemaakt_op'),
     webauthnId: tekstOfNull(r, 'webauthn_id') ?? '',
+    email: tekstOfNull(r, 'email'),
   });
   const naarPasskey = (r: Rij): Passkey => ({
     credentialId: tekst(r, 'credential_id'),
@@ -163,6 +164,14 @@ export function maakOuders(db: DatabaseSync, gezinId: GezinId, tijd: () => strin
       db.prepare(
         'INSERT INTO passkey (id, gezin_id, ouder_id, credential_id, publieke_sleutel, teller, transports, gemaakt_op) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
       ).run(randomUUID(), gezinId, ouderId, passkey.credentialId, passkey.publiekeSleutel, passkey.teller, JSON.stringify(passkey.transports), tijd());
+    },
+    zetEmail(ouderId, email) {
+      if (email !== null && (email.length > 254 || !/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(email))) throw new OpslagFout('Dat is geen geldig e-mailadres.');
+      try {
+        db.prepare('UPDATE ouder SET email = ? WHERE id = ? AND gezin_id = ?').run(email, ouderId, gezinId);
+      } catch {
+        throw new OpslagFout('Dit e-mailadres is al in gebruik.');
+      }
     },
     passkeys(ouderId) {
       return db
@@ -321,6 +330,9 @@ export function maakVerbruik(db: DatabaseSync, gezinId: GezinId): VerbruikOpslag
         gezinId,
         dag,
       );
+    },
+    verwijderOuderDan(dag) {
+      return Number(db.prepare('DELETE FROM verbruik WHERE gezin_id = ? AND dag < ?').run(gezinId, dag).changes);
     },
     extraVraag(kindId, dag, max) {
       zorgVoorRij(kindId, dag);
@@ -519,6 +531,14 @@ export function maakToegang(db: DatabaseSync, tijd: () => string): Toegang {
     },
     zieApparaat(apparaatId, nu) {
       db.prepare('UPDATE apparaat SET laatst_gezien = ? WHERE id = ?').run(nu, apparaatId);
+    },
+    ruimVerlopenOp(nu) {
+      // Gebruikte codes en uitnodigingen hoeven niet te blijven: hergebruik faalt ook zonder rij.
+      let n = 0;
+      n += Number(db.prepare('DELETE FROM sessie WHERE verloopt_op <= ?').run(nu).changes);
+      n += Number(db.prepare('DELETE FROM uitnodiging WHERE verloopt_op <= ? OR gebruikt_op IS NOT NULL').run(nu).changes);
+      n += Number(db.prepare('DELETE FROM koppelcode WHERE verloopt_op <= ? OR gebruikt_op IS NOT NULL').run(nu).changes);
+      return n;
     },
   };
 }

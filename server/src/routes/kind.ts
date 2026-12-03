@@ -30,7 +30,10 @@ import { hashToken, isTokenVorm, nieuwToken } from '../auth/tokens.js';
 import { maakClientAdres, type ClientAdres } from '../auth/client.js';
 import { maakClientRem, maakRemmer } from '../auth/uitdagingen.js';
 import { lokaalMoment, strengste, toegangVooraf } from '../budget/regels.js';
-import { KluisFout, ontsleutel, ontsleutelTekst, versleutel, versleutelTekst } from '../kluis.js';
+import { KluisFout, ontsleutelTekst, versleutelTekst } from '../kluis.js';
+import { gezinssleutel } from '../opslag/gezinssleutel.js';
+import { geldendeLaag } from '../ouder/laag.js';
+import { metSchoolmodus } from '../ai/gezinslaag.js';
 import type { Logger } from '../logger.js';
 import type { GezinId, GezinOpslag, KindId, Opslag } from '../opslag/types.js';
 import { STEMMEN, type Stem, type Stemmen } from '../spraak/piper.js';
@@ -107,12 +110,20 @@ export function naarUitkomst(r: PijplijnResultaat, toegang: Toegang): Uitkomst {
 }
 
 /** Meta voor de app (AntwoordMeta), of null als er geen leervraag en geen opdracht is. */
-export function naarMeta(r: PijplijnResultaat, groep: string): Record<string, unknown> | null {
+/** "Hoe weet je dat?" volgens de ouderknop: vaak = altijd, soms = elke 2e vraag, zelden = elke 4e. */
+export function hoeWeetJeDatNu(stand: 'vaak' | 'soms' | 'zelden' | undefined, vraagVanVandaag: number): boolean {
+  if (stand === 'vaak') return true;
+  // Niet ingesteld = "soms" (zoals de ouder-UI het toont).
+  const n = stand === 'zelden' ? 4 : 2;
+  return vraagVanVandaag % n === 1;
+}
+
+export function naarMeta(r: PijplijnResultaat, groep: string, metHoe = true): Record<string, unknown> | null {
   const m = r.meta;
   if (!m || (!m.leervraag && !m.opdracht)) return null;
   return {
     leervraag: m.leervraag ?? '',
-    hoeWeetJeDat: { wie: m.wie ?? '', hoe: m.hoe ?? '', anderen: m.anderen ?? '' },
+    hoeWeetJeDat: metHoe ? { wie: m.wie ?? '', hoe: m.hoe ?? '', anderen: m.anderen ?? '' } : { wie: '', hoe: '', anderen: '' },
     opdracht: m.opdracht ?? '',
     onderwerpen: m.onderwerp ? [m.onderwerp.slice(0, 40)] : [],
     ...(groep === '3-6' && r.ouderTip ? { tipVoorOuder: r.ouderTip } : {}),
@@ -286,16 +297,10 @@ export function kindRoutes({
     }
   });
 
-  /** Gezinssleutel (Thuis): bij het eerste gesprek gemaakt, versleuteld met de serversleutel. */
-  function gezinssleutel(g: GezinOpslag): Uint8Array | undefined {
-    const gs = g.gesprekken;
-    if (!gs) return undefined;
-    const context = `gezinssleutel|${g.gezinId}`;
-    if (!gs.sleutel()) gs.zetSleutelAlsLeeg(versleutel(serversleutel, randomBytes(32), context));
-    const blob = gs.sleutel();
-    if (!blob) return undefined;
+  /** Gezinssleutel (Thuis); undefined als hij niet te openen is (andere serversleutel?). */
+  function sleutelVan(g: GezinOpslag): Uint8Array | undefined {
     try {
-      return ontsleutel(serversleutel, blob, context);
+      return gezinssleutel(g, serversleutel);
     } catch (fout) {
       if (fout instanceof KluisFout) logger.fout('gezinssleutel niet te openen (andere serversleutel?)', {});
       return undefined;
@@ -332,7 +337,7 @@ export function kindRoutes({
     const koppeling = k.geweigerd ? undefined : ai?.(k.gezinId);
 
     // Gesprek: Thuis uit de database (G1/R4); Partner tot M7 alleen kind-beurten van de tablet (H2).
-    const sleutel = opslag.modus === 'thuis' ? gezinssleutel(g) : undefined;
+    const sleutel = opslag.modus === 'thuis' ? sleutelVan(g) : undefined;
     const uitDb = sleutel ? gesprekUitDb(g, kind.id, sleutel) : undefined;
     let gesprek: GesprekBeurt[] = uitDb?.beurten ?? [];
     if (opslag.modus === 'partner' && Array.isArray(body?.['gesprek'])) {
@@ -359,6 +364,8 @@ export function kindRoutes({
     const afh: PijplijnAfhankelijkheden = toegang.soort === 'ok' && koppeling ? { ...koppeling, prompts } : zonderAi(prompts);
     const inst = g.instellingen.haal(kind.id);
     const ouders = typeof inst['ouders'] === 'string' && inst['ouders'] ? inst['ouders'] : undefined;
+    // Gezinslaag: per instelling de strengste van alle ouders; schoolmodus op schooltijd (M4).
+    const laag = metSchoolmodus(geldendeLaag(g.instellingen, kind.id), moment);
 
     // Doorstromen: de uitkomst pas als de eerste AI-zin er is (of de pijplijn klaar is).
     const encoder = new TextEncoder();
@@ -405,6 +412,7 @@ export function kindRoutes({
           kindNaam: kind.bijnaam,
           ...(ouders ? { ouders } : {}),
           ...(uitDb ? { alGemeld: uitDb.alGemeld } : {}),
+          instellingen: laag,
           vraag: tekst,
           gesprek,
           profiel: { namen: [kind.bijnaam] },
@@ -456,7 +464,7 @@ export function kindRoutes({
         schrijf(u);
         if (u.soort === 'antwoord') for (const zin of r.tekst.split(/(?<=[.!?])\s+/).filter(Boolean)) schrijf({ zin });
       }
-      const meta = naarUitkomst(r, toegang).soort === 'antwoord' ? naarMeta(r, kind.leeftijdsgroep) : null;
+      const meta = naarUitkomst(r, toegang).soort === 'antwoord' ? naarMeta(r, kind.leeftijdsgroep, hoeWeetJeDatNu(laag.hoeWeetJeDat, g.verbruik.dag(kind.id, moment.dag).aantalVragen)) : null;
       if (meta) schrijf({ meta });
       schrijf(telling());
       sluit();
