@@ -3,7 +3,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 
-const POORT = 8181;
+// Willekeurige poort per run (doorgegeven aan de workers via de omgeving), zodat runs in
+// verschillende worktrees elkaar niet in de weg zitten. Vast zetten kan met WAAROM_E2E_POORT.
+process.env['WAAROM_E2E_POORT'] ??= String(20000 + Math.floor(Math.random() * 20000));
+const POORT = Number(process.env['WAAROM_E2E_POORT']);
 // Elke run een verse datamap, zodat de rooktest ook de eerste start (sleutel, migraties) dekt.
 const dataMap = process.env['WAAROM_E2E_DATA_MAP'] ?? mkdtempSync(join(tmpdir(), 'waarom-e2e-'));
 process.env['WAAROM_E2E_DATA_MAP'] = dataMap;

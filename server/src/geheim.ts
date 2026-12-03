@@ -4,14 +4,17 @@
  *
  * Fail-closed: is het bestand er wel maar te ruim leesbaar, geen gewoon bestand of van de
  * verkeerde lengte, dan start de server niet. We repareren dat niet stilletjes, want een
- * sleutel die voor anderen leesbaar was, moet de beheerder zelf beoordelen.
+ * sleutel die voor anderen leesbaar was, moet de beheerder zelf beoordelen. Hetzelfde geldt voor
+ * de datamap en de database (bijvoorbeeld na het terugzetten van een back-up).
  */
 import { randomBytes } from 'node:crypto';
-import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, writeSync } from 'node:fs';
+import { closeSync, constants, existsSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 
 export const GEHEIM_BESTAND = 'secret';
 export const GEHEIM_LENGTE = 32;
+/** Bestanden in de datamap die alleen voor de servergebruiker mogen zijn. */
+export const DATABASE_BESTANDEN = ['waarom.db', 'waarom.db-wal', 'waarom.db-shm'] as const;
 
 export class GeheimFout extends Error {
   override readonly name = 'GeheimFout';
@@ -23,17 +26,50 @@ export interface Serversleutel {
   readonly nieuw: boolean;
 }
 
-export function zorgVoorServersleutel(dataMap: string): Serversleutel {
+function rechten(mode: number): string {
+  return (mode & 0o777).toString(8);
+}
+
+/**
+ * Controleert dat de datamap en de databasebestanden alleen voor de servergebruiker zijn.
+ * Maakt een ontbrekende datamap aan met rechten 700.
+ */
+export function controleerDataMap(dataMap: string): void {
   mkdirSync(dataMap, { recursive: true, mode: 0o700 });
+  const map = lstatSync(dataMap);
+  if (!map.isDirectory()) throw new GeheimFout(`${dataMap} is geen map. Waarom start niet.`);
+  if ((map.mode & 0o077) !== 0) {
+    throw new GeheimFout(
+      `De datamap ${dataMap} heeft rechten ${rechten(map.mode)}; dat moet 700 zijn. ` +
+        `Zet de rechten met: chmod 700 ${dataMap}`,
+    );
+  }
+  for (const naam of DATABASE_BESTANDEN) {
+    const pad = join(dataMap, naam);
+    if (!existsSync(pad)) continue;
+    const info = lstatSync(pad);
+    if (!info.isFile()) throw new GeheimFout(`${pad} is geen gewoon bestand. Waarom start niet.`);
+    if ((info.mode & 0o077) !== 0) {
+      throw new GeheimFout(
+        `${pad} heeft rechten ${rechten(info.mode)}; dat moet 600 zijn. Zet de rechten met: chmod 600 ${pad}`,
+      );
+    }
+  }
+}
+
+export function zorgVoorServersleutel(dataMap: string): Serversleutel {
+  controleerDataMap(dataMap);
   const pad = join(dataMap, GEHEIM_BESTAND);
 
   try {
-    // O_EXCL: faalt als het bestand al bestaat, zodat een bestaande sleutel nooit wordt overschreven.
+    // O_EXCL: faalt als het bestand al bestaat (ook als het een symbolische link is), zodat een
+    // bestaande sleutel nooit wordt overschreven.
     const fd = openSync(pad, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600);
     try {
       const sleutel = randomBytes(GEHEIM_LENGTE);
       writeSync(fd, sleutel);
-      // mode bij open wordt door umask beperkt maar nooit verruimd; toch expliciet controleren.
+      // Naar schijf voordat we verder gaan: een stroomstoring mag geen leeg sleutelbestand achterlaten.
+      fsyncSync(fd);
       if ((fstatSync(fd).mode & 0o077) !== 0) {
         throw new GeheimFout(`${pad} kreeg te ruime rechten bij aanmaken.`);
       }
@@ -45,20 +81,41 @@ export function zorgVoorServersleutel(dataMap: string): Serversleutel {
     if (!(fout instanceof Error) || (fout as NodeJS.ErrnoException).code !== 'EEXIST') throw fout;
   }
 
-  const info = lstatSync(pad);
-  if (!info.isFile()) {
-    throw new GeheimFout(`${pad} is geen gewoon bestand (bijvoorbeeld een symbolische link). Waarom start niet.`);
+  // Openen zonder symbolische links te volgen, en controleren en lezen op dezelfde bestandsdescriptor:
+  // zo kan het bestand tussen controle en lezen niet worden verwisseld.
+  let fd: number;
+  try {
+    fd = openSync(pad, constants.O_RDONLY | constants.O_NOFOLLOW);
+  } catch (fout) {
+    if ((fout as NodeJS.ErrnoException).code === 'ELOOP') {
+      throw new GeheimFout(`${pad} is geen gewoon bestand (een symbolische link). Waarom start niet.`);
+    }
+    throw fout;
   }
-  if ((info.mode & 0o077) !== 0) {
-    const rechten = (info.mode & 0o777).toString(8);
-    throw new GeheimFout(
-      `${pad} heeft rechten ${rechten}; dat moet 600 zijn. Controleer of iemand anders de sleutel heeft kunnen lezen, ` +
-        `en zet daarna de rechten met: chmod 600 ${pad}`,
-    );
+  try {
+    const info = fstatSync(fd);
+    if (!info.isFile()) {
+      throw new GeheimFout(`${pad} is geen gewoon bestand. Waarom start niet.`);
+    }
+    if ((info.mode & 0o077) !== 0) {
+      throw new GeheimFout(
+        `${pad} heeft rechten ${rechten(info.mode)}; dat moet 600 zijn. Controleer of iemand anders de sleutel ` +
+          `heeft kunnen lezen, en zet daarna de rechten met: chmod 600 ${pad}`,
+      );
+    }
+    if (info.size !== GEHEIM_LENGTE) {
+      throw new GeheimFout(`${pad} heeft een onverwachte lengte (${info.size} bytes in plaats van ${GEHEIM_LENGTE}).`);
+    }
+    const sleutel = Buffer.alloc(GEHEIM_LENGTE);
+    let gelezen = 0;
+    while (gelezen < GEHEIM_LENGTE) {
+      const n = readSync(fd, sleutel, gelezen, GEHEIM_LENGTE - gelezen, gelezen);
+      if (n === 0) break;
+      gelezen += n;
+    }
+    if (gelezen !== GEHEIM_LENGTE) throw new GeheimFout(`${pad} kon niet volledig worden gelezen.`);
+    return { sleutel, nieuw: false };
+  } finally {
+    closeSync(fd);
   }
-  const sleutel = readFileSync(pad);
-  if (sleutel.length !== GEHEIM_LENGTE) {
-    throw new GeheimFout(`${pad} heeft een onverwachte lengte (${sleutel.length} bytes in plaats van ${GEHEIM_LENGTE}).`);
-  }
-  return { sleutel, nieuw: false };
 }

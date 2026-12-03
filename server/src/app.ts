@@ -4,12 +4,12 @@
  */
 import { existsSync } from 'node:fs';
 import { serveStatic } from '@hono/node-server/serve-static';
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
+import { routePath } from 'hono/route';
 import { secureHeaders } from 'hono/secure-headers';
 import type { Config } from './config.js';
 import type { Logger } from './logger.js';
 import type { Opslag } from './opslag/index.js';
-import { VERSIE } from './versie.js';
 
 export interface AppAfhankelijkheden {
   readonly config: Pick<Config, 'modus' | 'webMap'>;
@@ -25,18 +25,19 @@ export function webappsVoorModus(modus: Config['modus']): readonly string[] {
 export function maakApp({ config, logger, opslag }: AppAfhankelijkheden): Hono {
   const app = new Hono();
 
-  // Request-log: methode, pad zonder querystring, status, duur. Nooit body, headers of query.
+  // Request-log: methode, routepatroon, status, duur. Nooit het ruwe pad (daar kunnen tokens in
+  // staan, bijvoorbeeld een magic link), nooit body, headers of querystring.
   app.use('*', async (c, next) => {
     const start = performance.now();
     await next();
     const velden = {
       methode: c.req.method,
-      pad: c.req.path,
+      route: logRoute(c),
       status: c.res.status,
       ms: Math.round(performance.now() - start),
     };
     // De healthcheck van Docker loopt elke 30 s; die alleen op debug-niveau loggen.
-    if (c.req.path === '/api/gezondheid' && c.res.ok) logger.debug('verzoek', velden);
+    if (velden.route === '/api/gezondheid' && c.res.ok) logger.debug('verzoek', velden);
     else logger.info('verzoek', velden);
   });
 
@@ -58,7 +59,7 @@ export function maakApp({ config, logger, opslag }: AppAfhankelijkheden): Hono {
         formAction: ["'self'"],
       },
       permissionsPolicy: {
-        // De kind-app heeft de microfoon nodig; verder niets.
+        // Microfoon voor de kind-app; camera voor het scannen van de QR-code (koppelen, M2/M7). Verder niets.
         microphone: ['self'],
         camera: ['self'],
         geolocation: [],
@@ -72,7 +73,8 @@ export function maakApp({ config, logger, opslag }: AppAfhankelijkheden): Hono {
   });
 
   app.get('/api/gezondheid', (c) => {
-    return c.json({ status: 'ok', modus: opslag.modus, versie: VERSIE });
+    // Geen versienummer zonder login (geen fingerprinting); dat komt in de ouderomgeving.
+    return c.json({ status: 'ok', modus: opslag.modus });
   });
 
   app.all('/api/*', (c) => c.json({ fout: 'Niet gevonden.' }, 404));
@@ -102,9 +104,21 @@ export function maakApp({ config, logger, opslag }: AppAfhankelijkheden): Hono {
 
   app.onError((fout, c) => {
     // Alleen het type fout loggen, nooit de melding: daar kan inhoud in zitten.
-    logger.fout('onverwachte fout', { soort: fout.name, pad: c.req.path });
+    logger.fout('onverwachte fout', { soort: fout.name, route: logRoute(c) });
     return c.json({ fout: 'Er ging iets mis.' }, 500);
   });
 
   return app;
+}
+
+/**
+ * Het routepatroon van de handler die antwoordde (bijvoorbeeld `/ouder/login/:token`), nooit het
+ * ruwe pad. Zonder passende handler: `*`.
+ */
+function logRoute(c: Context): string {
+  try {
+    return routePath(c);
+  } catch {
+    return '*';
+  }
 }

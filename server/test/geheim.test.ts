@@ -1,7 +1,7 @@
 import { chmodSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { GEHEIM_LENGTE, GeheimFout, zorgVoorServersleutel } from '../src/geheim.js';
+import { GEHEIM_LENGTE, GeheimFout, controleerDataMap, zorgVoorServersleutel } from '../src/geheim.js';
 import { tijdelijkeMap } from './hulp.js';
 
 describe('serversleutel', () => {
@@ -48,5 +48,22 @@ describe('serversleutel', () => {
     writeFileSync(elders, Buffer.alloc(GEHEIM_LENGTE), { mode: 0o600 });
     symlinkSync(elders, join(map, 'secret'));
     expect(() => zorgVoorServersleutel(map)).toThrow(/geen gewoon bestand/);
+  });
+
+  it('weigert een datamap die voor anderen toegankelijk is', () => {
+    const map = tijdelijkeMap();
+    chmodSync(map, 0o755);
+    expect(() => zorgVoorServersleutel(map)).toThrow(/chmod 700/);
+  });
+
+  it('weigert een database met te ruime rechten (bijv. na terugzetten back-up)', () => {
+    const map = tijdelijkeMap();
+    writeFileSync(join(map, 'waarom.db'), '', { mode: 0o600 });
+    expect(() => controleerDataMap(map)).not.toThrow();
+    chmodSync(join(map, 'waarom.db'), 0o644);
+    expect(() => controleerDataMap(map)).toThrow(/waarom\.db heeft rechten 644/);
+    chmodSync(join(map, 'waarom.db'), 0o600);
+    writeFileSync(join(map, 'waarom.db-wal'), '', { mode: 0o640 });
+    expect(() => controleerDataMap(map)).toThrow(GeheimFout);
   });
 });
