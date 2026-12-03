@@ -56,7 +56,8 @@ export function gezinslaagRoutes(app: Hono<{ Variables: AuthVariabelen }>, h: Ou
     const k = h.kindVan(c);
     if (!k) return h.fout(c, 404, 'Niet gevonden.');
     const eigen = lagenVan(k.g.instellingen, k.kind.id)[c.get('ouder').ouderId] ?? {};
-    const leesgemak = k.g.instellingen.haal(k.kind.id)['leesgemak'] === true;
+    const lg = k.g.instellingen.haal(k.kind.id)['leesgemak'];
+    const leesgemak = typeof lg === 'boolean' ? lg : undefined;
     return c.json(naarUiLaag(k.kind.leeftijdsgroep, eigen, leesgemak));
   });
 

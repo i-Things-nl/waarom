@@ -130,6 +130,9 @@ export function naarMeta(r: PijplijnResultaat, groep: string, metHoe = true): Re
   };
 }
 
+/** Delen van het laatste gesprek: alleen 9–12 en 12+ (jongere kinderen: de ouder ziet het al). */
+export const magDelen = (groep: string): boolean => groep === '9-12' || groep === '12+';
+
 export function kindRoutes({
   opslag,
   logger,
@@ -174,7 +177,7 @@ export function kindRoutes({
     return c.json({ apparaattoken });
   });
 
-  for (const pad of ['/profiel', '/thema', '/intro', '/vraag', '/spraak', '/zin', '/gesprekken']) app.use(pad, vereisApparaat(opslag, nu));
+  for (const pad of ['/profiel', '/thema', '/intro', '/vraag', '/spraak', '/zin', '/gesprekken', '/delen', '/bekeken']) app.use(pad, vereisApparaat(opslag, nu));
 
   type KindCtx = Context<{ Variables: AuthVariabelen }>;
   /** Het kind van deze tablet, of een 403 (ingetrokken, geblokkeerd of kind verwijderd). */
@@ -204,9 +207,36 @@ export function kindRoutes({
       favorieteWerelden: Array.isArray(thema['favorieteWerelden']) ? thema['favorieteWerelden'] : ['ruimte'],
       actieveWereld: typeof thema['actieveWereld'] === 'string' ? thema['actieveWereld'] : 'ruimte',
       eigenKleuren: thema['eigenKleuren'] && typeof thema['eigenKleuren'] === 'object' ? thema['eigenKleuren'] : {},
-      leesgemak: inst['leesgemak'] === true,
+      // Leesgemak: standaard aan voor 6–8 (ontwerp §6.4), tot een ouder het anders zet.
+      leesgemak: typeof inst['leesgemak'] === 'boolean' ? inst['leesgemak'] : kind.leeftijdsgroep === '6-9',
       introGezien: inst['introGezien'] === true,
+      // 9+: deelt het kind het laatste gesprek met de ouders? Een nieuw gesprek begint privé.
+      laatsteGesprekGedeeld: magDelen(kind.leeftijdsgroep) ? (g.gesprekken?.nieuwste(kind.id)?.gedeeld ?? false) : false,
+      // 6–8: heeft een ouder een heel gesprek geopend? Het kind ziet dat (eenmalig, tot bevestigd).
+      bekekenDoorOuder: kind.leeftijdsgroep === '6-9' ? (g.gesprekken?.ongezienBekeken(kind.id) ?? null) : null,
     });
+  });
+
+  /** 9+: "Laat papa en mama mijn laatste gesprek lezen" (aan/uit). */
+  app.put('/delen', async (c) => {
+    const x = kindVan(c);
+    if (!x) return nietGekoppeld(c);
+    const gedeeld = (await leesJson(c))?.['gedeeld'];
+    if (typeof gedeeld !== 'boolean') return c.json({ fout: 'Ongeldig.' }, 400);
+    if (!magDelen(x.kind.leeftijdsgroep) || !x.g.gesprekken) return c.json({ fout: 'Delen is er vanaf 9 jaar.' }, 409);
+    const laatste = x.g.gesprekken.nieuwste(x.kind.id);
+    if (!laatste) return c.json({ fout: 'Er is nog geen gesprek.' }, 409);
+    x.g.gesprekken.zetGedeeld(laatste.id, gedeeld);
+    x.g.wijzigingen.log(gedeeld ? `${x.kind.bijnaam} deelde het laatste gesprek` : `${x.kind.bijnaam} deelt het laatste gesprek niet meer`, { kindId: x.kind.id });
+    return c.json({ gedeeld });
+  });
+
+  /** 6–8: het kind heeft gezien dat een ouder het gesprek las. */
+  app.post('/bekeken', (c) => {
+    const x = kindVan(c);
+    if (!x) return nietGekoppeld(c);
+    x.g.gesprekken?.bevestigBekeken(x.kind.id);
+    return c.json({ ok: true });
   });
 
   app.put('/thema', async (c) => {

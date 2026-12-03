@@ -86,7 +86,7 @@ export function leesUiLaag(body: Record<string, unknown> | undefined): { laag: G
 }
 
 /** Servertype → UI, met de standaardstanden per leeftijd ingevuld. */
-export function naarUiLaag(groep: Leeftijdsgroep, laag: GezinsInstellingen, leesgemak: boolean): UiLaag {
+export function naarUiLaag(groep: Leeftijdsgroep, laag: GezinsInstellingen, leesgemak: boolean | undefined): UiLaag {
   const leermodus = laag.leermodus ?? (groep === '9-12' ? 'hint' : 'antwoord_buiten_huiswerk');
   return {
     lengte: laag.lengte ?? (groep === '3-6' ? 'kort' : 'normaal'),
@@ -98,7 +98,7 @@ export function naarUiLaag(groep: Leeftijdsgroep, laag: GezinsInstellingen, lees
     overKind: laag.overMijnKind ?? '',
     afspraken: laag.gezinsafspraken ?? '',
     schoolmodus: laag.schoolmodus ?? false,
-    leesgemak,
+    leesgemak: leesgemak ?? groep === '6-9',
   };
 }
 

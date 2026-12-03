@@ -12,6 +12,7 @@
  * dat gezin opgezocht; van een ander gezin is het "niet gevonden".
  */
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
+import { dashboardRoutes, kindKort, openMeldingen } from './ouder-dashboard.js';
 import { gezinslaagRoutes, type GezinslaagAfhankelijkheden } from './ouder-gezinslaag.js';
 import { csrf, leesJson, vereisOuder, vereisRol, type AuthVariabelen } from '../auth/sessie.js';
 import { hashToken, nieuwToken } from '../auth/tokens.js';
@@ -78,6 +79,16 @@ function leesRegel(body: Record<string, unknown> | undefined) {
   return { vragenPerDag: v, maxMaandMicroEur: e === null ? null : Math.round(e * 1_000_000), tijden };
 }
 
+/** AI-koppeling voor de gezinskop (M4). `laag-tegoed` zet de tegoedcontrole (nachtelijke taak). */
+export function aiStatus(g: GezinOpslag, nu: Date): { status: 'geen' | 'actief' | 'weg' | 'laag-tegoed'; limietEuro: number | null; vervaltOp: string | null } {
+  const k = g.koppelingen.actief();
+  if (!k) return { status: 'geen', limietEuro: null, vervaltOp: null };
+  const limietEuro = k.limietMicroEur === null ? null : Math.round(k.limietMicroEur / 10_000) / 100;
+  if (k.vervaltOp && Date.parse(k.vervaltOp) <= nu.getTime()) return { status: 'weg', limietEuro, vervaltOp: k.vervaltOp };
+  const laag = g.gezinInstellingen.haal()['tegoedLaag'] === true;
+  return { status: laag ? 'laag-tegoed' : 'actief', limietEuro, vervaltOp: k.vervaltOp };
+}
+
 /** Euro met 4 decimalen: een vraag kost vaak minder dan een cent. */
 const euro = (micro: number) => Math.round(micro / 100) / 10_000;
 
@@ -100,11 +111,16 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4 }: OuderAfhankeli
   app.get('/gezin', (c) => {
     const g = gezin(c);
     const ik = g.ouders.haal(c.get('ouder').ouderId);
+    const namen = new Map(g.kinderen.lijst().map((k) => [k.id as string, k.bijnaam]));
     return c.json({
       naam: g.gezin.naam,
       ikBen: ik ? persoon(ik) : null,
       ouders: g.ouders.lijst().map(persoon),
-      kinderen: g.kinderen.lijst().map((k) => ({ id: k.id, bijnaam: k.bijnaam, groep: GROEP_NAAR_UI[k.leeftijdsgroep], leeftijd: null, meldingen: 0 })),
+      kinderen: g.kinderen.lijst().map((k) => kindKort(g, k, nu())),
+      ai: aiStatus(g, nu()),
+      toestemmingVersie: typeof g.gezinInstellingen.haal()['toestemmingVersie'] === 'string' ? g.gezinInstellingen.haal()['toestemmingVersie'] : null,
+      // Zorgmeldingen bovenaan: alleen voor wie inhoud mag zien; zonder inhoud (alleen titel bij niet-generiek).
+      meldingen: ik?.rol === 'verzorger' ? [] : openMeldingen(g, nu()).map((m) => ({ id: m.id, kindId: m.kindId, kindBijnaam: namen.get(m.kindId) ?? '', tijd: m.tijd, ernst: m.ernst, titel: null })),
     });
   });
 
@@ -240,11 +256,6 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4 }: OuderAfhankeli
     });
   });
 
-  /** Inhoud (M3/M4 vult dit): alleen beheerder en ouder, nooit de verzorger. */
-  app.get('/kinderen/:kindId/gesprekken', inhoud, (c) => {
-    if (!kindVan(c)) return fout(c, 404, 'Niet gevonden.');
-    return c.json({ gesprekken: [] });
-  });
 
   app.get('/ouders', (c) => c.json({ ouders: gezin(c).ouders.lijst().map(persoon) }));
 
@@ -279,6 +290,7 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4 }: OuderAfhankeli
   const hulp: OuderHulp = { opslag, origin, tijdzone, nu, gezin, kindVan, log, fout, inhoud, beheer };
   if (m4) {
     gezinslaagRoutes(app, hulp, m4);
+    dashboardRoutes(app, hulp, m4);
   }
 
   app.get('/wijzigingen', (c) => {
