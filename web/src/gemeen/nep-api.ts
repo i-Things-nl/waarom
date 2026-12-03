@@ -13,6 +13,10 @@ export interface NepOpties {
   dagBudget: number;
   gebruikt: number;
   introGezien: boolean;
+  /** de ouder las een gesprek (6–8): het kind krijgt één keer de melding */
+  bekeken: boolean;
+  /** `true`: delen weigert */
+  deelFout: boolean;
   wereld: WereldId;
   favorieten: WereldId[];
   /** pauze tussen gestreamde zinnen (ms) */
@@ -35,6 +39,8 @@ export const STANDAARD_NEP: NepOpties = {
   dagBudget: 5,
   gebruikt: 0,
   introGezien: false,
+  bekeken: false,
+  deelFout: false,
   wereld: 'ruimte',
   favorieten: ['ruimte'],
   zinPauzeMs: 150,
@@ -70,6 +76,8 @@ export function maakNepApi(opties: Partial<NepOpties> = {}): KindApi {
   const o = { ...STANDAARD_NEP, ...opties };
   let gebruikt = o.gebruikt;
   let introGezien = o.introGezien;
+  let gedeeld = false;
+  let bekeken = o.bekeken ? { door: 'Papa', tijd: 'gisteren 19:02' } : null;
   let gekoppeld = !o.ongekoppeld;
   let wisAantal = 0;
   let thema = { favorieteWerelden: o.favorieten, actieveWereld: o.wereld, eigenKleuren: {} as KindProfiel['eigenKleuren'] };
@@ -85,11 +93,23 @@ export function maakNepApi(opties: Partial<NepOpties> = {}): KindApi {
         ouders: 'papa en mama',
         leesgemak: true,
         introGezien,
+        laatsteGesprekGedeeld: gedeeld,
+        bekekenDoorOuder: bekeken,
         ...thema,
       };
     },
     async bewaarThema(t) {
       thema = { ...t };
+    },
+    async deelLaatsteGesprek(nieuw) {
+      await new Promise((r) => setTimeout(r, 30));
+      if (o.deelFout) throw new Error('delen mislukt');
+      gedeeld = nieuw;
+      (globalThis as { __nepGedeeld?: boolean }).__nepGedeeld = nieuw;
+    },
+    async bevestigBekeken() {
+      bekeken = null;
+      (globalThis as { __nepBekekenBevestigd?: boolean }).__nepBekekenBevestigd = true;
     },
     async markeerIntroGezien() {
       introGezien = true;

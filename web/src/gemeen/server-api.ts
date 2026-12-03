@@ -63,7 +63,9 @@ export function maakServerApi(o: ServerApiOpties = {}): KindApi & { spraak: WebS
     const res = await doeFetch(`${basis}/profiel`, { headers: kop() });
     if (res.status === 401 || res.status === 403) throw new NietGekoppeld();
     if (!res.ok) throw new Error(`profiel: HTTP ${res.status}`);
-    return (await res.json()) as KindProfiel;
+    const p = (await res.json()) as KindProfiel;
+    // een oudere server stuurt deze velden niet mee: veilige standaard (privé, niets te melden)
+    return { ...p, laatsteGesprekGedeeld: p.laatsteGesprekGedeeld ?? false, bekekenDoorOuder: p.bekekenDoorOuder ?? null };
   }
 
   async function vraag(tekst: string): Promise<VraagUitkomst> {
@@ -164,6 +166,8 @@ export function maakServerApi(o: ServerApiOpties = {}): KindApi & { spraak: WebS
     bewaarThema: (t) => verwacht(doeFetch(`${basis}/thema`, { method: 'PUT', ...json(t) }), 'thema'),
     markeerIntroGezien: () => verwacht(doeFetch(`${basis}/intro`, { method: 'POST', ...json({}) }), 'intro'),
     wisGesprekken: () => verwacht(doeFetch(`${basis}/gesprekken`, { method: 'DELETE', headers: kop() }), 'wissen'),
+    deelLaatsteGesprek: (gedeeld) => verwacht(doeFetch(`${basis}/delen`, { method: 'PUT', ...json({ gedeeld }) }), 'delen'),
+    bevestigBekeken: () => verwacht(doeFetch(`${basis}/bekeken`, { method: 'POST', ...json({}) }), 'bekeken'),
     spraak,
   };
 }

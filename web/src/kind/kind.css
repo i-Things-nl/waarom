@@ -134,6 +134,8 @@ button:focus-visible { outline: 4px solid var(--w-text); outline-offset: 3px; }
 .wis-melding { margin: 0 0 8px; font-size: 24px; font-weight: 800; }
 .vol { position: relative; }
 .wis-modaal { position: absolute; inset: 0 0 -120px 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: rgba(8, 8, 24, 0.7); }
+.klein-uitleg { display: block; margin-top: 6px; font-size: 18px; font-weight: 700; opacity: 0.85; }
+.melding-modaal { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; background: rgba(8, 8, 24, 0.7); }
 .wis-kaart { width: 860px; padding: 40px 48px; display: flex; flex-direction: column; gap: 20px; }
 .wis-kaart p { margin: 0; font-size: 30px; font-weight: 800; line-height: 1.35; }
 .kt .n { white-space: nowrap; }

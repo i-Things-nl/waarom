@@ -12,7 +12,7 @@ import { KindApp } from './KindApp.tsx';
 // van de nep-parameters hieronder heeft (?nep=crisis&leeftijd=3-5&intro=over …): ontwerp-e2e en demo's. Echte
 // tablets krijgen nooit een querystring (de koppellink gebruikt #koppel=), en de nep raakt de server niet.
 const q = new URLSearchParams(location.search);
-const NEP_PARAMS = ['nep', 'leeftijd', 'dagbudget', 'gebruikt', 'intro', 'pauze', 'denk', 'metaMs', 'ongekoppeld', 'wisfout', 'herkend', 'mic', 'woord', 'haal', 'zin'];
+const NEP_PARAMS = ['bekeken', 'deelfout', 'nep', 'leeftijd', 'dagbudget', 'gebruikt', 'intro', 'pauze', 'denk', 'metaMs', 'ongekoppeld', 'wisfout', 'herkend', 'mic', 'woord', 'haal', 'zin'];
 const metNep = NEP_PARAMS.some((p) => q.has(p));
 const getal = (naam: string, standaard: number) => {
   const n = Number(q.get(naam));
@@ -31,6 +31,8 @@ const nepApi = () => maakNepApi({
   ongekoppeld: q.get('ongekoppeld') === '1',
   wisFout: q.get('wisfout') === '1',
   metaLeeg: q.get('meta') === 'leeg',
+  bekeken: q.get('bekeken') === '1',
+  deelFout: q.get('deelfout') === '1',
 });
 const herkend = q.has('herkend') ? q.getAll('herkend') : ['Waarom is de lucht blauw?'];
 // `?mic=echt`: de echte opname en het echte afspelen in de browser (MediaRecorder, Web Audio), met een nep-server

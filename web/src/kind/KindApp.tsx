@@ -323,6 +323,11 @@ export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
           ouders={ouders}
           onTerug={() => dispatch({ t: 'terug' })}
           onLeesVoor={() => void spraak.leesVoor(`Wat zien ${ouders}?`, { langzaam: false })}
+          gedeeld={s.gedeeld}
+          onDeel={async (aan) => {
+            await api.deelLaatsteGesprek(aan);
+            dispatch({ t: 'gedeeld', aan });
+          }}
           onWis={async () => {
             await api.wisGesprekken();
             spraak.stopVoorlezen();
@@ -352,6 +357,16 @@ export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
           onTerug={() => dispatch({ t: 'naarStart' })}
           onLeesVoor={() => void spraak.leesVoor(s.crisisTekst ? s.crisisTekst.replace(/\n+/g, ' ') : s.leeftijd === '3-5' ? T.crisis.jong : T.crisis.regels.join(' '), { langzaam: false })}
         />
+      )}
+
+      {s.scherm === 'start' && s.bekeken && (
+        <div class="melding-modaal" role="dialog" aria-modal="true" data-testid="bekeken-melding">
+          <div class="kaart wis-kaart" style={{ alignItems: 'flex-start' }}>
+            <p><b>{T.bekeken.tekst(s.bekeken.door)}</b></p>
+            <p style={{ fontSize: '24px' }}>{s.bekeken.tijd} · {T.bekeken.uitleg}</p>
+            <button type="button" class="knop prim" data-testid="bekeken-ok" style={{ height: '112px', padding: '0 56px', fontSize: '28px' }} onClick={() => { dispatch({ t: 'bekekenGezien' }); void api.bevestigBekeken().catch(() => undefined); }}>{T.bekeken.ok}</button>
+          </div>
+        </div>
       )}
 
       {s.scherm === 'koppelen' && <Koppelen reden={s.koppel} onOpnieuw={() => zetLaadPoging((n) => n + 1)} />}

@@ -420,3 +420,42 @@ test('afgerond met 1 vraag per dag zegt "1 vraag", niet "1 vragen"', async ({ pa
   await page.getByTestId('klaar-voor-vandaag').click();
   await expect(page.getByTestId('scherm-afgerond')).toContainText('Morgen kun je weer 1 vraag stellen.');
 });
+
+test('"Jij bepaalt": laatste gesprek delen is aan/uit, alleen vanaf 9, standaard privé', async ({ page }) => {
+  await open(page, 'leeftijd=9-11');
+  await page.getByTestId('tegel-ouders').click();
+  await expect(page.getByTestId('deel-blok')).toHaveAttribute('data-gedeeld', 'nee');
+  await expect(page.getByTestId('deel-uitleg')).toContainText('Standaard is je gesprek privé');
+  await controleerTikdoelen(page);
+  await page.getByTestId('deel-tegel').click();
+  await expect(page.getByTestId('deel-blok')).toHaveAttribute('data-gedeeld', 'ja');
+  await expect(page.getByTestId('deel-tegel')).toContainText('mogen mijn laatste gesprek lezen');
+  expect(await page.evaluate(() => (globalThis as { __nepGedeeld?: boolean }).__nepGedeeld)).toBe(true);
+  await page.getByTestId('deel-tegel').click();
+  await expect(page.getByTestId('deel-blok')).toHaveAttribute('data-gedeeld', 'nee');
+  expect(await page.evaluate(() => (globalThis as { __nepGedeeld?: boolean }).__nepGedeeld)).toBe(false);
+  // niet bij 6–8
+  await page.goto('/kind/?intro=over&zin=60&pauze=30&leeftijd=6-8');
+  await page.getByTestId('tegel-ouders').click();
+  await expect(page.getByTestId('deel-blok')).toHaveCount(0);
+});
+
+test('delen mislukt: eerlijke melding en de stand blijft privé', async ({ page }) => {
+  await open(page, 'leeftijd=12%2B&deelfout=1');
+  await page.getByTestId('tegel-ouders').click();
+  await page.getByTestId('deel-tegel').click();
+  await expect(page.getByTestId('deel-fout')).toBeVisible();
+  await expect(page.getByTestId('deel-blok')).toHaveAttribute('data-gedeeld', 'nee');
+});
+
+test('6–8: "papa heeft je gesprek gelezen" komt één keer en wordt bevestigd', async ({ page }) => {
+  await open(page, 'bekeken=1');
+  await expect(page.getByTestId('bekeken-melding')).toContainText('Papa heeft je laatste gesprek gelezen.');
+  await expect(page.getByTestId('bekeken-melding')).toContainText('gisteren 19:02');
+  await controleerTikdoelen(page);
+  await page.getByTestId('bekeken-ok').click();
+  await expect(page.getByTestId('bekeken-melding')).toHaveCount(0);
+  expect(await page.evaluate(() => (globalThis as { __nepBekekenBevestigd?: boolean }).__nepBekekenBevestigd)).toBe(true);
+  // de microfoon is weer bruikbaar
+  await expect(page.getByTestId('mic-knop')).toBeVisible();
+});

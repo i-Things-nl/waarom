@@ -278,6 +278,27 @@ export function Kleuren(p: {
   );
 }
 
+/** "Jij bepaalt" (9–11/12+): het laatste gesprek wel of niet met de ouders delen. Privé is de standaard. */
+function DeelBlok(p: { ouders: string; gedeeld: boolean; onDeel: (aan: boolean) => Promise<void> }): JSX.Element {
+  const [bezig, zetBezig] = useState(false);
+  const [fout, zetFout] = useState(false);
+  const wissel = () => {
+    zetBezig(true);
+    zetFout(false);
+    p.onDeel(!p.gedeeld).then(() => zetBezig(false), () => { zetBezig(false); zetFout(true); });
+  };
+  const naam = p.ouders.charAt(0).toUpperCase() + p.ouders.slice(1);
+  return (
+    <div data-testid="deel-blok" data-gedeeld={p.gedeeld ? 'ja' : 'nee'}>
+      {fout && <p class="wis-melding" data-testid="deel-fout">{T.deel.fout}</p>}
+      <button type="button" class={p.gedeeld ? 'knop prim wis-tegel' : 'knop rand wis-tegel'} data-testid="deel-tegel" aria-pressed={p.gedeeld} disabled={bezig} style={{ height: '112px', padding: '0 28px', fontSize: '24px' }} onClick={wissel}>
+        {p.gedeeld ? T.deel.aan.replace('Papa en mama', naam) : T.deel.uit.replace('papa en mama', p.ouders)}
+      </button>
+      <span class="klein-uitleg" data-testid="deel-uitleg">{p.gedeeld ? T.deel.uitleg : T.deel.uitlegUit}</span>
+    </div>
+  );
+}
+
 type WisStap = 'rust' | 'vraag' | 'bezig' | 'klaar' | 'fout';
 
 /** "Wis mijn gesprekken" (vanaf 6–8): altijd met bevestiging, en eerlijk over wat de ouders wel en niet zien. */
@@ -315,7 +336,7 @@ function WisBlok(p: { onWis: () => Promise<void> }): JSX.Element {
   );
 }
 
-export function Ouders(p: { leeftijd: Leeftijdsgroep; ouders: string; onTerug: () => void; onLeesVoor: () => void; onWis: () => Promise<void> }): JSX.Element {
+export function Ouders(p: { leeftijd: Leeftijdsgroep; ouders: string; gedeeld: boolean; onTerug: () => void; onLeesVoor: () => void; onWis: () => Promise<void>; onDeel: (aan: boolean) => Promise<void> }): JSX.Element {
   const jong = p.leeftijd === '3-5';
   const groot = p.leeftijd === '9-11' || p.leeftijd === '12+';
   const kop = `Wat zien ${p.ouders}?`;
@@ -351,8 +372,14 @@ export function Ouders(p: { leeftijd: Leeftijdsgroep; ouders: string; onTerug: (
                 <span class="chip zacht"><Oog grootte={34} dikte={2.2} />{T.ouders.voorbeeld}</span>
               </div>
             )}
-            <WisBlok onWis={p.onWis} />
+            {!groot && <WisBlok onWis={p.onWis} />}
           </div>
+        </div>
+      )}
+      {groot && (
+        <div class="oraster" data-testid="jij-bepaalt">
+          <DeelBlok ouders={p.ouders} gedeeld={p.gedeeld} onDeel={p.onDeel} />
+          <WisBlok onWis={p.onWis} />
         </div>
       )}
       <div class="obrede" data-testid="zorg-uitleg">
