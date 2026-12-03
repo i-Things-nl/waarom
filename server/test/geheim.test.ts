@@ -66,4 +66,11 @@ describe('serversleutel', () => {
     writeFileSync(join(map, 'waarom.db-wal'), '', { mode: 0o640 });
     expect(() => controleerDataMap(map)).toThrow(GeheimFout);
   });
+
+  it('noemt het duidelijk als de datamap een symbolische link is', () => {
+    const echt = tijdelijkeMap();
+    const link = join(tijdelijkeMap(), 'data');
+    symlinkSync(echt, link);
+    expect(() => zorgVoorServersleutel(link)).toThrow(/symbolische link/);
+  });
 });

@@ -14,8 +14,14 @@ import { MigratieFout, OpslagFout } from './opslag/index.js';
 
 export type FoutLogger = (bericht: string, velden: LogVelden) => void;
 
+const VEILIGE_NAAM = /^[A-Za-z][A-Za-z0-9_]{0,39}$/;
+
+/**
+ * Het soort fout, veilig om te loggen. `name` kan door een bibliotheek dynamisch gezet zijn;
+ * alleen een korte identifier komt door, anders `Error`.
+ */
 export function soortFout(fout: unknown): string {
-  if (fout instanceof Error) return fout.name || 'Error';
+  if (fout instanceof Error) return VEILIGE_NAAM.test(fout.name) ? fout.name : 'Error';
   return typeof fout;
 }
 

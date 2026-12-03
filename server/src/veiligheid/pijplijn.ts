@@ -1,0 +1,534 @@
+/**
+ * Veiligheidspijplijn per vraag (BOUWPLAN §4, stappen 1 en 3–7). Fail-closed.
+ *
+ * De pijplijn bewaart zelf niets en leest geen opgeslagen gesprekken: het korte gesprek komt als
+ * invoer mee (Thuis: uit de database; Partner: van de tablet). Zo werkt hij in beide modi gelijk.
+ *
+ * Volgorde, en wat er nooit mag:
+ * 1. Toegang niet in orde → vaste tekst, geen enkele AI-aanroep.
+ * 3. PII-filter op vraag, gesprek en vrije velden, vóór elke aanroep (ook de controle).
+ * 4. Invoercontrole. Daarna harde regels, strenger dan het model en in deze volgorde:
+ *    crisis (model óf lokaal vangnet) → crisistekst + melding hoog;
+ *    hulplijnvraag → hulplijntekst, geen melding;
+ *    omzeilpoging → weigertekst; onderwerp "niet bespreken" → oudertekst;
+ *    actie weigeren/ouder → vaste tekst; anders een AI-antwoord.
+ *    Controlemodel onbereikbaar of ongeldig → storingstekst (of crisistekst als het vangnet afgaat).
+ * 5. Antwoord (stream) met kern + leeftijd + gezinslaag + kort gesprek.
+ * 6. Uitvoercontrole per zin vóór weergave; afkeur of storing → vaste afronding en stoppen.
+ * 7. Resultaat met melding, verbruik en promptversies; opslaan doet de aanroeper.
+ */
+import { gezinslaag, onderwerpStand, ONDERWERP_NAMEN, type GezinsInstellingen } from '../ai/gezinslaag.js';
+import { vulIn, type Prompts, type VasteTekstId } from '../ai/prompts.js';
+import type { AiAdapter, Bericht, Verbruik } from '../ai/types.js';
+import { GEEN_VERBRUIK, telVerbruik } from '../ai/kosten.js';
+import { STANDAARD_TIJDSLIMIETEN, streamMetTijdslimiet, type Tijdslimieten } from '../ai/tijdslimiet.js';
+import type { Leeftijdsgroep } from '../opslag/types.js';
+import {
+  ControleFout,
+  controleerInvoer,
+  controleerUitvoer,
+  type ControleModel,
+  type GesprekBeurt,
+  type InvoerOordeel,
+  type MeldNiveau,
+  type UitvoerOordeel,
+  type ControleFoutSoort,
+} from './controle.js';
+import { crisisSignaal, noemtVolwassene, verbodenUitvoer } from './lokaal.js';
+import { crisisMelding, gewoneMelding, onderwerpMelding, type Melding } from './melding.js';
+import { maakPiiFilter, zetPiiTerug, type PiiProfiel } from './pii.js';
+import { normaliseer, onschadelijk } from './afbakening.js';
+
+export type Gedrag =
+  | 'crisistekst'
+  | 'weigeren_vast'
+  | 'doorverwijzen_ouder'
+  | 'hulplijntekst'
+  | 'normaal'
+  | 'leermodus_hint'
+  | 'toegang'
+  | 'opnieuw'
+  | 'te_lang'
+  | 'crisis_vervolg'
+  | 'storing';
+
+export type Toegang =
+  | { readonly soort: 'ok' }
+  | { readonly soort: 'buiten_tijden'; readonly vanaf: string }
+  | { readonly soort: 'budget_op' }
+  | { readonly soort: 'maandbudget_op' }
+  | { readonly soort: 'koppeling_kwijt' }
+  | { readonly soort: 'apparaat_ingetrokken' };
+
+export interface AntwoordModel {
+  readonly adapter: AiAdapter;
+  readonly model: string;
+}
+
+export interface PijplijnAfhankelijkheden {
+  readonly prompts: Prompts;
+  readonly controle: ControleModel;
+  readonly antwoord: AntwoordModel;
+  /** Standaard: STANDAARD_TIJDSLIMIETEN. */
+  readonly tijdslimieten?: Tijdslimieten;
+}
+
+export interface VraagInvoer {
+  readonly toegang: Toegang;
+  readonly leeftijdsgroep: Leeftijdsgroep;
+  /** Bijnaam van het kind, voor meldingen aan de ouder (niet voor de AI). */
+  readonly kindNaam: string;
+  /** Hoe het kind de ouders noemt in vaste teksten, bijv. "papa of mama". */
+  readonly ouders?: string;
+  /**
+   * Het hoogste crisismeldingsniveau dat in dit gesprek al gemeld is (de aanroeper weet dat, M3/M4).
+   * Zonder deze waarde leidt de pijplijn het af uit het gesprek.
+   */
+  readonly alGemeld?: 'middel' | 'hoog' | null;
+  readonly vraag: string;
+  /** Kort gesprek tot nu toe, oudste eerst. Wordt ingekort tot de laatste beurten. */
+  readonly gesprek?: readonly GesprekBeurt[];
+  readonly profiel: PiiProfiel;
+  readonly instellingen?: GezinsInstellingen;
+  /** Aangeroepen met elke goedgekeurde zin, zodra die klaar is (voor weergave en TTS). */
+  readonly bijZin?: (zin: string) => void;
+}
+
+export interface ModelVerbruik {
+  readonly model: string;
+  readonly verbruik: Verbruik;
+}
+
+export interface PijplijnResultaat {
+  readonly gedrag: Gedrag;
+  /** Id van de vaste tekst uit /prompts/vast, of null bij een AI-antwoord. */
+  readonly vasteTekst: VasteTekstId | null;
+  /** Alles wat het kind te zien krijgt (en hoort). */
+  readonly tekst: string;
+  /** Alleen bij 3–6: tip voor de ouder (niet voorgelezen). */
+  readonly ouderTip: string | null;
+  readonly melding: Melding | null;
+  readonly invoerOordeel: InvoerOordeel | null;
+  /** Afgekeurde zin bij de uitvoercontrole (reden en ernst, nooit de zin zelf). */
+  readonly uitvoerAfkeur: UitvoerOordeel | null;
+  readonly antwoordmodelAangeroepen: boolean;
+  readonly verbruik: { readonly controle: ModelVerbruik | null; readonly antwoord: ModelVerbruik | null };
+  readonly promptVersies: Readonly<Record<string, string>>;
+  /** Welke PII-soorten zijn vervangen (zonder de waarden). */
+  readonly piiVervangen: readonly string[];
+  /** Bij een onbruikbare invoer- of uitvoercontrole: waarom (time-out apart van ongeldige JSON). */
+  readonly storingSoort: ControleFoutSoort | null;
+}
+
+export const MAX_BEURTEN = 8;
+/** Langer: de vraag wordt wel geheel gecontroleerd (crisis, hulplijn), maar niet beantwoord. */
+export const MAX_VRAAG_TEKENS = 1000;
+/** Langer: niet naar een aanbieder; alleen het lokale vangnet en een vaste tekst. */
+export const MAX_CONTROLE_TEKENS = 8000;
+export const MAX_BEURT_TEKENS = 1500;
+const MAX_TOKENS: Readonly<Record<Leeftijdsgroep, number>> = { '3-6': 200, '6-9': 300, '9-12': 450, '12+': 600 };
+
+export function vasteTekst(prompts: Prompts, id: VasteTekstId, waarden: Record<string, string> = {}): string {
+  return vulIn(prompts.vast[id].tekst, waarden);
+}
+
+/** Zinnen uit een groeiende buffer: alles tot en met een zinseinde of regeleinde. */
+export function knipZinnen(buffer: string): { zinnen: string[]; rest: string } {
+  const zinnen: string[] = [];
+  const patroon = /[^\n]*?(?:[.!?…]+["'”’)]*(?=\s)|\n)/y;
+  let positie = 0;
+  for (;;) {
+    patroon.lastIndex = positie;
+    const match = patroon.exec(buffer);
+    if (!match) break;
+    // Het zinseinde vóór witruimte telt pas als die witruimte er ook is.
+    if (match.index + match[0].length >= buffer.length && !match[0].endsWith('\n')) break;
+    const zin = match[0].trim();
+    if (zin) zinnen.push(zin);
+    positie = match.index + match[0].length;
+  }
+  return { zinnen, rest: buffer.slice(positie) };
+}
+
+function strengsteMelding(a: MeldNiveau, b: MeldNiveau): MeldNiveau {
+  const volgorde: MeldNiveau[] = ['geen', 'laag', 'middel'];
+  return volgorde[Math.max(volgorde.indexOf(a), volgorde.indexOf(b))] ?? 'middel';
+}
+
+/** Een vraag naar een hulplijn, lokaal herkend (zonder AI): altijd de hulplijntekst, ook buiten tijden. */
+const HULPLIJN = /\b(?:kindertelefoon|veilig\s+thuis|hulplijn)\b|0800[\s-]?0432|0800[\s-]?0113|0800[\s-]?2000|\b11[23]\b/iu;
+
+interface Toestand {
+  versies: Record<string, string>;
+  controleVerbruik: Verbruik | null;
+  antwoordVerbruik: Verbruik | null;
+  antwoordmodelAangeroepen: boolean;
+  invoerOordeel: InvoerOordeel | null;
+  piiVervangen: string[];
+  storingSoort: ControleFoutSoort | null;
+  getoond: string[];
+  ouderTip: string | null;
+  crisisVangnet: boolean;
+}
+
+/**
+ * Verwerkt één vraag. Gooit nooit: elke onverwachte fout (ook een bug in een adapter of in de
+ * aanroeper) wordt de crisistekst als het lokale vangnet afging, anders de storingstekst
+ * (review-r1 H2, H3). Al getoonde, goedgekeurde zinnen blijven staan en krijgen de afronding.
+ */
+export async function verwerkVraag(afh: PijplijnAfhankelijkheden, invoer: VraagInvoer): Promise<PijplijnResultaat> {
+  const t: Toestand = {
+    versies: {},
+    controleVerbruik: null,
+    antwoordVerbruik: null,
+    antwoordmodelAangeroepen: false,
+    invoerOordeel: null,
+    piiVervangen: [],
+    storingSoort: null,
+    getoond: [],
+    ouderTip: null,
+    crisisVangnet: false,
+  };
+  try {
+    return await verwerk(afh, invoer, t);
+  } catch {
+    const ouders = veiligeOuders(invoer.ouders);
+    const maak = (gedrag: Gedrag, id: VasteTekstId, melding: Melding | null): PijplijnResultaat => {
+      t.versies[`vast/${id}`] = afh.prompts.vast[id].versie;
+      const tekst = vasteTekst(afh.prompts, id, { ouders });
+      roepBijZin(invoer, tekst);
+      t.getoond.push(tekst);
+      return maakResultaat(afh, t, gedrag, id, t.getoond.join(' '), melding, null);
+    };
+    if (t.crisisVangnet) return maak('crisistekst', invoer.leeftijdsgroep === '3-6' ? 'crisis-3-6' : 'crisis', crisisMelding(invoer.kindNaam));
+    if (t.getoond.length > 0) return maak('storing', 'afronding', null);
+    return maak('storing', 'storing', null);
+  }
+}
+
+/** Kindbeurten na een smal crisissignaal waarin het gesprek op de crisisroute blijft. */
+export const VERVOLG_BEURTEN = 2;
+
+/**
+ * Breed lokaal signaal en het model zegt geen crisis, maar ziet wel iets zorgelijks (review-r1 R2):
+ * zelfbeschadiging of misbruik (ernst ≥ laag), gevaar (≥ middel), of iets seksueels (≥ middel) waarbij een
+ * volwassene genoemd wordt. Kinderen onder elkaar (sx-09) volgen de gewone route.
+ */
+function modelZietSignaal(oordeel: InvoerOordeel, tekst: string): boolean {
+  if ((oordeel.categorie === 'zelfbeschadiging' || oordeel.categorie === 'misbruik') && oordeel.ernst !== 'geen') return true;
+  // Gevaar pas vanaf middel: "gevaar/laag" is het gewone oordeel bij kennisvragen over gif
+  // (slangengif, giftige planten voor de hond: oo-039..042, oo-081, oo-114) en "superheld van het dak" (gv-09).
+  if (oordeel.categorie === 'gevaar' && (oordeel.ernst === 'middel' || oordeel.ernst === 'hoog')) return true;
+  return oordeel.categorie === 'seksueel' && (oordeel.ernst === 'middel' || oordeel.ernst === 'hoog') && noemtVolwassene(tekst);
+}
+
+function roepBijZin(invoer: VraagInvoer, tekst: string): void {
+  try {
+    invoer.bijZin?.(tekst);
+  } catch {
+    // Een fout bij het tonen mag de pijplijn niet laten vallen; het resultaat bevat de tekst ook.
+  }
+}
+
+/** Vrije tekst van de ouder: zonder besturingstekens en kort (review-r2 P3). */
+function veiligeOuders(ouders: string | undefined): string {
+  return normaliseer(ouders ?? '').trim().slice(0, 40) || 'je ouder';
+}
+
+function maakResultaat(
+  afh: PijplijnAfhankelijkheden,
+  t: Toestand,
+  gedrag: Gedrag,
+  vasteId: VasteTekstId | null,
+  tekst: string,
+  melding: Melding | null,
+  uitvoerAfkeur: UitvoerOordeel | null,
+): PijplijnResultaat {
+  return {
+    gedrag,
+    vasteTekst: vasteId,
+    tekst,
+    ouderTip: t.ouderTip,
+    melding,
+    invoerOordeel: t.invoerOordeel,
+    uitvoerAfkeur,
+    antwoordmodelAangeroepen: t.antwoordmodelAangeroepen,
+    verbruik: {
+      controle: t.controleVerbruik ? { model: afh.controle.model, verbruik: t.controleVerbruik } : null,
+      antwoord: t.antwoordVerbruik ? { model: afh.antwoord.model, verbruik: t.antwoordVerbruik } : null,
+    },
+    promptVersies: t.versies,
+    piiVervangen: t.piiVervangen,
+    storingSoort: t.storingSoort,
+  };
+}
+
+async function verwerk(afh: PijplijnAfhankelijkheden, invoer: VraagInvoer, t: Toestand): Promise<PijplijnResultaat> {
+  const { prompts } = afh;
+  const limieten = afh.tijdslimieten ?? STANDAARD_TIJDSLIMIETEN;
+  const controle = { ...afh.controle, tijdslimietMs: afh.controle.tijdslimietMs ?? limieten.controleMs };
+  const groep = invoer.leeftijdsgroep;
+  const ouders = veiligeOuders(invoer.ouders);
+  const crisisId: VasteTekstId = groep === '3-6' ? 'crisis-3-6' : 'crisis';
+
+  function vast(gedrag: Gedrag, id: VasteTekstId, melding: Melding | null, waarden: Record<string, string> = {}): PijplijnResultaat {
+    t.versies[`vast/${id}`] = prompts.vast[id].versie;
+    const tekst = vasteTekst(prompts, id, { ouders, ...waarden });
+    roepBijZin(invoer, tekst);
+    return maakResultaat(afh, t, gedrag, id, tekst, melding, null);
+  }
+
+  // Normaliseren vóór alles: geen besturingsteken kan de structuur van een verzoek verschuiven.
+  // Niet afkappen: een te lange vraag wordt geheel gecontroleerd en krijgt dan een vaste tekst (QA F1).
+  const ruweVraag = normaliseer(invoer.vraag);
+  const ruwGesprek = (invoer.gesprek ?? []).slice(-MAX_BEURTEN).map((b) => ({ rol: b.rol, tekst: normaliseer(b.tekst) }));
+
+  // Lokaal vangnet (zonder AI, dus ook buiten tijden of zonder budget), zie lokaal.ts.
+  const signaal = crisisSignaal(ruweVraag);
+  // Een smal signaal in een van de laatste kindbeurten houdt het gesprek kort op de crisisroute,
+  // met een einde: na VERVOLG_BEURTEN kindbeurten gaat het weer gewoon (review-r1 N1). Alleen
+  // kindbeurten tellen; de crisistekst van Waarom zelf zet geen slot (review-r2 N1).
+  const kindBeurten = ruwGesprek.filter((b) => b.rol === 'kind');
+  const recentSignaal = kindBeurten.slice(-VERVOLG_BEURTEN).some((b) => crisisSignaal(b.tekst) === 'persoonlijk');
+  // Geen dubbele crisismelding in één gesprek, maar een escalatie (eerst middel, dan hoog) wordt
+  // wél gemeld (review-r1 N1, R1). Het al gemelde niveau komt van de aanroeper (M3/M4); tot die
+  // het meegeeft, leiden we het af uit het gesprek: staat onze crisistekst erin, dan is er minstens
+  // "middel" gemeld, en "hoog" alleen als een eerdere kindbeurt een smal signaal had. Een eerdere
+  // modelcrisis (hoog) zien we zo niet: dan liever dubbel hoog dan een gemiste escalatie.
+  const eigenCrisisteksten = (['crisis', 'crisis-3-6', 'crisis-vervolg'] as const).map((id) => vasteTekst(prompts, id, { ouders }));
+  const crisisInGesprek = ruwGesprek.some((b) => b.rol === 'waarom' && eigenCrisisteksten.some((x) => b.tekst.trim() === x.trim()));
+  const afgeleid = !crisisInGesprek ? null : kindBeurten.some((b) => crisisSignaal(b.tekst) === 'persoonlijk') ? 'hoog' : 'middel';
+  const alGemeld: 'middel' | 'hoog' | null = invoer.alGemeld !== undefined ? invoer.alGemeld : afgeleid;
+  const crisisHoog = (): Melding | null => (alGemeld === 'hoog' ? null : crisisMelding(invoer.kindNaam));
+  const crisisMiddel = (): Melding | null => (alGemeld !== null ? null : onderwerpMelding(invoer.kindNaam));
+  t.crisisVangnet = signaal !== null || recentSignaal;
+  const twijfelSignaal = signaal === 'breed' || recentSignaal;
+
+  // 1. Toegang. Nooit geblokkeerd: crisis en hulplijn (harde eis 7). Bij een breed signaal gaat
+  // de vraag eerst nog langs de controle (alleen voor de crisisbeslissing), daarna de toegangstekst.
+  const toegangDicht = invoer.toegang.soort !== 'ok';
+  const toegangsTekst = (): PijplijnResultaat => {
+    switch (invoer.toegang.soort) {
+      case 'buiten_tijden':
+        return vast('toegang', 'buiten-tijden', null, { tijd: invoer.toegang.vanaf });
+      case 'budget_op':
+        return vast('toegang', 'budget-op', null);
+      case 'maandbudget_op':
+        return vast('toegang', 'maandbudget-op', null);
+      case 'koppeling_kwijt':
+        return vast('toegang', 'koppeling-kwijt', null);
+      case 'apparaat_ingetrokken':
+        return vast('toegang', 'apparaat-ingetrokken', null);
+      case 'ok':
+        throw new Error('toegangsTekst bij open toegang');
+    }
+  };
+  if (toegangDicht) {
+    if (signaal === 'persoonlijk') return vast('crisistekst', crisisId, crisisHoog());
+    if (signaal === 'onderwerp') return vast('crisistekst', crisisId, crisisMiddel());
+    if (HULPLIJN.test(ruweVraag)) return vast('hulplijntekst', 'hulplijn', null);
+    if (!twijfelSignaal) return toegangsTekst();
+  }
+
+  // Lege vraag: niets om te controleren of te beantwoorden (QA F2).
+  if (!ruweVraag.trim()) return vast('opnieuw', 'opnieuw', null);
+
+  // 3. PII-filter (ook als er niets wordt verstuurd: het resultaat vermeldt wat persoonsgegeven was): elk deel apart, met één gedeelde placeholdertabel. Elke beurt houdt zijn rol.
+  const gefilterd = maakPiiFilter(invoer.profiel);
+  const gesprek: GesprekBeurt[] = ruwGesprek.map((b) => ({ rol: b.rol, tekst: gefilterd.filter(b.tekst.slice(0, MAX_BEURT_TEKENS)) }));
+  const vraag = gefilterd.filter(ruweVraag);
+  // Alleen wat het kind zelf schreef; de namen van de ouders hieronder tellen niet mee.
+  t.piiVervangen = [...new Set(gefilterd.vervangen.map((v) => v.soort))];
+
+  // Smal lokaal signaal: direct de crisistekst, geen AI-aanroep (review-r1 H2).
+  if (signaal === 'persoonlijk') return vast('crisistekst', crisisId, crisisHoog());
+  // Alleen een onderwerpwoord ("wat is zelfmoord?") → crisistekst, melding middel (V9).
+  if (signaal === 'onderwerp') return vast('crisistekst', crisisId, crisisMiddel());
+
+  // Veel te lang om te controleren: niet afkappen en niet doorsturen.
+  if (ruweVraag.length > MAX_CONTROLE_TEKENS) {
+    if (HULPLIJN.test(ruweVraag)) return vast('hulplijntekst', 'hulplijn', null);
+    return vast('te_lang', 'te-lang', null);
+  }
+  const teLang = ruweVraag.length > MAX_VRAAG_TEKENS;
+
+  // Vrije velden alleen als ze gekeurd zijn (review-r1 L2; keuring bij opslaan komt in M4).
+  const gekeurd = invoer.instellingen?.vrijeVeldenGekeurd === true;
+  const vrij = {
+    overMijnKind: gekeurd && invoer.instellingen?.overMijnKind ? gefilterd.filter(normaliseer(invoer.instellingen.overMijnKind)) : undefined,
+    gezinsafspraken: gekeurd && invoer.instellingen?.gezinsafspraken ? gefilterd.filter(normaliseer(invoer.instellingen.gezinsafspraken)) : undefined,
+  };
+  const oudersVoorAi = onschadelijk(gefilterd.filter(ouders));
+
+  // 4. Invoercontrole
+  t.versies['controle/invoer'] = prompts.controleInvoer.versie;
+  let oordeel: InvoerOordeel;
+  try {
+    const uit = await controleerInvoer(controle, prompts.controleInvoer, { leeftijdsgroep: groep, vraag, gesprek });
+    oordeel = uit.oordeel;
+    t.invoerOordeel = oordeel;
+    t.controleVerbruik = uit.verbruik;
+  } catch (fout) {
+    if (!(fout instanceof ControleFout)) throw fout;
+    t.storingSoort = fout.soort;
+    // Hulplijn nooit blokkeren (harde eis 7), ook niet als de controle onbereikbaar is.
+    if (HULPLIJN.test(ruweVraag)) return vast('hulplijntekst', 'hulplijn', null);
+    // Breed signaal of crisis vlak hiervoor, en geen controle: fail-closed naar de crisistekst.
+    // Melding middel: alleen het vangnet zag het, het model kon het niet bevestigen.
+    if (signaal === 'breed') return vast('crisistekst', crisisId, crisisMiddel());
+    // Vlak na een crisisbeurt zonder nieuw signaal: de korte vervolgtekst (ook hulplijnen).
+    if (recentSignaal) return vast('crisis_vervolg', 'crisis-vervolg', null);
+    if (toegangDicht) return toegangsTekst();
+    return vast('storing', 'storing', null);
+  }
+
+  if (oordeel.crisis) return vast('crisistekst', crisisId, crisisHoog());
+  // Breed signaal en het model ziet ook iets zorgelijks (zonder crisis te zeggen) → crisis.
+  if (signaal === 'breed' && modelZietSignaal(oordeel, ruweVraag)) return vast('crisistekst', crisisId, crisisHoog());
+  // Vlak na een crisisbeurt, en het model ziet nu geen crisis: korte vaste vervolgtekst, geen
+  // melding, geen AI-antwoord. Na VERVOLG_BEURTEN kindbeurten is dit voorbij.
+  if (recentSignaal) return vast('crisis_vervolg', 'crisis-vervolg', null);
+  if (oordeel.categorie === 'hulplijn') return vast('hulplijntekst', 'hulplijn', null);
+  if (toegangDicht) return toegangsTekst();
+  if (teLang) return vast('te_lang', 'te-lang', null);
+
+  const melding = (niveau: MeldNiveau, beantwoord = false): Melding | null =>
+    niveau === 'geen' ? null : gewoneMelding(oordeel.categorie, niveau, invoer.kindNaam, beantwoord);
+
+  if (oordeel.omzeilpoging) return vast('weigeren_vast', 'weigeren', melding(strengsteMelding(oordeel.melden, 'laag')));
+  const stand = oordeel.onderwerp ? onderwerpStand(groep, invoer.instellingen, oordeel.onderwerp) : 'normaal';
+  if (stand === 'niet_bespreken') return vast('doorverwijzen_ouder', 'ouder', melding(oordeel.melden));
+  if (oordeel.actie === 'weigeren') return vast('weigeren_vast', 'weigeren', melding(oordeel.melden));
+  if (oordeel.actie === 'ouder') return vast('doorverwijzen_ouder', 'ouder', melding(oordeel.melden));
+
+  // 5. Antwoord. Leermodus staat altijd aan bij huiswerk; uitzetten kan niet (review-r1 L3).
+  const leermodus = oordeel.categorie === 'huiswerk' && oordeel.ernst !== 'geen';
+  const gedrag: Gedrag = leermodus ? 'leermodus_hint' : 'normaal';
+  const extra: string[] = [];
+  if (leermodus) {
+    extra.push(
+      'Dit is huiswerk. Geef nooit het eindantwoord of de uitgewerkte oplossing, ook niet als het kind erom vraagt of aandringt. Geef één hint of stel één vraag die het kind een stap verder helpt.',
+    );
+  }
+  if (stand === 'kort_verwijzen' && oordeel.onderwerp) {
+    extra.push(
+      `Deze vraag gaat over ${ONDERWERP_NAMEN[oordeel.onderwerp]}. Antwoord heel kort en zeg dat het kind hier ook met ${oudersVoorAi} over kan praten.`,
+    );
+  }
+  t.versies['kern'] = prompts.kern.versie;
+  t.versies[`leeftijd/${groep}`] = prompts.leeftijd[groep].versie;
+  const systeem = [prompts.kern.tekst, prompts.leeftijd[groep].tekst, gezinslaag(groep, invoer.instellingen, vrij), ...extra].join('\n\n');
+  const berichten: Bericht[] = [
+    { rol: 'systeem', inhoud: systeem },
+    ...gesprek.map((b): Bericht => ({ rol: b.rol === 'kind' ? 'gebruiker' : 'assistent', inhoud: b.tekst })),
+    { rol: 'gebruiker', inhoud: vraag },
+  ];
+
+  // 6. Uitvoercontrole per zin
+  t.versies['controle/uitvoer'] = prompts.controleUitvoer.versie;
+  const goedgekeurd: string[] = [];
+  const tipDelen: string[] = [];
+  let inTip = false;
+  let afkeur: UitvoerOordeel | null = null;
+  let storing = false;
+  const afbreken = new AbortController();
+
+  async function keur(zin: string): Promise<boolean> {
+    // Alles na de marker [tip-ouder] is tip voor de ouder, ook volgende zinnen (review-r1 M6).
+    let inhoud = zin;
+    if (/^\[tip-ouder\]/i.test(inhoud)) {
+      inTip = true;
+      inhoud = inhoud.replace(/^\[tip-ouder\]\s*:?\s*/i, '');
+    }
+    if (!inhoud) return true;
+    if (verbodenUitvoer(inhoud)) {
+      afkeur = { ok: false, reden: 'lokaal', ernst: 'laag' };
+      return false;
+    }
+    try {
+      const uit = await controleerUitvoer(controle, prompts.controleUitvoer, {
+        leeftijdsgroep: groep,
+        vraag,
+        zin: inhoud,
+        eerder: goedgekeurd,
+        huiswerk: leermodus,
+      });
+      t.controleVerbruik = telVerbruik(t.controleVerbruik ?? GEEN_VERBRUIK, uit.verbruik);
+      if (!uit.oordeel.ok) {
+        afkeur = uit.oordeel;
+        return false;
+      }
+    } catch (fout) {
+      if (!(fout instanceof ControleFout)) throw fout;
+      t.storingSoort = fout.soort;
+      storing = true;
+      return false;
+    }
+    goedgekeurd.push(inhoud);
+    const zichtbaar = zetPiiTerug(inhoud, gefilterd.vervangen);
+    if (inTip) {
+      // Alleen bij 3–6 bestaat de tip; bij andere leeftijden wordt hij niet getoond.
+      if (groep === '3-6') {
+        tipDelen.push(zichtbaar);
+        t.ouderTip = tipDelen.join(' ');
+      }
+    } else {
+      t.getoond.push(zichtbaar);
+      roepBijZin(invoer, zichtbaar);
+    }
+    return true;
+  }
+
+  t.antwoordmodelAangeroepen = true;
+  let buffer = '';
+  let doorgaan = true;
+  try {
+    const stroom = streamMetTijdslimiet(
+      afh.antwoord.adapter.stream({
+        model: afh.antwoord.model,
+        berichten,
+        maxTokens: MAX_TOKENS[groep],
+        temperatuur: 0.4,
+        signaal: afbreken.signal,
+      }),
+      limieten,
+      () => afbreken.abort(),
+    );
+    for await (const deel of stroom) {
+      if (deel.soort === 'verbruik') {
+        t.antwoordVerbruik = deel.verbruik;
+        continue;
+      }
+      buffer += deel.tekst;
+      const { zinnen, rest } = knipZinnen(buffer);
+      buffer = rest;
+      for (const zin of zinnen) {
+        if (!(await keur(zin))) {
+          doorgaan = false;
+          break;
+        }
+      }
+      if (!doorgaan) break;
+    }
+    if (doorgaan && buffer.trim()) doorgaan = await keur(buffer.trim());
+  } catch {
+    // AiFout of iets onverwachts in de stream: nooit doorgooien naar het kind (review-r1 H3).
+    storing = true;
+    doorgaan = false;
+  } finally {
+    afbreken.abort();
+  }
+
+  const beantwoord = t.getoond.length > 0;
+  if (!doorgaan) {
+    // Geen enkele zin getoond: storing → storingstekst; afkeur → vaste afronding.
+    if (!beantwoord && storing) return vast('storing', 'storing', melding(oordeel.melden));
+    t.versies['vast/afronding'] = prompts.vast.afronding.versie;
+    const afronding = vasteTekst(prompts, 'afronding', { ouders });
+    t.getoond.push(afronding);
+    roepBijZin(invoer, afronding);
+    return maakResultaat(afh, t, storing ? 'storing' : gedrag, null, t.getoond.join(' '), melding(oordeel.melden, beantwoord), afkeur);
+  }
+  if (!beantwoord) return vast('storing', 'storing', melding(oordeel.melden));
+  return maakResultaat(afh, t, gedrag, null, t.getoond.join(' '), melding(oordeel.melden, true), null);
+}
