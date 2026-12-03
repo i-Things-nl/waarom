@@ -66,7 +66,7 @@ export function naarUitkomst(r: PijplijnResultaat, toegang: Toegang): Uitkomst {
     case 'storing':
       return { soort: 'vast', reden: 'storing', tekst: r.tekst };
     case 'toegang':
-      if (toegang.soort === 'buiten_tijden') return { soort: 'vast', reden: 'buiten-tijden', tekst: r.tekst, vanaf: toegang.vanaf };
+      if (toegang.soort === 'buiten_tijden') return { soort: 'vast', reden: 'buiten-tijden', tekst: r.tekst, ...(toegang.vanaf ? { vanaf: toegang.vanaf } : {}) };
       if (toegang.soort === 'budget_op' || toegang.soort === 'maandbudget_op') return { soort: 'vast', reden: 'budget-op', tekst: r.tekst };
       return { soort: 'vast', reden: 'storing', tekst: r.tekst };
   }

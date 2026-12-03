@@ -63,10 +63,11 @@ export function lokaalMoment(nu: Date, tijdzone: string): LokaalMoment {
 }
 
 /** Buiten het venster: wanneer kan het weer ("07:00", of "morgen 07:00"). */
-export function binnenTijden(regel: GeldendeRegel, moment: LokaalMoment): { ok: true } | { ok: false; vanaf: string } {
+export function binnenTijden(regel: GeldendeRegel, moment: LokaalMoment): { ok: true } | { ok: false; vanaf: string | null } {
   if (regel.tijden === null) return { ok: true };
   const venster = moment.weekend ? regel.tijden.weekend : regel.tijden.doordeweeks;
-  if (venster.van >= venster.tot) return { ok: false, vanaf: 'later' };
+  // Leeg venster (strengste-wint-doorsnede zonder overlap): vandaag niet, eigen tekst (r1 F3).
+  if (venster.van >= venster.tot) return { ok: false, vanaf: null };
   if (moment.tijd >= venster.van && moment.tijd < venster.tot) return { ok: true };
   return { ok: false, vanaf: moment.tijd < venster.van ? venster.van : `morgen ${venster.van}` };
 }

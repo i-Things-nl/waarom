@@ -54,7 +54,8 @@ export type Gedrag =
 
 export type Toegang =
   | { readonly soort: 'ok' }
-  | { readonly soort: 'buiten_tijden'; readonly vanaf: string }
+  /** `vanaf: null` = vandaag helemaal niet (leeg tijdvenster). */
+  | { readonly soort: 'buiten_tijden'; readonly vanaf: string | null }
   | { readonly soort: 'budget_op' }
   | { readonly soort: 'maandbudget_op' }
   | { readonly soort: 'koppeling_kwijt' }
@@ -310,7 +311,9 @@ async function verwerk(afh: PijplijnAfhankelijkheden, invoer: VraagInvoer, t: To
   const toegangsTekst = (): PijplijnResultaat => {
     switch (invoer.toegang.soort) {
       case 'buiten_tijden':
-        return vast('toegang', 'buiten-tijden', null, { tijd: invoer.toegang.vanaf });
+        return invoer.toegang.vanaf === null
+          ? vast('toegang', 'niet-vandaag', null)
+          : vast('toegang', 'buiten-tijden', null, { tijd: invoer.toegang.vanaf });
       case 'budget_op':
         return vast('toegang', 'budget-op', null);
       case 'maandbudget_op':

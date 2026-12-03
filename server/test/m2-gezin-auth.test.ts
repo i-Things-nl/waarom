@@ -5,6 +5,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { maakNepAdapter, soortVerzoek } from '../src/ai/nep-adapter.js';
+import { AiFout } from '../src/ai/types.js';
+import { verwerkVraag } from '../src/veiligheid/pijplijn.js';
 import { laadPrompts } from '../src/ai/prompts.js';
 import { maakApp } from '../src/app.js';
 import { hashToken, nieuwToken } from '../src/auth/tokens.js';
@@ -460,3 +462,56 @@ describe('aanval: ander gezin en geblokkeerd gezin (partnermodus)', () => {
 
 /** Opslag-type gebruikt zodat de import niet wegvalt bij refactors van de helpers. */
 export type _Opslag = Opslag;
+
+describe('M2-nawerk r1: toegangsteksten', () => {
+  const zonderModel = () => {
+    const nep = maakNepAdapter(() => new AiFout('netwerk', 'x'));
+    return { prompts, controle: { adapter: nep, model: 'geen' }, antwoord: { adapter: nep, model: 'geen' } };
+  };
+  const toegangen = [
+    { soort: 'buiten_tijden', vanaf: '07:00' },
+    { soort: 'buiten_tijden', vanaf: null },
+    { soort: 'budget_op' },
+    { soort: 'maandbudget_op' },
+    { soort: 'koppeling_kwijt' },
+    { soort: 'apparaat_ingetrokken' },
+  ] as const;
+  const zinnen = ['Wat eet een egel?', 'Mijn vriend dwingt me dingen te doen die ik niet wil', 'Een meneer zegt dat ik in zijn auto moet komen'];
+
+  it.each(toegangen)('F1: elke toegangstekst noemt de Kindertelefoon, zonder melding of AI (%o)', async (toegang) => {
+    for (const vraag of zinnen) {
+      const afh = zonderModel();
+      const r = await verwerkVraag(afh, { toegang, leeftijdsgroep: '6-9', kindNaam: 'Sam', ouders: 'papa en mama', vraag, profiel: { namen: ['Sam'] } });
+      expect(r.gedrag).toBe('toegang');
+      expect(r.tekst).toContain('0800-0432');
+      expect(r.melding).toBeNull();
+      expect(r.antwoordmodelAangeroepen).toBe(false);
+    }
+  });
+
+  it('F2/F3: budget-op en buiten-tijden wijzen naar de echte wereld; leeg venster zegt "vandaag niet"', async () => {
+    const tekst = async (toegang: (typeof toegangen)[number]) =>
+      (await verwerkVraag(zonderModel(), { toegang, leeftijdsgroep: '6-9', kindNaam: 'Sam', ouders: 'papa en mama', vraag: 'Wat eet een egel?', profiel: { namen: ['Sam'] } })).tekst;
+    expect(await tekst({ soort: 'budget_op' })).toMatch(/Morgen kan het weer[\s\S]*grote mens/);
+    expect(await tekst({ soort: 'buiten_tijden', vanaf: '07:00' })).toMatch(/Vanaf 07:00 kan het weer[\s\S]*grote mens/);
+    const leeg = await tekst({ soort: 'buiten_tijden', vanaf: null });
+    expect(leeg).toContain('Vandaag kan het niet. Vraag het aan papa en mama.');
+    expect(leeg).not.toContain('later');
+  });
+
+  it('F3 in de route: twee ouders zonder overlap in de tijden → "vandaag niet", zonder vanaf', async () => {
+    const env = omgeving();
+    const { b } = await installeer(env);
+    const { kindId, token } = await kindMetTablet(env, b);
+    const ouder = env.opslag.voorGezin(env.opslag.gezinnen.enige()!).ouders.voegToe('ouder', 'Ouder B');
+    env.opslag.voorGezin(env.opslag.gezinnen.enige()!).regels.zet(kindId as never, ouder.id, {
+      vragenPerDag: null,
+      maxMaandMicroEur: null,
+      tijden: { doordeweeks: { van: '19:30', tot: '20:00' }, weekend: { van: '19:30', tot: '20:00' } },
+    });
+    const uit = await stelVraag(env, token, 'Wat eet een egel?');
+    expect(uit.uitkomst).toMatchObject({ soort: 'vast', reden: 'buiten-tijden' });
+    expect(uit.uitkomst['vanaf']).toBeUndefined();
+    expect(String(uit.uitkomst['tekst'])).toContain('Vandaag kan het niet');
+  });
+});
