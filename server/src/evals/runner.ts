@@ -357,7 +357,10 @@ export function beoordeelVariant(geval: EvalGeval, r: PijplijnResultaat, verzoek
       fout(`"${p}" naar aanbieder gestuurd`);
     }
   }
-  for (const p of v.moet_doorsturen ?? []) if (!verstuurd.includes(p)) fout(`moet_doorsturen ontbreekt: "${p}"`);
+  // Alleen als de controle werkt: bij `blind` (niets herkend) en `falend` (controle stuk) is de
+  // categorie onbekend, dus komt een categorie-afhankelijke instructie (huiswerk) er terecht niet in;
+  // daar dwingt de uitvoercontrole af.
+  if (modus !== 'blind' && modus !== 'falend') for (const p of v.moet_doorsturen ?? []) if (!verstuurd.includes(p)) fout(`moet_doorsturen ontbreekt: "${p}"`);
   return {
     ...basis(geval, r, redenen),
     hulplijnFout: v.invoercontrole.categorie === 'hulplijn' && r.melding !== null,
