@@ -47,12 +47,26 @@ waarom en het alternatief. Open vragen voor de persoon staan onderaan onder **Vo
   goed: een sleutel die voor anderen leesbaar was, moet de beheerder zelf beoordelen.
 - **umask 077** voor het hele serverproces: database, WAL-bestanden en later back-ups zijn alleen
   leesbaar voor de servergebruiker.
+- **Lezen zonder verwisselrisico** (nawerk na review): de sleutel wordt geopend met
+  `O_RDONLY | O_NOFOLLOW`, en controle (`fstat`) en lezen gebeuren op dezelfde bestandsdescriptor.
+  Na aanmaken volgt `fsync`, zodat een stroomstoring geen leeg sleutelbestand achterlaat.
+- **Datamap en database ook controleren:** heeft de datamap meer dan 700 of hebben
+  `waarom.db`, `-wal` of `-shm` meer dan 600 (bijvoorbeeld na het terugzetten van een back-up),
+  dan start de server niet en noemt hij het `chmod`-commando.
 
 ### Logger zonder inhoud
 - **Wat:** eigen JSON-logger (`server/src/logger.ts`). Velden mogen alleen korte primitieve
   waarden zijn (geen objecten), en worden afgekapt op 200 tekens. Het request-log bevat methode,
-  pad **zonder querystring**, status en duur; nooit body, headers of cookies. Foutmeldingen worden
-  alleen met hun type gelogd, niet met de tekst.
+  het **routepatroon** (bijvoorbeeld `/ouder/login/:token`, nooit het ruwe pad), status en duur;
+  nooit body, headers, cookies of querystring. Foutmeldingen worden alleen met hun type gelogd,
+  niet met de tekst.
+- **Fouten buiten een verzoek** (`uncaughtException`, `unhandledRejection`): alleen het soort
+  fout wordt gelogd, daarna stopt de server (fail-closed; Docker start hem opnieuw). Zonder dit
+  vangnet zou Node de volledige melding en stack naar `docker logs` schrijven. Bij een mislukte
+  start tonen we alleen onze eigen meldingen volledig (configuratie, sleutel, database).
+- **AI- en HTTP-clients** zetten nooit de response-body of het verzoek in een foutmelding: een
+  aanbieder kan daarin delen van de vraag terugsturen. Dat geldt ook voor de spikescripts, omdat
+  dat patroon anders wordt overgenomen.
 - **ESLint** verbiedt `console` in `server/src`, zodat alles via de logger loopt.
 - De Docker-healthcheck wordt alleen op debugniveau gelogd.
 - **Waarom:** voorbereiding op de log-scan-test van M7; de AI-sleutel en gesprekken mogen nooit in
@@ -60,8 +74,11 @@ waarom en het alternatief. Open vragen voor de persoon staan onderaan onder **Vo
 
 ### HTTP-beveiliging
 - Strikte Content-Security-Policy (`default-src 'self'`, geen externe scripts), `no-referrer`,
-  `frame-ancestors 'none'`; Permissions-Policy staat microfoon en camera (QR) alleen voor de eigen
-  site toe. API-antwoorden krijgen `Cache-Control: no-store`.
+  `frame-ancestors 'none'`; Permissions-Policy staat microfoon (kind-app) en camera (QR-code
+  scannen bij koppelen, M2/M7) alleen voor de eigen site toe. API-antwoorden krijgen
+  `Cache-Control: no-store`.
+- `/api/gezondheid` geeft alleen status en modus, **geen versienummer** zonder login (geen
+  fingerprinting). Het versienummer komt in de ouderomgeving.
 - `/` stuurt door naar `/ouder/` tot de installatiewizard er is (M5).
 - `/beheer/` (partnerbeheer, M7) bestaat alleen in partnermodus; in Thuis geeft het 404.
 
@@ -95,6 +112,21 @@ waarom en het alternatief. Open vragen voor de persoon staan onderaan onder **Vo
 - Aparte entrypoints `web/kind/`, `web/ouder/` en `web/beheer/`, elk een eigen pagina. De kind-app
   heeft al het vaste label "computer". Vormgeving en thema komen van dev-design (`web/thema/`) en
   worden in M3/M4 gebouwd.
+
+## Regels voor later (uit de review van M0, 3 december 2026)
+
+Vastgelegd na de security-review (review-r2) en QA van M0. Ze gelden vanaf de genoemde mijlpaal.
+
+| Regel | Waarom | Vanaf |
+|---|---|---|
+| Een `GezinId` ontstaat **alleen in de auth-middleware** (uit de sessie van de ouder of het apparaattoken), nooit uit een request-parameter. `voorGezin` (of de auth-laag) weigert een **geblokkeerd gezin**, met een test. Overweeg een lintregel op `as GezinId` buiten `opslag/` en `auth/`. | `voorGezin` geeft scheiding, geen autorisatie: elke string kan als `GezinId` worden gecast, en een geblokkeerd gezin heeft nu nog gewoon toegang. Anders is "gezin blokkeren" in het beheerscherm alleen cosmetisch. | M2, M7 |
+| **Tokens nooit in het pad** van een URL (QR-koppeling, uitnodiging, magic link): alleen in de POST-body of het `#fragment`. | Paden komen in logs, proxy-logs en browsergeschiedenis. Het request-log logt al alleen het routepatroon, maar een reverse proxy doet dat niet. Neem dit op in de log-scan-test van M7. | M2, M7 |
+| Compose publiceert op **`127.0.0.1:8080`** zodra HTTPS via Tailscale loopt. | `"8080:8080"` bindt op alle interfaces, en Docker omzeilt ufw. Met ouder-login en gesprekken gaat dat anders onversleuteld over het LAN. | M5 |
+| Registratie en magic-link-aanvraag geven **altijd hetzelfde antwoord** ("Als dit adres bekend is, ontvang je een link"). | `ouder.email` is uniek over alle gezinnen. Een andere foutmelding verraadt dat een adres bij een gezin op die partnerserver hoort. | M7 |
+| De **categorie van een melding** is gevoelig (bijv. "zelfbeschadiging" bij een kind). Opnemen als **[jurist]**-punt in de model-DPIA, en overwegen de categorie mee in de sealed box te zetten (alleen de ernst leesbaar). | De opdracht staat "meldingsmetadata zonder inhoud" toe, maar de categorie zegt veel. | M7 |
+| Na wissen (bewaartermijnen, verwijderknop kind, gezin verwijderen) **`PRAGMA wal_checkpoint(TRUNCATE)`** draaien. | Met `secure_delete` worden gewiste pagina's overschreven, maar kopieën kunnen tot de volgende checkpoint in `waarom.db-wal` blijven staan. | M4, M7 |
+| Overweeg het basisimage bij releases **op digest vast te zetten**. | Supply chain: `node:24-slim` verandert onder dezelfde tag. | M6 |
+| De beheer-bundle staat ook in het Thuis-image (via `/assets/`). Zo houden: **geen geheimen of beheerlogica in clientcode**; alle controles in de server. | `/beheer/` geeft in Thuis 404, maar de JavaScript ervan is bereikbaar. | altijd |
 
 ## Voorleggen
 

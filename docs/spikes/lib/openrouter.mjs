@@ -31,7 +31,8 @@ export async function transcribeer({ basisUrl, sleutel }, { audio, formaat, mode
     }),
   });
   const ms = performance.now() - start;
-  if (!res.ok) throw new Error(`Transcriptie mislukt: HTTP ${res.status} ${await res.text()}`);
+  // Nooit de response-body in een foutmelding: aanbieders kunnen daarin delen van het verzoek terugsturen.
+  if (!res.ok) throw new Error(`Transcriptie mislukt: HTTP ${res.status}`);
   const json = await res.json();
   return { tekst: json.text ?? '', kostenUsd: json.usage?.cost ?? null, ms };
 }
@@ -47,7 +48,7 @@ export async function streamAntwoord({ basisUrl, sleutel }, { model, berichten, 
     headers: { authorization: `Bearer ${sleutel}`, 'content-type': 'application/json' },
     body: JSON.stringify({ model, messages: berichten, stream: true, max_tokens: 300, provider: PRIVACY }),
   });
-  if (!res.ok || !res.body) throw new Error(`Antwoord mislukt: HTTP ${res.status} ${await res.text()}`);
+  if (!res.ok || !res.body) throw new Error(`Antwoord mislukt: HTTP ${res.status}`);
 
   let eersteToken = null;
   let eersteZin = null;

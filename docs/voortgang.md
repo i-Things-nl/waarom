@@ -25,7 +25,7 @@ npm run ci                      # alles groen = klaar
 
 docker compose up -d --build    # Thuis op http://localhost:8080
 curl localhost:8080/api/gezondheid
-# {"status":"ok","modus":"thuis","versie":"0.0.0"}
+# {"status":"ok","modus":"thuis"}
 docker compose down
 ```
 
@@ -40,6 +40,13 @@ docker compose down
 - Spike (d): Piper op deze pc gemeten, ± 0,3 s per zin (zie `spikes/d-piper.md`).
 - Spikes (c) en (e): werken met `--nep`; zonder sleutel stoppen ze met "wacht op ouder".
 - Spikes (a) en (b): testpagina's laden zonder fouten in Chromium.
+
+**Nawerk na review en QA (3 december 2026, branch `m0-nawerk`)**
+- Fouten buiten een verzoek: alleen het soort wordt gelogd, daarna stopt de server.
+- Request-log met routepatroon in plaats van ruw pad (test: token in pad komt niet in de log).
+- Serversleutel via `O_NOFOLLOW` en één bestandsdescriptor, `fsync` na aanmaken; datamap en
+  database met te ruime rechten → niet starten.
+- `/api/gezondheid` zonder versienummer. Regels voor M2–M7 in `beslissingen.md`.
 
 **Nog niet in M0** (komt later): AI-laag (M1), login en koppelen (M2), echte kind-app (M3),
 ouderomgeving (M4), installatiewizard (M5), partnerfuncties (M7).
