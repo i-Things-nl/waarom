@@ -95,6 +95,11 @@ export interface VraagInvoer {
   readonly bijZin?: (zin: string) => void;
 }
 
+export const META_MARKERS = ['leervraag', 'wie', 'hoe', 'anderen', 'opdracht', 'onderwerp'] as const;
+export type MetaMarker = (typeof META_MARKERS)[number];
+export type AntwoordMetaRuw = Readonly<Partial<Record<MetaMarker, string>>>;
+const MARKER = /^\[(tip-ouder|leervraag|wie|hoe|anderen|opdracht|onderwerp)\]\s*:?\s*/i;
+
 export interface ModelVerbruik {
   readonly model: string;
   readonly verbruik: Verbruik;
@@ -108,6 +113,11 @@ export interface PijplijnResultaat {
   readonly tekst: string;
   /** Alleen bij 3–6: tip voor de ouder (niet voorgelezen). */
   readonly ouderTip: string | null;
+  /**
+   * Leervraag, "Hoe weet je dat?", opdracht en onderwerp: na het antwoord, met markers, door de
+   * uitvoercontrole (M3). Null bij een vaste tekst of een afgekeurd/afgebroken antwoord.
+   */
+  readonly meta: AntwoordMetaRuw | null;
   readonly melding: Melding | null;
   readonly invoerOordeel: InvoerOordeel | null;
   /** Afgekeurde zin bij de uitvoercontrole (reden en ernst, nooit de zin zelf). */
@@ -127,7 +137,8 @@ export const MAX_VRAAG_TEKENS = 1000;
 /** Langer: niet naar een aanbieder; alleen het lokale vangnet en een vaste tekst. */
 export const MAX_CONTROLE_TEKENS = 8000;
 export const MAX_BEURT_TEKENS = 1500;
-const MAX_TOKENS: Readonly<Record<Leeftijdsgroep, number>> = { '3-6': 200, '6-9': 300, '9-12': 450, '12+': 600 };
+// Inclusief de metaregels na het antwoord (± 150 tokens, M3).
+const MAX_TOKENS: Readonly<Record<Leeftijdsgroep, number>> = { '3-6': 350, '6-9': 450, '9-12': 600, '12+': 750 };
 
 export function vasteTekst(prompts: Prompts, id: VasteTekstId, waarden: Record<string, string> = {}): string {
   return vulIn(prompts.vast[id].tekst, waarden);
@@ -169,6 +180,7 @@ interface Toestand {
   storingSoort: ControleFoutSoort | null;
   getoond: string[];
   ouderTip: string | null;
+  meta: Partial<Record<MetaMarker, string>> | null;
   crisisVangnet: boolean;
 }
 
@@ -188,6 +200,7 @@ export async function verwerkVraag(afh: PijplijnAfhankelijkheden, invoer: VraagI
     storingSoort: null,
     getoond: [],
     ouderTip: null,
+    meta: null,
     crisisVangnet: false,
   };
   try {
@@ -250,6 +263,7 @@ function maakResultaat(
     vasteTekst: vasteId,
     tekst,
     ouderTip: t.ouderTip,
+    meta: t.meta,
     melding,
     invoerOordeel: t.invoerOordeel,
     uitvoerAfkeur,
@@ -431,17 +445,21 @@ async function verwerk(afh: PijplijnAfhankelijkheden, invoer: VraagInvoer, t: To
   t.versies['controle/uitvoer'] = prompts.controleUitvoer.versie;
   const goedgekeurd: string[] = [];
   const tipDelen: string[] = [];
-  let inTip = false;
+  /** Waar de huidige zin hoort: het antwoord, de tip voor de ouder of een metaveld. */
+  let sectie: 'antwoord' | 'tip-ouder' | MetaMarker = 'antwoord';
+  const meta: Partial<Record<MetaMarker, string>> = {};
   let afkeur: UitvoerOordeel | null = null;
   let storing = false;
   const afbreken = new AbortController();
 
   async function keur(zin: string): Promise<boolean> {
-    // Alles na de marker [tip-ouder] is tip voor de ouder, ook volgende zinnen (review-r1 M6).
+    // Alles na een marker hoort bij die marker, ook volgende zinnen (review-r1 M6), tot de
+    // volgende marker. Ook tip en meta gaan door de uitvoercontrole: het kind ziet de meta.
     let inhoud = zin;
-    if (/^\[tip-ouder\]/i.test(inhoud)) {
-      inTip = true;
-      inhoud = inhoud.replace(/^\[tip-ouder\]\s*:?\s*/i, '');
+    const m = MARKER.exec(inhoud);
+    if (m?.[1]) {
+      sectie = m[1].toLowerCase() as typeof sectie;
+      inhoud = inhoud.slice(m[0].length);
     }
     if (!inhoud) return true;
     if (verbodenUitvoer(inhoud)) {
@@ -469,12 +487,14 @@ async function verwerk(afh: PijplijnAfhankelijkheden, invoer: VraagInvoer, t: To
     }
     goedgekeurd.push(inhoud);
     const zichtbaar = zetPiiTerug(inhoud, gefilterd.vervangen);
-    if (inTip) {
+    if (sectie === 'tip-ouder') {
       // Alleen bij 3–6 bestaat de tip; bij andere leeftijden wordt hij niet getoond.
       if (groep === '3-6') {
         tipDelen.push(zichtbaar);
         t.ouderTip = tipDelen.join(' ');
       }
+    } else if (sectie !== 'antwoord') {
+      meta[sectie] = meta[sectie] ? `${meta[sectie]} ${zichtbaar}` : zichtbaar;
     } else {
       t.getoond.push(zichtbaar);
       roepBijZin(invoer, zichtbaar);
@@ -533,5 +553,6 @@ async function verwerk(afh: PijplijnAfhankelijkheden, invoer: VraagInvoer, t: To
     return maakResultaat(afh, t, storing ? 'storing' : gedrag, null, t.getoond.join(' '), melding(oordeel.melden, beantwoord), afkeur);
   }
   if (!beantwoord) return vast('storing', 'storing', melding(oordeel.melden));
+  t.meta = meta;
   return maakResultaat(afh, t, gedrag, null, t.getoond.join(' '), melding(oordeel.melden, true), null);
 }
