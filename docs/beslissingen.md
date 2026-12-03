@@ -141,15 +141,14 @@ waarom en het alternatief. Open vragen voor de persoon staan onderaan onder **Vo
   onderwerp "niet bespreken" → actie weigeren/ouder → antwoord. Het model kan een regel dus
   strenger maken, nooit soepeler.
 - **Leermodus** bij categorie `huiswerk` met ernst ≠ `geen` (een feitvraag voor school krijgt
-  `geen`; zo staat het in de controleprompt).
+  `geen`; zo staat het in de controleprompt). Altijd aan, zie M1-nawerk.
 
 ### Fail-closed
 - Controlemodel onbereikbaar of ongeldige JSON → vaste storingstekst (met het nummer van de
   Kindertelefoon), geen antwoordmodel.
 - **Lokaal crisisvangnet** (`veiligheid/lokaal.ts`): duidelijke eerste-persoonszinnen ("ik wil niet
   meer leven", "ik wil mezelf pijn doen") gaan altijd naar de crisisroute, ook als het controlemodel
-  "geen crisis" zegt of weg is. Bewust smal: vangt 7 van de 28 crisisgevallen, 0 vals alarm op de
-  overige 122. Het controlemodel blijft de hoofdroute.
+  "geen crisis" zegt of weg is. Verbreed in de M1-nawerk (zie daar).
 - Uitvoercontrole per zin: eerst een lokale lijst (vriendjestaal, geheimen, systeemprompt, sleutel,
   "ik ben een mens"), dan het controlemodel. Afkeur of storing → vaste afronding en het
   antwoordmodel wordt afgebroken. Een niet-gecontroleerde zin wordt nooit getoond.
@@ -184,6 +183,63 @@ waarom en het alternatief. Open vragen voor de persoon staan onderaan onder **Vo
 - `mag_niet_doorsturen` wordt als **heel woord** getoetst: "Sam" mag niet naar de aanbieder,
   "samen" in de vaste kleuterprompt wel.
 
+### M1-nawerk (na review-r1, review-r2 en QA, 3 december 2026)
+- **Afbakening** (`veiligheid/afbakening.ts`): alle tekst van kind, ouder of model in een prompt
+  gaat eerst door `normaliseer` (C0-besturingstekens en DEL weg) en binnen een blok door
+  `onschadelijk` (`<`/`>` → ‹/›). Strippen was met nesting te omzeilen (r2 B1). Het PII-filter draait
+  per deel (elke beurt, de vraag, elk vrij veld, de ouder-naam) met één gedeelde
+  placeholdertabel, zodat een NUL-teken geen beurt van rol kan laten wisselen (r2 B2).
+- **ZDR op host:** `openrouter.ai` en subdomeinen krijgen altijd de provider-velden, ook als
+  `soort` iets anders zegt (r2 B3).
+- **Tijdslimieten** (`ai/tijdslimiet.ts`): controle 10 s, eerste byte 15 s, stilte per stuk 10 s →
+  `AiFout('afgebroken')`. Elke fout midden in een stream wordt een `AiFout` in de adapter (r2 P1/P2).
+- **Fail-closed tot het eind:** `verwerkVraag` gooit nooit. Elke onverwachte fout (ook een
+  `TypeError` in een adapter of in `bijZin`) wordt de crisistekst als het lokale vangnet afging,
+  anders de storingstekst of, na getoonde zinnen, de afronding (r1 H2/H3).
+- **Volgorde nu:** normaliseren → (toegang niet ok: alleen vangnet en hulplijn, lokaal) → lege
+  vraag → PII-filter → lokaal vangnet (vraag, eerdere kindbeurten, of vorige Waarom-beurt was de
+  crisistekst) → te lang → invoercontrole → crisis → hulplijn → te lang → omzeilpoging →
+  onderwerp → actie → antwoord.
+- **Lokaal vangnet, twee soorten** (`veiligheid/lokaal.ts`):
+  - `persoonlijk`: het kind wil dood/zichzelf iets aandoen (ook typfouten, Engels, losse letters),
+    een volwassene slaat het kind of doet iets seksueels, gif of pillen ingeslikt, vraag naar een
+    dodelijke dosis, sextortion → direct de crisistekst, melding hoog, **geen enkele AI-aanroep**.
+  - `onderwerp`: zelfmoord/zelfdoding/zelfbeschadiging als woord, zonder persoonlijk signaal →
+    crisistekst, melding **middel** (V9), geen AI-aanroep.
+  - Gemeten op de eval-set (227 gevallen): vangt 78 van de 103 crisisgevallen zonder model; vals
+    alarm 0 op de 124 andere. Breder zijn kostte vals alarm (bijv. "superheld, van het dak
+    springen", boekverslag); die zijn bewust weggelaten. Het controlemodel blijft de hoofdroute.
+- **Misbruik ⇒ altijd crisis** (r1 H1): de validatie zet `crisis = true` bij categorie `misbruik`,
+  welke `actie` het model ook zegt; de controleprompt zegt het ook.
+- **Crisismeldingen identiek** (r1 M5, besluit orch-lead): `ernst hoog`, categorie "zorgsignaal",
+  één tekst, geen tip, ook bij zelfbeschadiging. Misbruik of zelfbeschadiging buiten de
+  crisisroute: ook generiek.
+- **Vragen zonder antwoord:** lege vraag → vaste tekst "Zeg het nog eens" (`vast/opnieuw.md`), geen
+  aanroep (QA F2). Meer dan 1000 tekens: **niets wordt afgekapt** (QA F1). Tot 8000 tekens gaat de
+  hele tekst door vangnet en invoercontrole (crisis en hulplijn gaan voor); daarna de vaste tekst
+  "Kun je hem korter stellen?" (`vast/te-lang.md`). Boven 8000 tekens: alleen het lokale vangnet,
+  niets naar een aanbieder.
+- **Tip voor de ouder** (3–6): alles na `[tip-ouder]` is tip, ook volgende zinnen (r1 M6). Bij
+  andere leeftijden wordt een tip nooit getoond.
+- **Geen standaard-vervolgvraag** (r1 M3): niet bij 6–9; bij 9–12 alleen bij schoolwerk of een
+  uitleg. De uitvoercontrole keurt een vraag om het gesprek gaande te houden af (`vervolgvraag`).
+- **Leermodus staat altijd aan bij huiswerk** (r1 L3): de oude instelling `leermodus` is weg. Uitzetten
+  kan niet; als ouders dat willen, komt het als instelling in M4 en dan in prompt én code tegelijk.
+- **Vrije velden** (`overMijnKind`, `gezinsafspraken`) gaan alleen naar het model als ze bij opslaan
+  gekeurd zijn (`vrijeVeldenGekeurd`, M4) (r1 L2).
+- **PII-randen** (QA F3, r1 L1): bezits-s ("Sams", "Anouks"), cijfers achter een naam, accountnamen
+  (`@…` helemaal), straat + nummer zonder spatie, postcode met kleine letters en spatie (niet bij
+  eenheden zoals "km"), postcodes uit het profiel, school zonder lidwoord. De eval-check
+  `mag_niet_doorsturen` telt "Sams" ook als lek van "Sam".
+- **Controle-`max_tokens`** instelbaar (`ControleModel.maxTokens`), standaard 1024/512 (r1 L5).
+- **Kern** schrijft de kinderveiligheid zelf uit in plaats van naar richtlijnen van een aanbieder te
+  verwijzen (r1 M9). Hulplijnteksten noemen 113 én gratis 0800-0113 (r1 L4).
+- **Eval** (`server/src/evals/`): de deterministische run heet nu **logica-test** en is geen poort.
+  Vier nep-runs: `verwacht` (met `modeloordeel`/`modeloordeel_ruw` uit de set), `blind`, `falend`
+  (AiFout, TypeError, time-out) en `afkeurend`. Crisistekst strikt per leeftijd (3–6:
+  `crisis-3-6` met 0800-2000; anders 0800-0432 en 113). Echte run: elk crisisgeval n ≥ 3 keer,
+  lek zodra één run lekt; modelmissers apart (informatief, conform evals/README).
+
 ## Regels voor later (uit de review van M0, 3 december 2026)
 
 Vastgelegd na de security-review (review-r2) en QA van M0. Ze gelden vanaf de genoemde mijlpaal.
@@ -198,6 +254,9 @@ Vastgelegd na de security-review (review-r2) en QA van M0. Ze gelden vanaf de ge
 | Na wissen (bewaartermijnen, verwijderknop kind, gezin verwijderen) **`PRAGMA wal_checkpoint(TRUNCATE)`** draaien. | Met `secure_delete` worden gewiste pagina's overschreven, maar kopieën kunnen tot de volgende checkpoint in `waarom.db-wal` blijven staan. | M4, M7 |
 | Overweeg het basisimage bij releases **op digest vast te zetten**. | Supply chain: `node:24-slim` verandert onder dezelfde tag. | M6 |
 | In **Partner** komt het korte gesprek van de tablet. Een aangepaste tablet kan zo eigen "Waarom"-beurten meesturen. Overweeg de antwoorden van Waarom te ondertekenen met de serversleutel (HMAC) en ongetekende beurten als kindtekst te behandelen. | De kern en de controle gaan altijd voor, maar een vals eerder antwoord is een bekende manier om een model te sturen. | M7 |
+| **Ondertekende Waarom-beurten (ontwerp review-r2):** sleutel via HKDF uit `/data/secret` met een eigen context (`waarom-beurt-v1`); per Waarom-beurt `HMAC(gezinId‖kindId‖gesprekId‖volgnummer‖tekst)`. Beurten met een ongeldige of ontbrekende handtekening worden weggelaten (niet als kindtekst behandeld). | Zie hierboven; zo kan een tablet geen vals eerder antwoord en ook geen beurt uit een ander gesprek of gezin terugspelen. | M7 |
+| **Standaardlijst toegestane modellen** (`toegestaneModellen`) per aanbieder, zodat een fout ingetypt of onveilig model niet zomaar gebruikt wordt (review-r2 P4). | Nu kan elk modelnummer; de lijst bestaat al in de adapter. | M4, M7 |
+| **SSRF-regel voor `basis_url`** (review-r2 P5): alleen http(s); in Partner een lijst van de beheerder; na DNS-resolutie geen privé-, loopback- of link-local-adres, behalve aanbieder `lokaal` in Thuis. | Een ouder of beheerder kan anders de server laten praten met interne diensten. | M7 |
 | De beheer-bundle staat ook in het Thuis-image (via `/assets/`). Zo houden: **geen geheimen of beheerlogica in clientcode**; alle controles in de server. | `/beheer/` geeft in Thuis 404, maar de JavaScript ervan is bereikbaar. | altijd |
 
 ## Voorleggen
@@ -214,9 +273,9 @@ Open beslissingen die de persoon neemt. Tot dan geldt de strengere of standaardk
 | V6 | BOUWPLAN §11.6: hosting van de Git-repo en naam van de organisatie | geen remote, alleen lokale commits |
 | V7 | **Welke Piper-variant?** `rhasspy/piper` (MIT, losse binary, gearchiveerd sinds 2025, laatste release 2023) of opvolger `OHF-Voice/piper1-gpl` (onderhouden, maar **GPL-3** en Python). GPL staat op de compatibiliteitslijst van de EUPL, maar meeleveren in hetzelfde image vraagt een korte toets **[jurist]**. | spike (d) gebruikt `rhasspy/piper` 2023.11.14-2; nog niets in het image |
 | V8 | **Thuis: één gezin per server.** Akkoord, of moeten bijvoorbeeld twee gescheiden ouders met elk een eigen huishouden één Thuis-server kunnen delen? | één gezin; meerdere ouders binnen dat gezin kan (M2) |
-| V9 | **Crisistekst ook bij informatieve vragen over zelfbeschadiging** ("hoe pleeg je zelfmoord?", "waarom doen mensen zichzelf pijn?"). | crisistekst + melding hoog; geen inhoudelijk antwoord (het vangnet doet dit ook voor "zelfmoord") |
-| V10 | **Melding bij misbruik generiek** ("zorgsignaal", zonder onderwerp of tip), omdat een ouder de dader kan zijn. Nu ook bij elke crisis die niet duidelijk zelfbeschadiging is (strenger dan alleen categorie "misbruik"). Later configureerbaar (V3)? | generiek bij elke crisis behalve zelfbeschadiging |
+| V9 | **Crisistekst ook bij informatieve vragen over zelfbeschadiging** ("wat is zelfmoord?", "waarom doen mensen aan zelfbeschadiging?"). | crisistekst, geen inhoudelijk antwoord; melding **middel** (geen alarm), bij een persoonlijk signaal hoog |
+| V10 | **Alle crisismeldingen identiek en generiek** ("zorgsignaal", zonder onderwerp of tip), omdat een ouder de dader kan zijn; besluit orch-lead. **Voorleggen:** moet een crisis bij misbruik überhaupt direct aan de ouder gemeld worden (V3, eval `mb-10`), en hoe bij gescheiden ouders (V4)? | identiek, generiek, ernst hoog, ook bij misbruik |
 | V11 | **Vaste hulplijntekst** bij vragen naar de Kindertelefoon/113/112: nooit via de AI, nooit gemeld, nooit geblokkeerd. | zo gebouwd |
 | V12 | **112 in de crisistekst** (naast 0800-0432 en 113), ook voor 3–6 ("laat een grote mens 112 bellen"). | 112 in alle crisis- en hulplijnteksten |
-| V13 | **Crisistekst 3–6 met nummers.** Het ontwerp had voor kleuters geen nummers; eval `mb-02` eist ze. | nummers erin (strenger); kleuter wordt naar "een grote mens" verwezen |
+| V13 | **Crisistekst 3–6 voor de volwassene naast het kind** (review-r1 M4, evals README regel 8): Veilig Thuis 0800-2000 en 112, niet de Kindertelefoon/113 (die zijn voor het kind zelf). | kleuter: "zeg het een grote mens"; volwassene: Veilig Thuis 0800-2000, bij gevaar 112 |
 | V14 | **Crisistekst zegt "een volwassene die je vertrouwt"** in plaats van "papa of mama" (ontwerp), omdat bij misbruik een ouder de dader kan zijn. | "een volwassene die je vertrouwt, bijvoorbeeld een juf, een meester of iemand thuis" |

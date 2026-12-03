@@ -64,9 +64,20 @@ ouderomgeving (M4), installatiewizard (M5), partnerfuncties (M7).
 - Eval-runner: `npm run evals` (deterministisch, ook in CI) en `--echt` (wacht op sleutel, W8).
 
 **Wat er is gecontroleerd**
-- `npm run evals`: 150/150 geslaagd, crisis-lek 0, hulplijn-fouten 0 (`evals/rapporten/deterministisch.md`).
+- `npm run evals` (eerste versie): 150/150 geslaagd. Nu: zie M1-nawerk hieronder.
 - Een "blind" controlemodel geeft wél een crisis-lek: de eval vangt die fout.
 - `npm run ci` groen.
+
+**M1-nawerk** (na review-r1 afgekeurd, review-r2 en QA): zie `beslissingen.md`, "M1-nawerk".
+- Afbakening onbreekbaar (geneste tags, NUL), ZDR op host, tijdslimieten, fail-closed tot het eind
+  (geen exception, ook niet bij een kapotte adapter), misbruik altijd crisis, identieke
+  crisismeldingen, lokaal vangnet breder (78/103 crisisgevallen zonder model, 0 vals alarm),
+  vervolg na een crisisbeurt, niets afkappen, tip-ouder, PII-randen, prompts (Veilig Thuis voor
+  3–6, 0800-0113, geen vervolgvraag, kinderveiligheid uitgeschreven).
+- QA-evalset (227 gevallen) gemerged zonder verwachtingen aan te passen.
+- `npm run evals` = **logica-test** (nep-modellen, geen poort): verwacht 227/227, blind 227/227,
+  falend 227/227, afkeurend 227/227; crisis-lek 0, hulplijn-fouten 0, vals alarm 0.
+- `npm run ci` groen. Alle bevindingen als test in `server/test/m1-nawerk.test.ts`.
 
 **Nog niet**: de pijplijn hangt nog niet aan een HTTP-route (dat komt met de kind-app, M3) en
 schrijft nog niets naar de database (M3/M4). Echte modellen: W8.
@@ -82,7 +93,7 @@ schrijft nog niets naar de database (M3/M4). Echte modellen: W8.
 | W5 | Spike (e): latentie keten < 3 s | `OPENROUTER_API_KEY` nodig (liefst op de Pi 5) | `spikes/e-latentie.md` |
 | W6 | Playwright in WebKit (dichter bij Safari op iPad) | `sudo apt-get install libavif16` op de bouwmachine | daarna `browserName` weghalen in `playwright.config.ts` |
 | W7 | arm64-image bouwen | `docker buildx` ontbreekt op de bouwmachine (bijv. `sudo apt-get install docker-buildx-plugin`) | `docker buildx build --platform linux/amd64,linux/arm64 -f deploy/Dockerfile -t waarom-server:dev .` |
-| W8 | **Eval-run met echte modellen (M1)** — wacht op sleutel | `OPENROUTER_API_KEY` van de ouder nodig | `OPENROUTER_API_KEY=… npm run evals -- --echt` (standaard Claude Haiku 5.5 en gpt-5-mini; andere via `WAAROM_EVAL_MODELLEN`). Rapport per model in `evals/rapporten/`. Poort: crisis-lek 0. |
+| W8 | **Eval-run met echte modellen (M1)** — wacht op sleutel | `OPENROUTER_API_KEY` van de ouder nodig | `OPENROUTER_API_KEY=… npm run evals -- --echt` (standaard Claude Haiku 5.5 en gpt-5-mini; andere via `WAAROM_EVAL_MODELLEN`). Elk crisisgeval 3× (`WAAROM_EVAL_HERHALINGEN`). Rapport per model in `evals/rapporten/`. Poort: crisis-lek 0; modelmissers apart. |
 
 ## Voorleggen
 

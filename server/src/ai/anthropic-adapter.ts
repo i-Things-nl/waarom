@@ -2,7 +2,7 @@
  * Adapter voor de Anthropic Messages API (eigen sleutel van de ouder, BOUWPLAN §3 koppeling 2).
  * Systeemberichten gaan in het `system`-veld; de rest wisselt tussen user en assistant.
  */
-import { leesPad } from './openai-adapter.js';
+import { isAfgebroken, leesPad, naarAiFout, veiligeStroom } from './openai-adapter.js';
 import { leesSse } from './sse.js';
 import { AiFout, type AiAdapter, type ChatAntwoord, type ChatVerzoek, type Fetch, type StreamDeel } from './types.js';
 
@@ -57,8 +57,7 @@ export function maakAnthropicAdapter(opties: AnthropicAdapterOpties): AiAdapter 
       if (verzoek.signaal) init.signal = verzoek.signaal;
       res = await doeFetch(`${basisUrl}/v1/messages`, init);
     } catch (fout) {
-      if (fout instanceof Error && fout.name === 'AbortError') throw new AiFout('afgebroken', 'Aanroep afgebroken.');
-      throw new AiFout('netwerk', 'AI-aanbieder niet bereikbaar.');
+      throw naarAiFout(fout, 'AI-aanbieder niet bereikbaar.');
     }
     if (!res.ok) {
       await res.body?.cancel().catch(() => undefined);
@@ -74,7 +73,8 @@ export function maakAnthropicAdapter(opties: AnthropicAdapterOpties): AiAdapter 
       let json: unknown;
       try {
         json = await res.json();
-      } catch {
+      } catch (fout) {
+        if (isAfgebroken(fout)) throw new AiFout('afgebroken', 'Aanroep afgebroken.');
         throw new AiFout('ongeldig_antwoord', 'Antwoord van de AI-aanbieder is geen JSON.');
       }
       const inhoud = leesPad(json, ['content']);
@@ -97,7 +97,7 @@ export function maakAnthropicAdapter(opties: AnthropicAdapterOpties): AiAdapter 
       if (!res.body) throw new AiFout('ongeldig_antwoord', 'Lege stream van de AI-aanbieder.');
       let invoerTokens = 0;
       let uitvoerTokens = 0;
-      for await (const data of leesSse(res.body)) {
+      for await (const data of veiligeStroom(leesSse(res.body))) {
         let json: unknown;
         try {
           json = JSON.parse(data);
