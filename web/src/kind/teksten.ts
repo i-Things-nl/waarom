@@ -22,6 +22,18 @@ export const T = {
     storing: 'Het koppelen lukte niet. Vraag een grote mens, of probeer het straks nog eens.',
     opnieuw: 'Probeer nog eens',
   },
+  deel: {
+    uit: 'Laat papa en mama mijn laatste gesprek lezen',
+    aan: 'Papa en mama mogen mijn laatste gesprek lezen',
+    uitleg: 'Alleen dit gesprek. Tik nog eens om het weer privé te maken.',
+    uitlegUit: 'Standaard is je gesprek privé. Jij bepaalt.',
+    fout: 'Dat lukte niet. Probeer het straks nog eens.',
+  },
+  bekeken: {
+    tekst: (door: string) => `${door} heeft je laatste gesprek gelezen.`,
+    uitleg: 'Dat zie je hier altijd.',
+    ok: 'Ok',
+  },
   wis: {
     tegel: 'Wis mijn gesprekken',
     vraag: 'Weg is weg. Alles wat je tot nu toe vroeg, wordt gewist. Zeker weten?',

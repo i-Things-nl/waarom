@@ -27,6 +27,10 @@ export interface Staat {
   /** scherm waar "Terug" van werelden/ouders naartoe gaat */
   terugNaar: 'start' | 'antwoord' | 'vast';
   profiel: KindProfiel | null;
+  /** 9+: laatste gesprek met de ouders gedeeld */
+  gedeeld: boolean;
+  /** 6–8: de ouder las een gesprek; wordt één keer getoond */
+  bekeken: { door: string; tijd: string } | null;
   leeftijd: Leeftijdsgroep;
   vraag: string;
   geenStem: number;
@@ -57,6 +61,8 @@ export const BEGINSTAAT: Staat = {
   stem: 'klaar',
   terugNaar: 'start',
   profiel: null,
+  gedeeld: false,
+  bekeken: null,
   leeftijd: '6-8',
   vraag: '',
   geenStem: 0,
@@ -89,6 +95,8 @@ export type Actie =
   | { t: 'antwoordBegin' }
   | { t: 'meta'; meta: AntwoordMeta }
   | { t: 'gewist' }
+  | { t: 'gedeeld'; aan: boolean }
+  | { t: 'bekekenGezien' }
   | { t: 'nietGekoppeld'; reden: 'geen' | 'ongeldig' | 'verlopen' | 'storing' }
   | { t: 'zin'; zin: string }
   | { t: 'voorlezen'; aan: boolean }
@@ -111,6 +119,8 @@ export function begin(profiel: KindProfiel): Staat {
   return {
     ...BEGINSTAAT,
     profiel,
+    gedeeld: profiel.laatsteGesprekGedeeld,
+    bekeken: profiel.bekekenDoorOuder,
     leeftijd: profiel.leeftijdsgroep,
     budget: profiel.dagBudget,
     over,
@@ -144,8 +154,12 @@ export function verwerk(s: Staat, a: Actie): Staat {
       return { ...s, scherm: 'antwoord', stem: 'praat', antwoord: true, meta: null, over: Math.max(0, s.over - 1) };
     case 'meta':
       return s.antwoord ? { ...s, meta: a.meta, onderwerpen: [...new Set([...s.onderwerpen, ...a.meta.onderwerpen])] } : s;
+    case 'gedeeld':
+      return { ...s, gedeeld: a.aan };
+    case 'bekekenGezien':
+      return { ...s, bekeken: null };
     case 'gewist':
-      return { ...s, zinnen: [], meta: null, antwoord: false, vraag: '', onderwerpen: [], hoe: false, terugNaar: 'start', vast: null };
+      return { ...s, zinnen: [], meta: null, antwoord: false, vraag: '', onderwerpen: [], hoe: false, terugNaar: 'start', vast: null, gedeeld: false };
     case 'nietGekoppeld':
       return { ...s, scherm: 'koppelen', stem: 'klaar', koppel: a.reden };
     case 'zin':
