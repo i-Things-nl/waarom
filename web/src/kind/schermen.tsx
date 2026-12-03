@@ -288,25 +288,29 @@ function WisBlok(p: { onWis: () => Promise<void> }): JSX.Element {
     p.onWis().then(() => zetStap('klaar'), () => zetStap('fout'));
   };
   const knopStijl = { height: '112px', padding: '0 40px', fontSize: '26px' } as const;
+  const vraagt = stap === 'vraag' || stap === 'bezig';
   return (
-    <div class="kaart wis" data-testid="wis-blok" data-stap={stap} style={{ gap: '18px' }}>
-      {(stap === 'rust' || stap === 'fout') && (
+    <div data-testid="wis-blok" data-stap={stap}>
+      {(stap === 'rust' || stap === 'vraag' || stap === 'bezig' || stap === 'fout') && (
         <>
-          {stap === 'fout' && <p data-testid="wis-fout">{T.wis.fout}</p>}
-          <button type="button" class="knop rand" data-testid="wis-tegel" style={knopStijl} onClick={() => zetStap('vraag')}>{T.wis.tegel}</button>
+          {stap === 'fout' && <p class="wis-melding" data-testid="wis-fout">{T.wis.fout}</p>}
+          <button type="button" class="knop rand wis-tegel" data-testid="wis-tegel" style={knopStijl} onClick={() => zetStap('vraag')}>{T.wis.tegel}</button>
         </>
       )}
-      {(stap === 'vraag' || stap === 'bezig') && (
-        <>
-          <p data-testid="wis-vraag"><b>{T.wis.vraag}</b></p>
-          <p>{T.wis.ouders}</p>
-          <div style={{ display: 'flex', gap: '20px' }}>
-            <button type="button" class="knop prim" data-testid="wis-ja" disabled={stap === 'bezig'} style={knopStijl} onClick={wis}>{T.wis.ja}</button>
-            <button type="button" class="knop rand" data-testid="wis-nee" disabled={stap === 'bezig'} style={knopStijl} onClick={() => zetStap('rust')}>{T.wis.nee}</button>
+      {stap === 'klaar' && <p class="wis-melding" data-testid="wis-klaar"><b>{T.wis.klaar}</b></p>}
+      {/* de bevestiging ligt over het scherm: de indeling eronder verschuift niet en de hulplijn blijft in beeld */}
+      {vraagt && (
+        <div class="wis-modaal" role="dialog" aria-modal="true" aria-label={T.wis.tegel}>
+          <div class="kaart wis-kaart">
+            <p data-testid="wis-vraag"><b>{T.wis.vraag}</b></p>
+            <p>{T.wis.ouders}</p>
+            <div style={{ display: 'flex', gap: '20px' }}>
+              <button type="button" class="knop prim" data-testid="wis-ja" disabled={stap === 'bezig'} style={knopStijl} onClick={wis}>{T.wis.ja}</button>
+              <button type="button" class="knop rand" data-testid="wis-nee" disabled={stap === 'bezig'} style={knopStijl} onClick={() => zetStap('rust')}>{T.wis.nee}</button>
+            </div>
           </div>
-        </>
+        </div>
       )}
-      {stap === 'klaar' && <p data-testid="wis-klaar"><b>{T.wis.klaar}</b></p>}
     </div>
   );
 }
@@ -334,21 +338,23 @@ export function Ouders(p: { leeftijd: Leeftijdsgroep; ouders: string; onTerug: (
             {!groot && <p>Een korte samenvatting van je gesprek.</p>}
             <p>Hoeveel vragen je stelt.</p>
           </div>
-          {groot ? (
-            <div class="kaart">
-              <span class="t">{T.ouders.niet}</span>
-              <p>Je gesprekken. Alleen als jij ze laat lezen.</p>
-            </div>
-          ) : (
-            <div class="kaart">
-              <span class="t">{T.ouders.gesprek}</span>
-              <p>{T.ouders.gesprekUitleg}</p>
-              <span class="chip zacht"><Oog grootte={34} dikte={2.2} />{T.ouders.voorbeeld}</span>
-            </div>
-          )}
+          <div class="kolom">
+            {groot ? (
+              <div class="kaart">
+                <span class="t">{T.ouders.niet}</span>
+                <p>Je gesprekken. Alleen als jij ze laat lezen.</p>
+              </div>
+            ) : (
+              <div class="kaart">
+                <span class="t">{T.ouders.gesprek}</span>
+                <p>{T.ouders.gesprekUitleg}</p>
+                <span class="chip zacht"><Oog grootte={34} dikte={2.2} />{T.ouders.voorbeeld}</span>
+              </div>
+            )}
+            <WisBlok onWis={p.onWis} />
+          </div>
         </div>
       )}
-      {!jong && <WisBlok onWis={p.onWis} />}
       <div class="obrede" data-testid="zorg-uitleg">
         <p>{groot ? 'Vertel je iets heel verdrietigs of engs? Dan krijgen je ouders een berichtje, zonder jouw woorden. Zo kunnen ze je helpen.' : `Vertel je iets heel verdrietigs of engs? Dan krijgen ${p.ouders} een berichtje, zodat ze je kunnen helpen.`}</p>
         <div class="kt" data-testid="kindertelefoon">
@@ -383,7 +389,7 @@ export function Afgerond(p: { budget: number; ouders: string; onderwerpen: strin
       </div>
       <div class="afsluit">
         <button type="button" class="knop prim" data-testid="tot-morgen" onClick={p.onTotMorgen}><Vink grootte={46} dikte={2.6} />{T.klaar.knop}</button>
-        <span>Morgen kun je weer {p.budget} vragen stellen. Meer vragen? Dat beslissen {p.ouders}.</span>
+        <span>Morgen kun je weer {p.budget === 1 ? '1 vraag' : `${p.budget} vragen`} stellen. Meer vragen? Dat beslissen {p.ouders}.</span>
         <span style={{ fontSize: '20px', fontWeight: 700 }} data-testid="klaar-kindertelefoon">{T.klaar.kindertelefoon}</span>
       </div>
     </div>

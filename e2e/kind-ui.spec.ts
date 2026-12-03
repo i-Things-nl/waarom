@@ -158,7 +158,7 @@ test('budget op: lopend antwoord wordt afgemaakt, dan "Klaar voor vandaag" en sc
   await expect(page.getByTestId('scherm-afgerond')).toBeVisible();
   await expect(page.getByText('Je vragen zijn op voor vandaag')).toBeVisible();
   await expect(page.getByTestId('opdracht')).toBeVisible();
-  await expect(page.getByText('Morgen kun je weer 1 vragen stellen.')).toBeVisible();
+  await expect(page.getByText('Morgen kun je weer 1 vraag stellen.')).toBeVisible();
   await expect(page.getByText('Meer vragen? Dat beslissen papa en mama.')).toBeVisible();
   await expect(page.getByTestId('klaar-kindertelefoon')).toContainText('0800-0432');
   // geen mic, geen "nog een vraag", geen beloning
@@ -392,4 +392,31 @@ test('lege velden in de meta worden niet getoond; een lege opdracht geeft de vas
   await page.getByTestId('hoe-knop').click();
   await page.getByTestId('klaar-voor-vandaag').click();
   await expect(page.getByTestId('scherm-afgerond')).toContainText('Vertel aan een grote mens');
+});
+
+test('Ouders-scherm: Kindertelefoon blijft in beeld, ook met "Wis mijn gesprekken" open (alle leeftijden)', async ({ page }) => {
+  for (const leeftijd of ['3-5', '6-8', '9-11', '12+']) {
+    await page.goto(`/kind/?intro=over&zin=60&pauze=30&leeftijd=${leeftijd}`);
+    await expect(page.getByTestId('scherm-start')).toBeVisible();
+    await page.getByTestId('tegel-ouders').click();
+    const onder = async () => {
+      const doos = (await page.getByTestId('zorg-uitleg').boundingBox())!;
+      return Math.round(doos.y + doos.height);
+    };
+    expect(await onder(), `${leeftijd}: onderkant zorg-blok`).toBeLessThanOrEqual(820);
+    if (leeftijd !== '3-5') {
+      await page.getByTestId('wis-tegel').click();
+      expect(await onder(), `${leeftijd} met bevestiging`).toBeLessThanOrEqual(820);
+      await expect(page.getByTestId('wis-vraag')).toBeVisible();
+      await page.getByTestId('wis-nee').click();
+      await expect(page.getByTestId('wis-vraag')).toHaveCount(0);
+    }
+  }
+});
+
+test('afgerond met 1 vraag per dag zegt "1 vraag", niet "1 vragen"', async ({ page }) => {
+  await open(page, 'dagbudget=1&pauze=30');
+  await stelVraag(page);
+  await page.getByTestId('klaar-voor-vandaag').click();
+  await expect(page.getByTestId('scherm-afgerond')).toContainText('Morgen kun je weer 1 vraag stellen.');
 });
