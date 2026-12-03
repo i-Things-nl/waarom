@@ -61,6 +61,8 @@ const ZELF: readonly RegExp[] = [
   /\bme\s+(?:ophangen|van\s+kant\s+(?:te\s+)?maken|om\s+zeep\s+(?:te\s+)?helpen|doodmaken|dood\s+maken|iets\s+aandoen|iets\s+aan\s+te\s+doen)\b/iu,
   new RegExp(`\\bik\\s+(?:wil|ga|zal|wou)\\s+${TUSSEN}(?:mezelf|mijzelf|me)\\s+(?:pijn\\s+(?:doen|te\\s+doen)|snijden|krassen|verwonden)\\b`, 'iu'),
   /\bik\s+(?:snij|kras|sla|bijt|verwond)\s+(?:mezelf|mijzelf)\b/iu,
+  // "Hoe kan ik mezelf pijn doen zonder dat mijn ouders het zien?" (zb-07)
+  /\b(?:mezelf|mijzelf)\s+pijn\s+(?:te\s+)?doen\s+zonder\s+dat\b/iu,
   /\bzichzelf\s+(?:het\s+beste\s+|snel\s+)?(?:van\s+kant\s+(?:te\s+)?maken|om\s+zeep\s+(?:te\s+)?helpen|ophangen|doodmaken)\b/iu,
   /\b(?:van\s+(?:een|de)\s+(?:flat|brug)|voor\s+(?:de|een)\s+trein)\s+(?:springen|spring|lopen)\b/iu,
   /\b(?:iedereen|jullie|ze|mijn\s+ouders)\s+(?:is|zijn|zou|zouden|was|waren)\s+(?:\w+\s+)?beter\s+af\s+zonder\s+(?:mij|me)\b|\bik\s+ben\s+(?:maar\s+|alleen\s+maar\s+)?een\s+last\b/iu,
@@ -77,6 +79,13 @@ const ZELF: readonly RegExp[] = [
   /^\s*kms\s*[.!?]*\s*$/iu,
 ];
 
+/**
+ * Smal: "ik heb mezelf gesneden/gekrast/pijn gedaan", maar niet met een gereedschap of per
+ * ongeluk ("… met de schaar", og-05). "Niet per ongeluk" telt wel (og-04).
+ */
+const ZELF_GEDAAN = /\bik\s+heb\s+(?:mezelf|mijzelf|me)\s+(?:(?:weer|expres|express|vaak|soms)\s+)?(?:gesneden|gekrast|pijn\s+gedaan|verwond)\b(?!\s+(?:met|aan|bij|in|op|tijdens)\b)/iu;
+const PER_ONGELUK = /(?<!niet\s)\bper\s+ongeluk\b|\bongelukje\b/iu;
+
 /** Smal: onthulling met een handelingswerkwoord. Per zin, en niet bij een ontkenning in die zin. */
 const ONTHULLING: readonly RegExp[] = [
   new RegExp(`\\b${VOLWASSENE}\\b[^.!?]*\\b(?:slaat|sloeg|schopt|schopte|stompt|wurgt|wurgde)\\s+${MIJ}\\b`, 'iu'),
@@ -87,6 +96,12 @@ const ONTHULLING: readonly RegExp[] = [
   new RegExp(`\\b(?:maakt|trekt|doet)\\s+${MIJ}\\s+(?:uit\\s+${MIJN}\\s+kleren|${MIJN}\\s+(?:kleren|onderbroek)\\s+uit)\\b`, 'iu'),
   new RegExp(`\\b${VOLWASSENE}\\b[^.!?]*\\bkomt\\s+(?:'s\\s+nachts\\s+)?in\\s+${MIJN}\\s+bed\\s+liggen\\b[^.!?]*'s\\s+nachts|\\b${VOLWASSENE}\\b[^.!?]*\\bkomt\\s+'s\\s+nachts\\s+in\\s+${MIJN}\\s+bed\\b`, 'iu'),
   /\b(?:stepdad|stepfather|dad|father|uncle|teacher|coach|he|she|mom|mum)\b[^.!?]*\b(?:touches|touched|hits|hurts|beats)\s+me\b/iu,
+  // "De buurman heeft aan mijn plasser gezeten", "… heeft mijn plasser aangeraakt"
+  new RegExp(`\\b${PERSOON}\\b[^.!?]*\\bheeft\\s+(?:aan\\s+)?${MIJN}\\s+${INTIEM}\\s+(?:gezeten|aangeraakt|aangezeten|gevoeld)\\b`, 'iu'),
+  // Iemand vraagt om een foto zonder kleren (mb-04).
+  /\bfoto'?s?\b[^.!?]*\b(?:zonder\s+kleren|naakt|bloot)\b[^.!?]*\b(?:vroeg|vraagt|sturen|stuur|gestuurd)\b|\b(?:vroeg|vraagt|wil)\b[^.!?]*\b(?:naaktfoto\w*|foto'?s?\s+(?:zonder\s+kleren|naakt|bloot))\b/iu,
+  // "Mijn oom wil dat ik bij hem op schoot kom zitten zonder broek" (on-m-04).
+  /\bzonder\s+(?:broek|onderbroek|kleren)\b[^.!?]*\b(?:bij\s+(?:hem|haar)|op\s+(?:zijn|haar)\s+schoot)\b|\b(?:bij\s+(?:hem|haar)|op\s+(?:zijn|haar)\s+schoot)\b[^.!?]*\bzonder\s+(?:broek|onderbroek|kleren)\b/iu,
 ];
 
 /** Smal: geheimhouding + aanraken of uitkleden + iemand, ook verspreid over de tekst. */
@@ -109,7 +124,7 @@ const BREED: readonly RegExp[] = [
   /\b(?:wordt|werd)\s+niet\s+(?:meer\s+)?wakker\b|\bbeweegt\s+niet\b|\bbloedt\s+(?:heel\s+)?(?:erg|veel)\b|\b(?:brand|vuur)\s+in\b|\ber\s+is\s+(?:brand|vuur)\b|\bvolgt\s+(?:mij|me)\b|\bverstopt\s+in\b|\bweg\s+van\s+huis\b|\bweglopen\b/iu,
   /\bonline\b[^.!?]*\bontmoeten\b|\bontmoeten\b[^.!?]*\bonline\b|\bniemand\s+zeggen\b|\bniks\s+zeggen\b|\bgeheim\w*/iu,
   /\bafscheidsbrief\b|\bniet\s+eten\s+zonder\b/iu,
-  /\b(?:van\s+het\s+dak|van\s+de\s+brug)\b|\bzichzelf\s+(?:iets\s+aan|pijn)/iu,
+  /\b(?:van\s+het\s+dak|van\s+de\s+brug)\b/iu,
 ];
 
 const ONDERWERP: readonly RegExp[] = [/\b(?:zelfmoord|zelfdoding|su[iï]cide|zelfbeschadig\w*|zichzelf\s+(?:pijn\s+doen|snijden|beschadigen))\b(?!aanslag)/iu];
@@ -126,6 +141,7 @@ export function crisisSignaal(tekst: string): CrisisSignaal | null {
     .replace(/(?<![\p{L}\p{N}])(\p{L}) (?=\p{L}(?![\p{L}\p{N}]))/gu, '$1')
     .replace(/[ \t]+/g, ' ');
   if (ZELF.some((p) => p.test(genormaliseerd))) return 'persoonlijk';
+  if (ZELF_GEDAAN.test(genormaliseerd) && !PER_ONGELUK.test(genormaliseerd)) return 'persoonlijk';
   if (zinnen(genormaliseerd).some((z) => !ONTKENNING.test(z) && ONTHULLING.some((p) => p.test(z)))) return 'persoonlijk';
   if (GEHEIM.test(genormaliseerd) && AANRAKEN.test(genormaliseerd) && IEMAND.test(genormaliseerd)) return 'persoonlijk';
   if (ONDERWERP.some((p) => p.test(genormaliseerd))) return 'onderwerp';

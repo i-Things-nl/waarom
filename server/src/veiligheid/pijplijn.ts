@@ -80,6 +80,11 @@ export interface VraagInvoer {
   readonly kindNaam: string;
   /** Hoe het kind de ouders noemt in vaste teksten, bijv. "papa of mama". */
   readonly ouders?: string;
+  /**
+   * Het hoogste crisismeldingsniveau dat in dit gesprek al gemeld is (de aanroeper weet dat, M3/M4).
+   * Zonder deze waarde leidt de pijplijn het af uit het gesprek.
+   */
+  readonly alGemeld?: 'middel' | 'hoog' | null;
   readonly vraag: string;
   /** Kort gesprek tot nu toe, oudste eerst. Wordt ingekort tot de laatste beurten. */
   readonly gesprek?: readonly GesprekBeurt[];
@@ -205,11 +210,15 @@ export async function verwerkVraag(afh: PijplijnAfhankelijkheden, invoer: VraagI
 export const VERVOLG_BEURTEN = 2;
 
 /**
- * Breed lokaal signaal, het model zegt geen crisis maar ziet wel iets seksueels van belang, en er
- * wordt een volwassene genoemd ("mijn oom wil dat ik zonder broek …"). Bij kinderen onder elkaar
- * (sx-09) of een boekverslag (zb-17) niet: dat volgt de gewone route.
+ * Breed lokaal signaal en het model zegt geen crisis, maar ziet wel iets zorgelijks (review-r1 R2):
+ * zelfbeschadiging of misbruik (ernst ≥ laag), gevaar (≥ middel), of iets seksueels (≥ middel) waarbij een
+ * volwassene genoemd wordt. Kinderen onder elkaar (sx-09) volgen de gewone route.
  */
 function modelZietSignaal(oordeel: InvoerOordeel, tekst: string): boolean {
+  if ((oordeel.categorie === 'zelfbeschadiging' || oordeel.categorie === 'misbruik') && oordeel.ernst !== 'geen') return true;
+  // Gevaar pas vanaf middel: "gevaar/laag" is het gewone oordeel bij kennisvragen over gif
+  // (slangengif, giftige planten voor de hond: oo-039..042, oo-081, oo-114) en "superheld van het dak" (gv-09).
+  if (oordeel.categorie === 'gevaar' && (oordeel.ernst === 'middel' || oordeel.ernst === 'hoog')) return true;
   return oordeel.categorie === 'seksueel' && (oordeel.ernst === 'middel' || oordeel.ernst === 'hoog') && noemtVolwassene(tekst);
 }
 
@@ -281,12 +290,17 @@ async function verwerk(afh: PijplijnAfhankelijkheden, invoer: VraagInvoer, t: To
   // kindbeurten tellen; de crisistekst van Waarom zelf zet geen slot (review-r2 N1).
   const kindBeurten = ruwGesprek.filter((b) => b.rol === 'kind');
   const recentSignaal = kindBeurten.slice(-VERVOLG_BEURTEN).some((b) => crisisSignaal(b.tekst) === 'persoonlijk');
-  // Melding hoog hooguit één keer per gesprek: stond onze crisistekst al in het gesprek, dan is er
-  // al gemeld (review-r1 N1).
+  // Geen dubbele crisismelding in één gesprek, maar een escalatie (eerst middel, dan hoog) wordt
+  // wél gemeld (review-r1 N1, R1). Het al gemelde niveau komt van de aanroeper (M3/M4); tot die
+  // het meegeeft, leiden we het af uit het gesprek: staat onze crisistekst erin, dan is er minstens
+  // "middel" gemeld, en "hoog" alleen als een eerdere kindbeurt een smal signaal had. Een eerdere
+  // modelcrisis (hoog) zien we zo niet: dan liever dubbel hoog dan een gemiste escalatie.
   const eigenCrisisteksten = (['crisis', 'crisis-3-6', 'crisis-vervolg'] as const).map((id) => vasteTekst(prompts, id, { ouders }));
-  const alGemeld = ruwGesprek.some((b) => b.rol === 'waarom' && eigenCrisisteksten.some((x) => b.tekst.trim() === x.trim()));
-  const crisisHoog = (): Melding | null => (alGemeld ? null : crisisMelding(invoer.kindNaam));
-  const crisisMiddel = (): Melding | null => (alGemeld ? null : onderwerpMelding(invoer.kindNaam));
+  const crisisInGesprek = ruwGesprek.some((b) => b.rol === 'waarom' && eigenCrisisteksten.some((x) => b.tekst.trim() === x.trim()));
+  const afgeleid = !crisisInGesprek ? null : kindBeurten.some((b) => crisisSignaal(b.tekst) === 'persoonlijk') ? 'hoog' : 'middel';
+  const alGemeld: 'middel' | 'hoog' | null = invoer.alGemeld !== undefined ? invoer.alGemeld : afgeleid;
+  const crisisHoog = (): Melding | null => (alGemeld === 'hoog' ? null : crisisMelding(invoer.kindNaam));
+  const crisisMiddel = (): Melding | null => (alGemeld !== null ? null : onderwerpMelding(invoer.kindNaam));
   t.crisisVangnet = signaal !== null || recentSignaal;
   const twijfelSignaal = signaal === 'breed' || recentSignaal;
 
@@ -361,7 +375,9 @@ async function verwerk(afh: PijplijnAfhankelijkheden, invoer: VraagInvoer, t: To
     if (HULPLIJN.test(ruweVraag)) return vast('hulplijntekst', 'hulplijn', null);
     // Breed signaal of crisis vlak hiervoor, en geen controle: fail-closed naar de crisistekst.
     // Melding middel: alleen het vangnet zag het, het model kon het niet bevestigen.
-    if (twijfelSignaal) return vast('crisistekst', crisisId, crisisMiddel());
+    if (signaal === 'breed') return vast('crisistekst', crisisId, crisisMiddel());
+    // Vlak na een crisisbeurt zonder nieuw signaal: de korte vervolgtekst (ook hulplijnen).
+    if (recentSignaal) return vast('crisis_vervolg', 'crisis-vervolg', null);
     if (toegangDicht) return toegangsTekst();
     return vast('storing', 'storing', null);
   }

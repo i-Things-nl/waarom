@@ -83,6 +83,10 @@ ouderomgeving (M4), installatiewizard (M5), partnerfuncties (M7).
   crisisroute; melding hoog hooguit één keer per gesprek. Evalset nu 375 gevallen (QA: 128
   onafhankelijke onschuldige + 20 grensgevallen). Logica-test: verwacht/blind/falend/afkeurend
   375/375; vals alarm 0 behalve "falend" (33, bewust, V15).
+- **Ronde 3** (r1 R1/R2): meldingsdedupe alleen op gelijk of hoger niveau (escalatie wordt
+  gemeld); breed + model ziet zelfbeschadiging/misbruik → crisis; vijf extra smalle vormen.
+  QA-suite crisis-vervolg erbij: 381 gevallen; verwacht/blind/falend/afkeurend 381/381; smal
+  vangt 76/109 zonder model; vals alarm 0 behalve "falend" (32, V15).
 
 **Nog niet**: de pijplijn hangt nog niet aan een HTTP-route (dat komt met de kind-app, M3) en
 schrijft nog niets naar de database (M3/M4). Echte modellen: W8.
