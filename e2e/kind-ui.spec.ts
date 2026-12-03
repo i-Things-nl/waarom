@@ -491,3 +491,10 @@ test('smalle crisis: Ik-hoorde toont rustig de Kindertelefoon, zonder melding; t
   await page.getByTestId('mic-knop').click();
   await expect(page.getByTestId('mic-sub')).toContainText('Kindertelefoon 0800-0432');
 });
+
+test('"gelezen"-melding: mislukt bevestigen blijft zichtbaar met een Nederlandse regel', async ({ page }) => {
+  await open(page, 'bekeken=1&bekekenfout=1');
+  await page.getByTestId('bekeken-ok').click();
+  await expect(page.getByTestId('bekeken-fout')).toHaveText('Dat lukte niet. Probeer het straks nog eens.');
+  await expect(page.getByTestId('bekeken-melding')).toBeVisible();
+});

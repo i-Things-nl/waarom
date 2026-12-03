@@ -432,3 +432,19 @@ test('push: uitleg na onboarding, oranje regel bij geweigerd en niet-mogelijk, t
   await page.getByTestId('test-meldingen').click();
   await expect(page.getByTestId('test-uitkomst')).toContainText('Op 1 van de 2 apparaten');
 });
+
+test('PWA: manifest (standalone, scope /ouder/) en iconen worden geserveerd en zijn gekoppeld', async ({ page, request }) => {
+  await open(page);
+  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', '/ouder/manifest.webmanifest');
+  await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute('href', '/ouder/apple-touch-icon.png');
+  const res = await request.get('/ouder/manifest.webmanifest');
+  expect(res.ok()).toBe(true);
+  const m = (await res.json()) as { display: string; scope: string; start_url: string; icons: { src: string; sizes: string; purpose: string }[] };
+  expect(m).toMatchObject({ display: 'standalone', scope: '/ouder/', start_url: '/ouder/' });
+  expect(m.icons.map((i) => i.purpose)).toEqual(expect.arrayContaining(['any', 'maskable']));
+  for (const src of [...m.icons.map((i) => i.src), '/ouder/apple-touch-icon.png']) {
+    const r = await request.get(src);
+    expect(r.ok(), src).toBe(true);
+    expect(r.headers()['content-type'], src).toContain('image/png');
+  }
+});
