@@ -38,6 +38,18 @@ const M4_POORT = Number(process.env['WAAROM_E2E_M4_POORT']);
 const m4Map = process.env['WAAROM_E2E_M4_DATA_MAP'] ?? mkdtempSync(join(tmpdir(), 'waarom-e2e-m4-'));
 process.env['WAAROM_E2E_M4_DATA_MAP'] = m4Map;
 
+// M5: een verse installatie voor de wizard tegen de echte server (zonder Tailscale: localhost is het veilige adres).
+process.env['WAAROM_E2E_M5_POORT'] ??= execFileSync(
+  process.execPath,
+  ['-e', "const s=require('node:net').createServer();s.listen(0,'127.0.0.1',()=>{process.stdout.write(String(s.address().port));s.close();})"],
+  { encoding: 'utf8' },
+).trim();
+const M5_POORT = Number(process.env['WAAROM_E2E_M5_POORT']);
+const m5Map = process.env['WAAROM_E2E_M5_DATA_MAP'] ?? mkdtempSync(join(tmpdir(), 'waarom-e2e-m5-'));
+process.env['WAAROM_E2E_M5_DATA_MAP'] = m5Map;
+const m5Backup = process.env['WAAROM_E2E_M5_BACKUP'] ?? mkdtempSync(join(tmpdir(), 'waarom-e2e-m5-backup-'));
+process.env['WAAROM_E2E_M5_BACKUP'] = m5Backup;
+
 const { defaultBrowserType: _webkit, ...iPad } = devices['iPad (gen 7)'];
 
 export default defineConfig({
@@ -96,6 +108,25 @@ export default defineConfig({
         WAAROM_NEP_AI: '1',
         WAAROM_E2E_PUSH_LOG: join(m4Map, 'push.log'),
         WAAROM_E2E_MAIL_LOG: join(m4Map, 'mail.log'),
+      },
+    },
+    {
+      command: 'node server/dist/index.js',
+      url: `http://127.0.0.1:${M5_POORT}/api/gezondheid`,
+      reuseExistingServer: false,
+      stdout: 'ignore',
+      stderr: 'pipe',
+      timeout: 30_000,
+      env: {
+        WAAROM_MODUS: 'thuis',
+        WAAROM_POORT: String(M5_POORT),
+        WAAROM_HOST: '127.0.0.1',
+        WAAROM_DATA_MAP: m5Map,
+        WAAROM_WEB_MAP: 'web/dist-test',
+        WAAROM_ORIGIN: `http://localhost:${M5_POORT}`,
+        WAAROM_BACKUP_PADEN: m5Backup,
+        WAAROM_LOGNIVEAU: 'waarschuwing',
+        WAAROM_NEP_AI: '1',
       },
     },
     {

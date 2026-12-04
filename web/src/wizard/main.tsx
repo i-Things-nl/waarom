@@ -51,10 +51,29 @@ async function metNepApi() {
   }
 }
 
-if (__NEP__) {
-  void metNepApi();
-} else {
-  // Productie: de server-aansluiting van de wizard (wizard-api over HTTP) volgt in M5. Tot dan eerlijk melden.
+// De echte server (M5), tenzij een nep-parameter hierboven is meegegeven (alleen dev en testbouw).
+const NEP_PARAMS = ['nep', 'stap', 'funnel', 'passkey', 'terugzet', 'backup', 'pauze'];
+const metNep = __NEP__ && NEP_PARAMS.some((p) => q.has(p));
+
+async function metServer() {
+  const [{ maakServerWizardApi }, { maakServerOuderApi, verwerkAiTerugkeer }] = await Promise.all([import('../gemeen/server-wizard-api.ts'), import('../gemeen/server-ouder-api.ts')]);
+  // Terug van OpenRouter na "AI koppelen" (stap 4): eerst afronden, dan kiest de wizard zelf de volgende stap.
+  await verwerkAiTerugkeer();
   const wortel = document.getElementById('app');
-  if (wortel) render(<div class="telefoon" role="status" data-testid="wizard-niet-klaar">De installatiewizard is in deze versie nog niet beschikbaar.</div>, wortel);
+  if (wortel) {
+    render(
+      <WizardApp
+        wizard={maakServerWizardApi()}
+        ouder={maakServerOuderApi()}
+        // Van het LAN-adres naar het veilige adres; daar gaat de wizard verder (de server weet de stand).
+        ga={(adres) => location.assign(`${adres}/wizard/`)}
+        naarOuder={() => { location.href = '/ouder/'; }}
+        {...(alleen ? { alleenBackup: true } : {})}
+      />,
+      wortel,
+    );
+  }
 }
+
+if (metNep) void metNepApi();
+else void metServer();

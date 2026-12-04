@@ -12,7 +12,7 @@
 import type { Context } from 'hono';
 import { Hono } from 'hono';
 import { leesSessie, type AuthVariabelen } from '../auth/sessie.js';
-import { bewaarStand, controleerPad, leesStand, maakBackup, testTerugzetten, type BackupRun } from '../backup/backup.js';
+import { bewaarStand, controleerPad, leesStand, maakBackup, testTerugzetten } from '../backup/backup.js';
 import type { Logger } from '../logger.js';
 import type { Opslag } from '../opslag/types.js';
 import type { Herkomst } from '../thuis/herkomst.js';
@@ -61,7 +61,8 @@ export function wizardRoutes(w: WizardAfhankelijkheden): Hono<{ Variables: AuthV
 
   const httpsStand = (): HttpsStand => {
     if (w.https) return w.https.stand();
-    return w.origin.startsWith('https://') ? { status: 'werkt', adres: w.origin } : { status: 'fout', fout: 'niet-bereikbaar' };
+    // Zonder Tailscale: een eigen https-adres (WAAROM_ORIGIN), of localhost bij ontwikkelen en e2e.
+    return /^https:\/\/|^http:\/\/localhost(?::\d+)?$/.test(w.origin) ? { status: 'werkt', adres: w.origin } : { status: 'fout', fout: 'niet-bereikbaar' };
   };
   const beheerderStand = (): 'geen' | 'passkey' | 'herstelcode' => {
     const id = w.opslag.modus === 'thuis' ? w.opslag.gezinnen.enige() : undefined;
@@ -121,12 +122,11 @@ export function wizardRoutes(w: WizardAfhankelijkheden): Hono<{ Variables: AuthV
   });
 
   const kiesbaar = (pad: unknown): pad is string => typeof pad === 'string' && w.backupPaden.includes(pad);
-  const run = (r: BackupRun | null) => r;
 
   app.get('/backup', (c) => {
     if (!beheerder(c)) return geenToegang(c);
     const b = leesStand(w.dataMap);
-    return c.json({ pad: b.pad, uur: b.uur, bewaar: b.bewaar, laatste: run(b.laatste), kiesbarePaden: [...w.backupPaden] });
+    return c.json({ pad: b.pad, uur: b.uur, bewaar: b.bewaar, laatste: b.laatste, kiesbarePaden: [...w.backupPaden] });
   });
 
   app.post('/backup/pad', async (c) => {

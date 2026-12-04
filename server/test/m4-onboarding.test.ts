@@ -53,6 +53,15 @@ describe('M4 onboarding', () => {
     expect((await env.ouder().vraag('POST', '/ai/start', { limietEuro: 10, vervalMaanden: 3 })).status).toBe(403);
   });
 
+  it('M5: vanuit de wizard terug naar /wizard/; een andere waarde (ook een adres) blijft /ouder/', async () => {
+    const env = m4Omgeving();
+    await env.anna.vraag('PUT', '/toestemming', { versie: '2026-12-01' });
+    const terug = async (t: unknown) => new URL(String((await env.anna.vraag('POST', '/ai/start', { limietEuro: 10, vervalMaanden: 3, terug: t })).json['url'])).searchParams.get('callback_url');
+    expect(await terug('wizard')).toBe('http://localhost:8080/wizard/');
+    expect(await terug('https://kwaadaardig.example/')).toBe('http://localhost:8080/ouder/');
+    expect(await terug('ouder')).toBe('http://localhost:8080/ouder/');
+  });
+
   it('voltooien: verifier past bij de challenge, sleutel versleuteld opgeslagen, status actief; state is eenmalig en van dezelfde ouder', async () => {
     const or = nepOpenRouter();
     const env = m4Omgeving({ zonderAi: true, openRouterFetch: or.f });

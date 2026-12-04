@@ -118,8 +118,10 @@ export function maakServerOuderApi(o: ServerOuderOpties = {}): OuderApi & OuderS
     herstelkaart: () => json<Herstelkaart>('GET', '/herstelkaart'),
     bevestigHerstelkaart: () => leeg('POST', '/herstelkaart/bevestig', {}),
     async koppelAi(opties) {
-      const { url } = await json<{ url: string }>('POST', '/ai/start', opties);
-      // Naar OpenRouter; de app komt terug op /ouder/?code=…&state=… (zie verwerkAiTerugkeer).
+      // M5: vanuit de wizard komt OpenRouter terug op /wizard/, anders op /ouder/.
+      const terug = typeof location !== 'undefined' && location.pathname.startsWith('/wizard') ? 'wizard' : 'ouder';
+      const { url } = await json<{ url: string }>('POST', '/ai/start', { ...opties, terug });
+      // Naar OpenRouter; de app komt terug op …?code=…&state=… (zie verwerkAiTerugkeer).
       ga(url);
       return new Promise<Gezin['ai']>(() => {});
     },
