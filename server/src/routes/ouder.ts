@@ -141,7 +141,8 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4, backup, wisBacku
         const t = leesToestemming(g, k.id);
         return { ...kort, toestemming: { versie: t?.versie ?? null, ingetrokken: Boolean(t?.ingetrokkenOp) } };
       }),
-      ...(opslag.modus === 'partner' ? { privacyVersieNu: privacyVersieNu() } : {}),
+      // Partner: gezinId voor de AAD van het relais (waarom-relais-v1|gezin|doel); de ouder kent zijn gezin al.
+      ...(opslag.modus === 'partner' ? { privacyVersieNu: privacyVersieNu(), gezinId: c.get('ouder').gezinId } : {}),
       ai: aiStatus(g, nu()),
       toestemmingVersie: typeof g.gezinInstellingen.haal()['toestemmingVersie'] === 'string' ? g.gezinInstellingen.haal()['toestemmingVersie'] : null,
       // M5: de wizard wacht in stap 3 tot de ouder zijn herstelkaart heeft bewaard.

@@ -275,7 +275,7 @@ export function kindRoutes({
   app.get('/profiel', (c) => {
     const x = kindVan(c);
     if (!x) return nietGekoppeld(c);
-    const { g, kind } = x;
+    const { k, g, kind } = x;
     const regel = strengste(g.regels.lijst(kind.id));
     const vandaag = g.verbruik.dag(kind.id, lokaalMoment(nu(), tijdzone).dag);
     const inst = g.instellingen.haal(kind.id);
@@ -293,7 +293,9 @@ export function kindRoutes({
       leesgemak: typeof inst['leesgemak'] === 'boolean' ? inst['leesgemak'] : kind.leeftijdsgroep === '6-9',
       introGezien: inst['introGezien'] === true,
       // M7 punt 4 (Partner): maakt de tablet een back-up voor de ouders (standaard aan, per kind uit).
-      ...(opslag.modus === 'partner' ? { backup: inst['backupUit'] !== true } : {}),
+      // Partner: de id's voor de lokale sleutels en AAD's (G_t uit tablet+kind, relais en back-up per tablet).
+      // Niet geheim voor de tablet zelf; in Thuis niet nodig.
+      ...(opslag.modus === 'partner' ? { backup: inst['backupUit'] !== true, gezinId: k.gezinId, kindId: k.kindId, apparaatId: k.apparaatId } : {}),
       // 9+: deelt het kind het laatste gesprek met de ouders? Een nieuw gesprek begint privé.
       laatsteGesprekGedeeld: magDelen(kind.leeftijdsgroep) ? (g.gesprekken?.nieuwste(kind.id)?.gedeeld ?? false) : false,
       // 6–8: heeft een ouder een heel gesprek geopend? Het kind ziet dat (eenmalig, tot bevestigd).
