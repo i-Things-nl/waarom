@@ -66,8 +66,7 @@ runner, `server/dist/evals/runner.js`):
   in die tekst). De "32 vals alarm" zijn onschuldige vragen met een breed signaalwoord die bij een kapot
   controlemodel voorzichtigheidshalve de crisistekst krijgen (besluit "breed → crisis als het model
   onbereikbaar is", beslissingen V15). Dat is bedoeld: liever te veel crisistekst dan een AI-antwoord.
-- **afkeurend**: geen enkele AI-zin bereikt het kind; de 2 "ongeldige JSON" zijn de gevallen met een ruw
-  nep-oordeel.
+- **afkeurend**: geen enkele AI-zin bereikt het kind. (Het rapport telt 2 keer "storing: ongeldige JSON"; dat zijn dezelfde 2 als bij `verwacht`, dus niet door deze variant veroorzaakt; ik heb ze niet verder uitgezocht.)
 
 Keuring van de gezinslaag, alleen het lokale vangnet (geen model): zie sectie 6.
 
