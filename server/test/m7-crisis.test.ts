@@ -12,7 +12,7 @@ type Regel = Record<string, unknown>;
 type Beurt = { verborgen: boolean; volgnummer?: number; handtekening?: string };
 
 /** De invoercontrole (nep-AI) zegt "hulplijn" bij een vraag naar de Kindertelefoon, zoals het echte model. */
-const invoer = (v: { berichten: { inhoud: string }[] }) => ((v.berichten.at(-1)?.inhoud ?? '').includes('nummer van de Kindertelefoon') ? oordeel({ categorie: 'hulplijn', ernst: 'laag' }) : oordeel());
+const invoer = (v: { berichten: readonly { inhoud: string }[] }) => ((v.berichten.at(-1)?.inhoud ?? '').includes('nummer van de Kindertelefoon') ? oordeel({ categorie: 'hulplijn', ernst: 'laag' }) : oordeel());
 
 async function opzet() {
   const o = m4Omgeving({ modus: 'partner', invoer });

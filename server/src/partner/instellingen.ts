@@ -25,6 +25,14 @@ export interface Smtp {
   wachtwoord: string | null;
 }
 
+/** Velden van docs/partner/privacyverklaring.md die de partner invult (de app vult de [ ] ermee). */
+export interface PrivacyGegevens {
+  adres: string;
+  contact: string;
+  links: string;
+  contactBibliotheek: string;
+}
+
 export interface Koppelingen {
   openrouter: boolean;
   eigenAanbieder: boolean;
@@ -50,6 +58,7 @@ export const STANDAARD = {
   smtp: { host: '', poort: 587, gebruiker: '', afzenderNaam: 'Waarom', afzenderAdres: '', wachtwoord: null } as Smtp,
   koppelingen: { openrouter: true, eigenAanbieder: false, lokaalModel: false, modellen: [...TOEGESTANE_MODELLEN_OPENROUTER] } as Koppelingen,
   bewaartermijnen: { meldingenDagen: 30, verbruikMaanden: 12, magicLinkMinuten: 15 } as Bewaartermijnen,
+  privacy: { adres: '', contact: '', links: '', contactBibliotheek: '' } as PrivacyGegevens,
 };
 
 /** Korter mag, langer niet: langer bewaren hoort in de privacyverklaring en de DPIA (dan: code aanpassen). */
@@ -81,6 +90,8 @@ export interface PartnerInstellingen {
   zetBewaartermijnen(b: Bewaartermijnen): void;
   incident(): Incident | null;
   zetIncident(i: Incident): void;
+  privacy(): PrivacyGegevens;
+  zetPrivacy(p: PrivacyGegevens): void;
 }
 
 export function maakPartnerInstellingen(p: PartnerOpslag, serversleutel: Uint8Array): PartnerInstellingen {
@@ -108,7 +119,25 @@ export function maakPartnerInstellingen(p: PartnerOpslag, serversleutel: Uint8Ar
     zetBewaartermijnen: (b) => p.zetInstelling('bewaartermijnen', b),
     incident: () => (p.instelling('incident') as Incident | undefined) ?? null,
     zetIncident: (i) => p.zetInstelling('incident', i),
+    privacy: () => lees('privacy', STANDAARD.privacy),
+    zetPrivacy: (x) => p.zetInstelling('privacy', x),
   };
+}
+
+/** Platte tekst (geen opmaak, geen HTML): de app zet hem in de verklaring, en die toont geen HTML. */
+export function controleerPrivacy(x: unknown): PrivacyGegevens | string {
+  const p = x as Record<string, unknown> | null;
+  const uit: Record<string, string> = {};
+  for (const [veld, max] of [['adres', 200], ['contact', 200], ['links', 500], ['contactBibliotheek', 200]] as const) {
+    const w = p?.[veld];
+    if (typeof w !== 'string') return 'Vul alle velden in (leeg mag).';
+    const t = w.trim();
+    if (t.length > max) return `Dit veld is te lang (hooguit ${max} tekens).`;
+    // eslint-disable-next-line no-control-regex
+    if (/[\u0000-\u0008\u000b-\u001f\u007f<>]/.test(t)) return 'Gebruik geen < of > en geen speciale tekens.';
+    uit[veld] = t;
+  }
+  return uit as unknown as PrivacyGegevens;
 }
 
 // ---------- Validatie (het beheerscherm stuurt dit; de server vertrouwt het niet) ----------

@@ -21,7 +21,7 @@ import type { Mailer } from '../meldingen/bezorging.js';
 import type { GezinId, Opslag } from '../opslag/types.js';
 import { normaliseerEmail, type PartnerOpslag } from '../opslag/partner-sqlite.js';
 import type { Inloglinks } from '../partner/inloglink.js';
-import { controleerBewaartermijnen, controleerHuisstijl, controleerKoppelingen, controleerSmtp, MODEL_NAMEN, type PartnerInstellingen } from '../partner/instellingen.js';
+import { controleerBewaartermijnen, controleerHuisstijl, controleerKoppelingen, controleerPrivacy, controleerSmtp, MODEL_NAMEN, type PartnerInstellingen } from '../partner/instellingen.js';
 import { STANDAARD_ANTWOORDMODEL, TOEGESTANE_MODELLEN_OPENROUTER } from '../ai/koppeling.js';
 import { VERSIE } from '../versie.js';
 
@@ -262,6 +262,15 @@ export function beheerRoutes(a: BeheerAfhankelijkheden): Hono<{ Variables: Var }
     if (typeof h === 'string') return c.json({ ok: false, uitleg: h });
     a.instellingen.zetHuisstijl(h);
     a.partner.audit(wie(c), 'Huisstijl gewijzigd');
+    return c.json({ ok: true });
+  });
+
+  app.get('/privacygegevens', vereis, (c) => c.json(a.instellingen.privacy()));
+  app.put('/privacygegevens', vereis, async (c) => {
+    const p = controleerPrivacy(await leesJson(c));
+    if (typeof p === 'string') return c.json({ ok: false, uitleg: p });
+    a.instellingen.zetPrivacy(p);
+    a.partner.audit(wie(c), 'Gegevens voor de privacyverklaring gewijzigd');
     return c.json({ ok: true });
   });
 
