@@ -129,7 +129,17 @@ export function openSqliteOpslag(opties: SqliteOpties): Opslag {
       return Number(rij?.['n'] ?? 0);
     },
     verwijder(id) {
-      const n = Number(db.prepare('DELETE FROM gezin WHERE id = ?').run(id).changes);
+      db.exec('BEGIN IMMEDIATE');
+      let n: number;
+      try {
+        // Partner (QA F1): inloglink heeft geen gezin_id; zonder dit bleven de e-mailadressen van de ouders staan.
+        if (modus === 'partner') db.prepare('DELETE FROM inloglink WHERE email IN (SELECT lower(trim(email)) FROM ouder WHERE gezin_id = ? AND email IS NOT NULL)').run(id);
+        n = Number(db.prepare('DELETE FROM gezin WHERE id = ?').run(id).changes);
+        db.exec('COMMIT');
+      } catch (fout) {
+        db.exec('ROLLBACK');
+        throw fout;
+      }
       db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
       return n === 1;
     },

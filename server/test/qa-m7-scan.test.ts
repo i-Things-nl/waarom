@@ -129,7 +129,7 @@ describe('M7 punt 5: scan van database, WAL en logs', () => {
   // BEVINDING F1 (QA): het e-mailadres van een verwijderd gezin blijft in de tabel `inloglink` staan tot de link verloopt en
   // de opruiming draait (partner-sqlite.ts:237). Bij "verwijderen = weg" hoort dat adres er ook uit. Zodra dit is opgelost
   // wordt deze test groen en faalt `it.fails`: verander dan `it.fails` in `it`.
-  it.fails('F1: na verwijderen staat het e-mailadres van het gezin niet meer in inloglink (en dus niet in de ruwe bytes)', () => {
+  it('F1: na verwijderen staat het e-mailadres van het gezin niet meer in inloglink (en dus niet in de ruwe bytes)', () => {
     const nu = Object.fromEntries(readdirSync(w.map).map((n) => [n, readFileSync(join(w.map, n)).toString('latin1')]));
     expect(Object.values(nu).join('\n').includes(A.email)).toBe(false);
   });

@@ -352,6 +352,21 @@ describe('M7 punt 6: beheerscherm', () => {
     expect((await p.vraag('GET', '/api/beheer/incident', undefined, c)).json).toMatchObject({ verstuurd: { aantal: 3 } });
   });
 
+  it('QA F1: gezin verwijderen haalt ook de inloglinks van al zijn ouders weg (ook met hoofdletters); andere gezinnen blijven', async () => {
+    const p = partner();
+    const a = await p.aanmelden('jan@voorbeeld.nl');
+    await p.aanmelden('sanne@voorbeeld.nl');
+    const g = p.opslag.voorGezin(a.gezinId);
+    g.ouders.zetEmail(g.ouders.voegToe('ouder', 'Bo').id, 'Bo@Voorbeeld.NL');
+    for (const email of ['jan@voorbeeld.nl', 'bo@voorbeeld.nl', 'sanne@voorbeeld.nl']) p.opslag.partner!.maakInloglink(`h-${email}`, email, 'ouder', '2099-01-01T00:00:00.000Z');
+    const tel = (email: string) => p.opslag.partner!.linksSinds(email, '1970-01-01T00:00:00.000Z');
+    expect(tel('bo@voorbeeld.nl')).toBe(1);
+    expect(p.opslag.gezinnen.verwijder(a.gezinId)).toBe(true);
+    expect(tel('jan@voorbeeld.nl')).toBe(0);
+    expect(tel('bo@voorbeeld.nl')).toBe(0);
+    expect(tel('sanne@voorbeeld.nl')).toBeGreaterThan(0);
+  });
+
   it('van de lijst gehaald = lopende beheersessie werkt niet meer', async () => {
     const p = partner();
     const c = await p.beheerder();
