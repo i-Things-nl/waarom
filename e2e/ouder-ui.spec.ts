@@ -404,6 +404,9 @@ test('inloggen met passkey, herstellen met code en foutmelding in gewone taal', 
 
 test('uitnodiging: token uit de adresbalk, naam, herstelkaart', async ({ page }) => {
   await open(page, 'sessie=uit');
+  // Eerst de app laten opstarten: anders leest de vorige pagina (de nep-API laadt asynchroon) het token
+  // na de hash-navigatie en haalt het weg voordat de reload het ziet.
+  await expect(page.getByRole('heading', { name: 'Inloggen bij Waarom' })).toBeVisible();
   await page.goto('/ouder/?pauze=0&sessie=uit#uitnodiging=abc123');
   await page.reload();
   await expect(page.getByTestId('scherm-uitnodiging')).toBeVisible();
@@ -457,4 +460,40 @@ test('toestemming: weigert de server, dan staat de foutmelding er en kan het opn
   await expect(page.getByTestId('toestemming-fout')).toHaveText('Onbekende versie van de privacyverklaring.');
   await expect(page.getByTestId('toestemming-geven')).toBeEnabled();
   await expect(page.getByTestId('scherm-toestemming')).toBeVisible();
+});
+
+test('privacyteksten: de links openen de echte tekst, terug verliest geen vinkjes, ook bereikbaar via Instellingen', async ({ page }) => {
+  const fouten = await open(page, 'gezin=nieuw');
+  await page.getByTestId('vink-gezag').check();
+
+  await page.getByTestId('lees-privacy-ouders').click();
+  await expect(page.getByTestId('privacy-ouders')).toBeVisible();
+  await expect(page.getByTestId('privacy-concept')).toContainText('nog niet juridisch gecontroleerd');
+  await expect(page.getByRole('heading', { name: /Wat er naar buiten gaat/ })).toBeVisible();
+  // de jurist-sectie hoort niet bij de ouder
+  await expect(page.getByText('Voor de jurist')).toHaveCount(0);
+  // geen zijwaartse scroll op de pagina zelf (tabellen scrollen binnen hun eigen kader)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  const versie = (await page.getByTestId('privacy-versie-pagina').innerText()).replace('versie ', '');
+  await page.getByRole('button', { name: /Terug|Privacyverklaring/ }).first().click();
+
+  // nog steeds hetzelfde scherm met het vinkje
+  await expect(page.getByTestId('vink-gezag')).toBeChecked();
+  await expect(page.getByTestId('privacy-versie')).toContainText(versie);
+
+  await page.getByTestId('lees-privacy-kind').click();
+  await expect(page.getByTestId('privacy-kind')).toBeVisible();
+  await expect(page.getByText('0800-0432').first()).toBeVisible();
+  await expect(page.getByTestId('privacy-versie-pagina')).toContainText(versie);
+  expect(fouten).toEqual([]);
+});
+
+test('privacyteksten staan ook bij Instellingen', async ({ page }) => {
+  await open(page);
+  await page.getByTestId('naar-instellingen').click();
+  await page.getByTestId('privacy-kind-open').click();
+  await expect(page.getByTestId('privacy-kind')).toBeVisible();
+  await page.getByRole('button', { name: /Terug|Voor je kind/ }).first().click();
+  await page.getByTestId('privacy-ouders-open').click();
+  await expect(page.getByTestId('privacy-ouders')).toBeVisible();
 });

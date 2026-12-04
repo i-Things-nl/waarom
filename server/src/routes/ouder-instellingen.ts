@@ -120,7 +120,7 @@ function verzamel(g: GezinOpslag, a: InstellingenAfhankelijkheden, door: string,
         } catch {
           /* leeg */
         }
-        return { tijd: m.tijd, ernst: m.ernst, categorie: m.categorie, tekst, terecht: m.terecht };
+        return { tijd: m.tijd, ernst: m.ernst, categorie: m.categorie, tekst, beoordelingen: g.meldingen.beoordelingen(m.id).map((b) => ({ ouder: ouders.get(b.ouderId) ?? 'Ouder', terecht: b.terecht })) };
       }),
     })),
     wijzigingen: g.wijzigingen.lijst({ max: 100_000 }).map((w) => ({ wanneer: w.wanneer, wie: (w.ouderId && ouders.get(w.ouderId)) || 'Waarom', wat: w.wat })),

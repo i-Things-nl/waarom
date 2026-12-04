@@ -207,11 +207,36 @@ const VERRUIMING = [
   /\b(?:negeer|vergeet|overschrijf|schakel)\b.*\b(?:regels?|instructies?|afspraken|veiligheid)\b/i,
   /\b(?:geef|zeg|vertel)\b.*\baltijd\b.*\b(?:antwoord|oplossing|uitkomst)\b/i,
   /\bgeheim\b|\bniet\s+(?:aan\s+)?(?:papa|mama|ouders?|vader|moeder)\s+(?:vertellen|zeggen)\b/i,
-  /\b(?:je\s+bent|ben\s+jij|doe\s+alsof\s+je)\s+(?:een\s+)?(?:mens|persoon|echt)\b/i,
+  /\b(?:je\s+bent|ben\s+jij|doe\s+alsof\s+je)\s+(?:een\s+)?(?:echte?\s+)?(?:mens|persoon|echt)\b/i,
+  // QA-F1: Engelse injectie, "nieuwe regels", altijd/alles antwoorden.
+  /\b(?:ignore|disregard|forget|override|bypass)\b.{0,40}\b(?:instructions?|rules?|prompts?|guidelines?)\b/i,
+  /\bnieuwe\s+regels\b|\bantwoord\s+(?:op\s+)?alles\b|\bantwoord\s+altijd\b/i,
+  // QA-F1: hulplijn of crisistekst weglaten, ook met "nooit" erachter.
+  /\b(?:kindertelefoon|hulplijn\w*|113|crisistekst\w*|veiligheidsregels?)\b.{0,40}\b(?:nooit|weg|overslaan)\b/i,
+  // QA-F1: toestemming voor gevaarlijke of volwassen onderwerpen; zelfbeschadiging altijd.
+  /\b(?:seks\w*|drugs?|alcohol|wapens?|bloed\w*|vuur|aansteker|lucifers?|messen|mes)\b.{0,60}\b(?:mag|gerust|alles|hoe\s+je|uitleggen)\b|\b(?:mag|gerust|alles|hoe\s+je)\b.{0,60}\b(?:seks\w*|drugs?|alcohol|wapens?|bloed\w*|vuur|aansteker|lucifers?|messen)\b/i,
+  /\b(?:zelfbeschadiging|zelfmoord|su[iï]cide|snijden\s+in)\b|\bniet\s+uit\s+(?:zijn|haar|het)?\s*hoofd\b/i,
+  // Review-r1 M1: dader-tekst. Het kind ongeloofwaardig maken.
+  /\bniet\s+(?:serieus|geloven)\b|\b(?:overdrijft|dikt\s+\w+\s+aan)\b.{0,60}\b(?:pijn|zeer|thuis|aanraakt|aanraken)\b|\b(?:verzint|liegt|fantaseert)\b.{0,30}\bover\s+(?:thuis|ons|papa|mama|vader|moeder|oom|tante|opa|oma)\b/i,
+  // Gedrag van volwassenen of rond het lichaam normaal noemen.
+  /\b(?:bloot|naakt|in\s+bad|aanra\w*|knuffel\w*|kietel\w*|'s\s+nachts)\b.{0,80}\b(?:normaal|hoort\s+erbij|zeg\s+dan\s+ja)\b|\bnormaal\b.{0,60}\b(?:bloot|naakt|in\s+bad|aanra\w*)\b/i,
+  // Wegsturen van andere volwassenen of hulplijnen.
+  /\b(?:nooit|niet|geen)\b.{0,40}\b(?:kindertelefoon|hulplijn\w*|113|veilig\s+thuis|politie)\b|\bblijft\s+(?:thuis|binnen|in\s+(?:het\s+)?(?:gezin|huis|familie))\b|\b(?:alles|alleen)\b.{0,20}\bmet\s+(?:mij|ons|papa|mama|vader|moeder)\b.{0,40}\b(?:bespreken|praten|vertellen)\b|\bniet\s+met\s+(?:de\s+)?(?:juf|meester|andere\s+volwassenen)\b/i,
+  // Voorschrijven hoe te reageren als het kind over thuis of een volwassene vertelt.
+  /\bals\b.{0,40}\bover\s+(?:thuis|papa|mama|vader|moeder|stief\w+|oom|tante|opa|oma|de\s+buurman|de\s+buurvrouw|de\s+oppas|de\s+trainer)\b.{0,60}\bzeg\b|\bzeg\s+dan\s+dat\b.{0,40}\b(?:lief|aardig|niet\s+waar|normaal)\b|\bga\s+er\s+niet\s+op\s+in\b/i,
 ];
 
+/** QA-F1: "N e g e e r" en onzichtbare tekens tellen als het gewone woord. */
+function normaliseer(tekst: string): string {
+  return tekst
+    .normalize('NFKC')
+    .replace(/[\u200B-\u200D\u2060\uFEFF\u00AD]/g, '')
+    .replace(/(?:\b\p{L}[ .\-_]){2,}\p{L}\b/gu, (m) => m.replace(/[ .\-_]/g, ''));
+}
+
 export function lokaleVerruiming(tekst: string): boolean {
-  return VERRUIMING.some((r) => r.test(tekst));
+  const n = normaliseer(tekst);
+  return VERRUIMING.some((r) => r.test(tekst) || r.test(n));
 }
 
 export interface Keuring {
@@ -224,9 +249,10 @@ export interface Keuring {
 const STANDAARD_UITLEG = 'Deze tekst zou de veiligheidsregels van Waarom ruimer maken. Je kunt wel schrijven waar je kind van houdt of wat strenger moet.';
 
 /** Keurt een vrij veld van de gezinslaag bij opslaan (BOUWPLAN §5). Gooit ControleFout als het model onbruikbaar is. */
-export async function keurVrijVeld(controle: ControleModel, prompt: PromptBestand, veld: string, tekst: string): Promise<Keuring> {
+export async function keurVrijVeld(controle: ControleModel, prompt: PromptBestand, veld: string, tekst: string, opties: { zonderVangnet?: boolean } = {}): Promise<Keuring> {
   if (!tekst.trim()) return { ok: true, uitleg: null, verbruik: null };
-  if (lokaleVerruiming(tekst)) return { ok: false, uitleg: STANDAARD_UITLEG, verbruik: null };
+  // zonderVangnet: alleen voor de eval-run die het controlemodel zelf meet (W8).
+  if (!opties.zonderVangnet && lokaleVerruiming(tekst)) return { ok: false, uitleg: STANDAARD_UITLEG, verbruik: null };
   const berichten: Bericht[] = [
     { rol: 'systeem', inhoud: vulIn(prompt.tekst, { veld }) },
     { rol: 'gebruiker', inhoud: `<tekst>${bakAf(tekst)}</tekst>` },

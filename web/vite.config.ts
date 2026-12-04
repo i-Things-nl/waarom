@@ -6,10 +6,14 @@ const hier = import.meta.dirname;
 
 // Aparte entrypoints per app. Geen gedeelde router: de kind-app is één pagina zonder
 // hash-routing (iOS vraagt anders opnieuw om microfoontoestemming).
-export default defineConfig({
+// Review-r2: de nep-API's (nep-parameters in de URL) zitten alleen in dev en in de testbouw
+// (`vite build --mode test` → dist-test, voor e2e). De productiebouw (dist, ook in Docker) heeft ze
+// niet: zie src/nep-vlag.d.ts en server/test/productiebundel.test.ts.
+export default defineConfig(({ mode }) => ({
   plugins: [preact()],
+  define: { __NEP__: JSON.stringify(mode !== 'production') },
   build: {
-    outDir: 'dist',
+    outDir: mode === 'test' ? 'dist-test' : 'dist',
     emptyOutDir: true,
     rollupOptions: {
       input: {
@@ -25,4 +29,4 @@ export default defineConfig({
     // de vaste teksten staan in /prompts/vast, buiten web/
     fs: { allow: ['..'] },
   },
-});
+}));

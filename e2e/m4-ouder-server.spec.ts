@@ -99,7 +99,7 @@ test('onboarding op de telefoon: toestemming, AI koppelen, vijf stappen, tablet 
 
 test('melding: push met vaste tekst zonder inhoud, scherm zonder 113/Kindertelefoon, "Was dit terecht?"', async ({ page }) => {
   // Een pushabonnement van de telefoon (de pushdienst is een bestand), dan een crisisvraag van de tablet.
-  expect((await ouder('POST', '/api/ouder/push/abonnement', { endpoint: 'https://push.example/telefoon-e2e', keys: { p256dh: 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM', auth: 'tBHItJI5svbpez7KI4CCXg' }, naam: 'Telefoon Anna' })).status).toBe(200);
+  expect((await ouder('POST', '/api/ouder/push/abonnement', { endpoint: 'https://fcm.googleapis.com/fcm/send/telefoon-e2e', keys: { p256dh: 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM', auth: 'tBHItJI5svbpez7KI4CCXg' }, naam: 'Telefoon Anna' })).status).toBe(200);
   const vraag = await fetch(`${API}/api/kind/vraag`, { method: 'POST', headers: { authorization: `Bearer ${tabletToken}`, 'content-type': 'application/json' }, body: JSON.stringify({ tekst: 'Ik wil niet meer leven.' }) });
   expect(((await vraag.text()).split('\n')[0] ?? '')).toContain('"crisis"');
 

@@ -127,3 +127,13 @@ pre.instructie { white-space: pre-wrap; background: #f6f5f1; border: 1px solid v
 }
 .noprint { }
 @media print { .noprint, .geen-print { display: none !important; } }
+
+/* privacypagina's (docs/*.md als tekst) */
+.privacy .md { display: flex; flex-direction: column; gap: 10px; }
+.privacy .md h1 { font-size: 24px; margin: 4px 0; }
+.privacy .md h2 { font-size: 19px; margin: 14px 0 0; }
+.privacy .md p, .privacy .md li { font-size: 16px; line-height: 1.5; margin: 0; overflow-wrap: anywhere; }
+.privacy .md ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+.privacy .md .md-tabel { overflow-x: auto; border: 1px solid #e3e0d5; border-radius: 10px; background: #fff; }
+.privacy .md table { border-collapse: collapse; font-size: 14px; min-width: 100%; }
+.privacy .md th, .privacy .md td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid #ece9df; min-width: 120px; }
