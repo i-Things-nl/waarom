@@ -170,7 +170,10 @@ export function maakServerApi(o: ServerApiOpties = {}): KindApi & { spraak: WebS
         if (res?.ok) {
           const c = ((await res.json().catch(() => ({}))) as { c?: unknown }).c;
           opslag.removeItem(RELAIS_SLEUTEL);
-          if (typeof c === 'string') await k.ontvangRelais(t, w.r, C.vanBase64(c));
+          if (typeof c === 'string' && (await k.ontvangRelais(t, w.r, C.vanBase64(c)))) {
+            // Safari wist anders na 7 dagen zonder gebruik; vraag blijvende opslag (mag stil mislukken).
+            void Promise.resolve(typeof navigator !== 'undefined' ? navigator.storage?.persist?.() : undefined).catch(() => undefined);
+          }
           return;
         }
         if (res && res.status !== 404 && res.status < 500) {
