@@ -50,6 +50,8 @@ const regels = (bestand: string) => (existsSync(join(MAP, bestand)) ? readFileSy
 test('00 installatie (passkey via de API) en inloggen in de browser met de sessie', async () => {
   cookie = await ouderCookie(API, ORIGIN, MAP);
   expect((await ouder('GET', '/api/ouder/gezin')).status).toBe(200);
+  // De installatie is klaar: anders stuurt de ouder-app een ingelogde ouder terug naar de wizard.
+  expect((await ouder('POST', '/api/wizard/rondaf', {})).status).toBeLessThan(300);
 });
 
 test('onboarding op de telefoon: toestemming, AI koppelen, vijf stappen, tablet koppelen', async ({ page }) => {

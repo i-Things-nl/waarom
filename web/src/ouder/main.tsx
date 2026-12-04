@@ -2,6 +2,7 @@ import { render } from 'preact';
 import type { NepOuderOpties } from '../gemeen/nep-ouder-api.ts';
 import { maakServerOuderApi, verwerkAiTerugkeer } from '../gemeen/server-ouder-api.ts';
 import { OuderApp } from './OuderApp.tsx';
+import { WizardTerug } from './wizard-terug.tsx';
 import { Toegang } from './toegang.tsx';
 import './ouder.css';
 
@@ -47,6 +48,6 @@ async function start() {
   const koppelFout = metNep ? q.get('koppelfout') === '1' : await verwerkAiTerugkeer();
   const api = metNep ? await nepApi() : maakServerOuderApi();
   const wortel = document.getElementById('app');
-  if (wortel) render(<Toegang api={api}><OuderApp api={api} {...(koppelFout ? { koppelFout: true } : {})} /></Toegang>, wortel);
+  if (wortel) render(<Toegang api={api}>{!metNep && <WizardTerug />}<OuderApp api={api} {...(koppelFout ? { koppelFout: true } : {})} /></Toegang>, wortel);
 }
 void start();
