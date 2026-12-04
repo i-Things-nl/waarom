@@ -522,7 +522,7 @@ export function kindRoutes({
     });
 
     // Partner: de beurt die de tablet mag bewaren (of juist niet), met handtekening; staat in de laatste regel.
-    let partnerBeurt: { verborgen: boolean; volgnummer?: number; handtekening?: string } | null = null;
+    let partnerBeurt: { verborgen: boolean; volgnummer?: number; tekst?: string; handtekening?: string } | null = null;
     const telling = () => {
       const vandaag = g.verbruik.dag(kind.id, moment.dag);
       return { einde: true, gebruikt: vandaag.aantalVragen, totaal: regel.vragenPerDag + vandaag.extraVragen, ...(partnerBeurt ? { beurt: partnerBeurt } : {}) };
@@ -544,7 +544,7 @@ export function kindRoutes({
         const volgnummer = partnerGesprek.volgnummer;
         partnerBeurt =
           id !== null && volgnummer !== null
-            ? { verborgen, volgnummer: volgnummer + 1, handtekening: beurtHandtekening(beurtSleutel, { gezinId: k.gezinId, kindId: kind.id, gesprekId: id, volgnummer: volgnummer + 1, verborgen, tekst: antwoord }) }
+            ? { verborgen, volgnummer: volgnummer + 1, tekst: antwoord, handtekening: beurtHandtekening(beurtSleutel, { gezinId: k.gezinId, kindId: kind.id, gesprekId: id, volgnummer: volgnummer + 1, verborgen, tekst: antwoord }) }
             : { verborgen };
       }
       if (opgeslagen || !uitDb || !sleutel || !g.gesprekken) return;
