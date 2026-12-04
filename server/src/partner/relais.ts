@@ -13,8 +13,11 @@ const MAX_TOTAAL = 10_000;
 const MAX_PER_GEZIN = 20;
 const ID = /^[A-Za-z0-9_-]{16,64}$/;
 
-/** `telefoon`: S naar een tweede telefoon. `tablet`: G_t/B_t naar een (nieuwe) tablet; met apparaatId voor een bestaande. */
-export type RelaisDoel = { soort: 'telefoon' } | { soort: 'tablet'; apparaatId: string | null };
+/**
+ * `telefoon`: S naar een tweede telefoon; één open per ouder die het maakt (review-r2 S2: twee ouders verdringen
+ * elkaar niet). `tablet`: G_t/B_t naar een (nieuwe) tablet; met apparaatId voor een bestaande.
+ */
+export type RelaisDoel = { soort: 'telefoon'; ouderId: string } | { soort: 'tablet'; apparaatId: string | null };
 
 interface Rij {
   gezinId: string;
@@ -30,7 +33,7 @@ export interface Relais {
   aantal(): number;
 }
 
-const doelSleutel = (gezinId: string, d: RelaisDoel) => `${gezinId}|${d.soort}|${d.soort === 'tablet' ? (d.apparaatId ?? 'nieuw') : ''}`;
+const doelSleutel = (gezinId: string, d: RelaisDoel) => `${gezinId}|${d.soort}|${d.soort === 'tablet' ? (d.apparaatId ?? 'nieuw') : d.ouderId}`;
 
 export function maakRelais(): Relais {
   const rijen = new Map<string, Rij>();
