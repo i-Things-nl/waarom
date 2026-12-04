@@ -411,6 +411,8 @@ export function kindRoutes({
   const zinPlekken = new Map<string, { bezig: number; wacht: (() => void)[] }>();
   /** Een plek voor een zin van deze tablet: meteen, na wachten, of false (te veel wachtend of afgebroken). */
   const neemZinPlek = (id: string, signal: AbortSignal): Promise<boolean> => {
+    // Al afgebroken vóór we luisteren: 'abort' komt dan nooit meer (review-r2).
+    if (signal.aborted) return Promise.resolve(false);
     const p = zinPlekken.get(id) ?? { bezig: 0, wacht: [] };
     zinPlekken.set(id, p);
     if (p.bezig < ZINNEN_PER_TABLET) {

@@ -7,7 +7,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import * as C from '../web/src/gemeen/partner-crypto.ts';
+import * as C from '../web/src/gemeen/partner-crypto.js';
 
 const POORT = Number(process.env['WAAROM_E2E_PARTNER_ECHT_POORT']);
 const MAP = process.env['WAAROM_E2E_PARTNER_ECHT_MAP'] ?? '';
