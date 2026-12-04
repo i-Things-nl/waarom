@@ -1,0 +1,243 @@
+/**
+ * Dagelijkse back-up (Thuis, M5): de hele database, versleuteld, naar een gemount pad (USB/NAS).
+ *
+ * - Kopie met `VACUUM INTO` (consistent, ook tijdens schrijven), versleuteld met AES-256-GCM met een
+ *   eigen subsleutel van de serversleutel (HKDF-SHA256, info 'waarom-backup-v1'). De serversleutel
+ *   zelf staat NIET in de back-up: terugzetten op nieuwe hardware kan alleen met de back-upsleutel
+ *   van de herstelkaart (= de serversleutel, zie `backupSleutelTekst`).
+ * - Het onversleutelde tussenbestand staat alleen kort in de datamap (0600) en wordt daarna gewist.
+ * - Alleen paden die de compose-file mount (`kiesbarePaden`), nooit een vrij pad.
+ *
+ * Bestandsvorm: "WAAROMBK" (8 bytes) | versie (1) | kluis-blob (versie | iv | tag | data).
+ */
+import { hkdfSync, randomBytes } from 'node:crypto';
+import { closeSync, existsSync, fsyncSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statfsSync, statSync, writeFileSync, writeSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { join } from 'node:path';
+import { KluisFout, ontsleutel, versleutel } from '../kluis.js';
+import { gezinssleutelBlobLeesbaar } from '../opslag/gezinssleutel.js';
+import type { Opslag } from '../opslag/types.js';
+
+const MAGIE = Buffer.from('WAAROMBK', 'ascii');
+const VERSIE = 1;
+const CONTEXT = 'waarom-backup-v1';
+const EXTENSIE = '.waarom-backup';
+/** Minder vrije ruimte dan dit: "te-vol" (ook als de database nog klein is). */
+const MIN_VRIJ_BYTES = 200 * 1024 * 1024;
+
+export type PadFout = 'bestaat-niet' | 'niet-beschrijfbaar' | 'zelfde-schijf' | 'te-vol';
+export type BackupFout = 'pad-weg' | 'geen-ruimte' | 'niet-beschrijfbaar' | 'versleutelen-mislukt';
+
+export interface BackupRun {
+  readonly tijdstip: string;
+  readonly ok: boolean;
+  readonly grootteMb: number | null;
+  readonly fout: BackupFout | null;
+}
+
+export interface BackupStand {
+  readonly pad: string | null;
+  readonly uur: string;
+  readonly bewaar: number;
+  readonly overgeslagen: boolean;
+  readonly laatste: BackupRun | null;
+  /** Dag (YYYY-MM-DD, lokaal) van de laatste geplande run, zodat de taak één keer per dag draait. */
+  readonly laatsteDag: string | null;
+}
+
+export type TerugzetTest =
+  | { ok: true; kinderen: number; gesprekken: number; gemaakt: string }
+  | { ok: false; fout: 'geen-backup' | 'beschadigd' | 'verkeerde-sleutel' };
+
+const STANDAARD: BackupStand = { pad: null, uur: '03:00', bewaar: 14, overgeslagen: false, laatste: null, laatsteDag: null };
+
+const backupSleutel = (serversleutel: Uint8Array) => new Uint8Array(hkdfSync('sha256', serversleutel, new Uint8Array(0), CONTEXT, 32));
+
+export function leesStand(dataMap: string): BackupStand {
+  const pad = join(dataMap, 'backup.json');
+  if (!existsSync(pad)) return STANDAARD;
+  try {
+    return { ...STANDAARD, ...(JSON.parse(readFileSync(pad, 'utf8')) as Partial<BackupStand>) };
+  } catch {
+    return STANDAARD;
+  }
+}
+
+export function bewaarStand(dataMap: string, stand: BackupStand): void {
+  const pad = join(dataMap, 'backup.json');
+  writeFileSync(`${pad}.tmp`, JSON.stringify(stand, null, 2), { mode: 0o600 });
+  renameSync(`${pad}.tmp`, pad);
+}
+
+/** Controle van een gekozen pad, zonder iets achter te laten. */
+export function controleerPad(pad: string, dataMap: string): { ok: true; vrijGb: number } | { ok: false; fout: PadFout } {
+  if (!existsSync(pad) || !statSync(pad).isDirectory()) return { ok: false, fout: 'bestaat-niet' };
+  const proef = join(pad, `.waarom-proef-${randomBytes(4).toString('hex')}`);
+  try {
+    writeFileSync(proef, 'proef', { mode: 0o600 });
+    rmSync(proef, { force: true });
+  } catch {
+    return { ok: false, fout: 'niet-beschrijfbaar' };
+  }
+  const vrij = (() => {
+    const s = statfsSync(pad);
+    return Number(s.bavail) * Number(s.bsize);
+  })();
+  if (vrij < MIN_VRIJ_BYTES) return { ok: false, fout: 'te-vol' };
+  // Op dezelfde schijf als de gegevens: geen bescherming tegen een kapotte schijf.
+  if (statSync(pad).dev === statSync(dataMap).dev) return { ok: false, fout: 'zelfde-schijf' };
+  return { ok: true, vrijGb: Math.round((vrij / 1024 ** 3) * 10) / 10 };
+}
+
+function foutVan(e: unknown): BackupFout {
+  const code = (e as NodeJS.ErrnoException | undefined)?.code;
+  if (code === 'ENOENT') return 'pad-weg';
+  if (code === 'ENOSPC' || code === 'EDQUOT') return 'geen-ruimte';
+  if (code === 'EACCES' || code === 'EPERM' || code === 'EROFS') return 'niet-beschrijfbaar';
+  return 'versleutelen-mislukt';
+}
+
+/** Eén back-up nu. Gooit nooit: de uitkomst zegt wat er misging. */
+export function maakBackup(a: { opslag: Opslag; dataMap: string; pad: string; serversleutel: Uint8Array; bewaar: number; nu: Date }): BackupRun {
+  const tijdstip = a.nu.toISOString();
+  const tussen = join(a.dataMap, `.backup-${randomBytes(6).toString('hex')}.db`);
+  try {
+    if (!existsSync(a.pad)) return { tijdstip, ok: false, grootteMb: null, fout: 'pad-weg' };
+    a.opslag.kopieNaar(tussen);
+    const db = readFileSync(tussen);
+    let blob: Uint8Array;
+    try {
+      blob = versleutel(backupSleutel(a.serversleutel), db, CONTEXT);
+    } finally {
+      db.fill(0);
+    }
+    const naam = `waarom-${tijdstip.replace(/[:.]/g, '-')}${EXTENSIE}`;
+    const doel = join(a.pad, naam);
+    // Atomair: eerst een tijdelijk bestand, fsync, dan hernoemen (nooit een halve back-up).
+    const fd = openSync(`${doel}.tmp`, 'w', 0o600);
+    try {
+      writeSync(fd, MAGIE);
+      writeSync(fd, Buffer.from([VERSIE]));
+      writeSync(fd, blob);
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+    renameSync(`${doel}.tmp`, doel);
+    ruimOp(a.pad, a.bewaar);
+    return { tijdstip, ok: true, grootteMb: Math.round(((blob.length + 9) / 1024 ** 2) * 100) / 100, fout: null };
+  } catch (e) {
+    return { tijdstip, ok: false, grootteMb: null, fout: foutVan(e) };
+  } finally {
+    rmSync(tussen, { force: true });
+  }
+}
+
+function backups(pad: string): string[] {
+  if (!existsSync(pad)) return [];
+  return readdirSync(pad)
+    .filter((n) => n.startsWith('waarom-') && n.endsWith(EXTENSIE))
+    .sort();
+}
+
+function ruimOp(pad: string, bewaar: number): void {
+  const alle = backups(pad);
+  for (const oud of alle.slice(0, Math.max(0, alle.length - bewaar))) rmSync(join(pad, oud), { force: true });
+}
+
+/** Ontsleutelt een back-upbestand naar de databasebytes. Gooit KluisFout bij een verkeerde sleutel. */
+export function ontsleutelBackup(bestand: Uint8Array, serversleutel: Uint8Array): Buffer {
+  const b = Buffer.from(bestand);
+  if (b.length < 10 || !b.subarray(0, 8).equals(MAGIE) || b[8] !== VERSIE) throw new Error('beschadigd');
+  return ontsleutel(backupSleutel(serversleutel), b.subarray(9), CONTEXT);
+}
+
+/** Leest de nieuwste back-up terug in een tijdelijke map, zonder iets te overschrijven. */
+export function testTerugzetten(a: { pad: string | null; dataMap: string; serversleutel: Uint8Array }): TerugzetTest {
+  const laatste = a.pad ? backups(a.pad).at(-1) : undefined;
+  if (!a.pad || !laatste) return { ok: false, fout: 'geen-backup' };
+  let db: Buffer;
+  try {
+    db = ontsleutelBackup(readFileSync(join(a.pad, laatste)), a.serversleutel);
+  } catch (e) {
+    return { ok: false, fout: e instanceof KluisFout ? 'verkeerde-sleutel' : 'beschadigd' };
+  }
+  const tijdelijk = join(a.dataMap, `.terugzet-test-${randomBytes(6).toString('hex')}.db`);
+  try {
+    writeFileSync(tijdelijk, db, { mode: 0o600 });
+    const lezer = new DatabaseSync(tijdelijk, { readOnly: true });
+    try {
+      if (String(lezer.prepare('PRAGMA integrity_check').get()?.['integrity_check']) !== 'ok') return { ok: false, fout: 'beschadigd' };
+      const tel = (tabel: string) => Number(lezer.prepare(`SELECT count(*) AS n FROM ${tabel}`).get()?.['n'] ?? 0);
+      // De gesprekken zijn alleen leesbaar als de gezinssleutel met deze serversleutel opengaat.
+      for (const rij of lezer.prepare('SELECT gezin_id, sleutel_versleuteld FROM gezin_sleutel').all()) {
+        if (!gezinssleutelBlobLeesbaar(rij['sleutel_versleuteld'] as Uint8Array, String(rij['gezin_id']), a.serversleutel)) return { ok: false, fout: 'verkeerde-sleutel' };
+      }
+      const gemaakt = laatste.slice('waarom-'.length, -EXTENSIE.length).replace(/^(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z$/, '$1T$2:$3:$4.$5Z');
+      return { ok: true, kinderen: tel('kind'), gesprekken: tel('gesprek'), gemaakt };
+    } finally {
+      lezer.close();
+    }
+  } catch {
+    return { ok: false, fout: 'beschadigd' };
+  } finally {
+    db.fill(0);
+    rmSync(tijdelijk, { force: true });
+  }
+}
+
+/**
+ * Terugzetten (server gestopt): back-up → `<dataMap>/waarom.db`, met de back-upsleutel van de
+ * herstelkaart als serversleutel. Weigert als er al een database staat.
+ */
+export function zetTerug(a: { bestand: string; dataMap: string; serversleutel: Uint8Array }): void {
+  const doel = join(a.dataMap, 'waarom.db');
+  if (existsSync(doel)) throw new Error(`Er staat al een database in ${a.dataMap}. Terugzetten gaat alleen naar een lege map.`);
+  const db = ontsleutelBackup(readFileSync(a.bestand), a.serversleutel);
+  try {
+    writeFileSync(`${doel}.tmp`, db, { mode: 0o600 });
+    renameSync(`${doel}.tmp`, doel);
+  } finally {
+    db.fill(0);
+  }
+  const secret = join(a.dataMap, 'secret');
+  // Zelfde vorm als geheim.ts: 32 ruwe bytes, rechten 600.
+  if (!existsSync(secret)) writeFileSync(secret, Buffer.from(a.serversleutel), { mode: 0o600 });
+}
+
+/** De back-upsleutel voor de herstelkaart: de serversleutel in groepjes van 4 (base32, zonder verwarrende tekens). */
+const ALFABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export function backupSleutelTekst(serversleutel: Uint8Array): string {
+  let bits = 0;
+  let waarde = 0;
+  let uit = '';
+  for (const b of serversleutel) {
+    waarde = (waarde << 8) | b;
+    bits += 8;
+    while (bits >= 5) {
+      uit += ALFABET[(waarde >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+  }
+  if (bits > 0) uit += ALFABET[(waarde << (5 - bits)) & 31];
+  return uit.match(/.{1,4}/g)?.join('-') ?? uit;
+}
+
+export function leesBackupSleutelTekst(tekst: string): Uint8Array {
+  const schoon = tekst.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  let bits = 0;
+  let waarde = 0;
+  const uit: number[] = [];
+  for (const t of schoon) {
+    const i = ALFABET.indexOf(t);
+    if (i < 0) throw new Error('Deze back-upsleutel bevat een teken dat er niet in hoort.');
+    waarde = ((waarde << 5) | i) & 0xffff;
+    bits += 5;
+    if (bits >= 8) {
+      uit.push((waarde >>> (bits - 8)) & 0xff);
+      bits -= 8;
+    }
+  }
+  if (uit.length !== 32) throw new Error('Deze back-upsleutel is niet compleet.');
+  return new Uint8Array(uit);
+}

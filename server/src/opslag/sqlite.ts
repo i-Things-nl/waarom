@@ -213,6 +213,10 @@ export function openSqliteOpslag(opties: SqliteOpties): Opslag {
     checkpoint() {
       db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
     },
+    kopieNaar(pad) {
+      // Consistente kopie, ook terwijl de server schrijft (WAL); het doel mag nog niet bestaan.
+      db.prepare('VACUUM INTO ?').run(pad);
+    },
     sluit() {
       db.close();
     },

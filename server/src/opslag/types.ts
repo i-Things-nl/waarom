@@ -417,5 +417,7 @@ export interface Opslag {
   voorGezin(gezinId: GezinId): GezinOpslag;
   /** Schrijft de WAL weg (na wissen: gewiste pagina's ook uit waarom.db-wal). */
   checkpoint(): void;
+  /** Consistente kopie van de hele database naar `pad` (bestaat nog niet), voor de back-up (M5). */
+  kopieNaar(pad: string): void;
   sluit(): void;
 }
