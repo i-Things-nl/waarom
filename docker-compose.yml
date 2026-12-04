@@ -1,20 +1,90 @@
-# Waarom Thuis: één container, data in een volume, poort 8080.
-#   docker compose up -d --build
-# Projectnaam staat hieronder vast op "waarom".
+# Waarom Thuis (M5): de server en Tailscale (voor het veilige https-adres), met de data in volumes.
+#
+#   docker compose -p waarom up -d
+#
+# Open daarna op een computer of telefoon in hetzelfde wifi: http://<naam-of-ip-van-deze-computer>:8080
+# De installatiewizard doet de rest (Tailscale-login, veilig adres, beheerder, herstelkaart, back-up).
+# Uitleg en stappen voor Raspberry Pi 5 en Synology: docs/installatie-thuis.md.
+#
+# Instellen kan in een bestand .env naast dit bestand (allemaal optioneel):
+#   WAAROM_BACKUP_MAP=/media/usb/waarom    map voor de dagelijkse versleutelde back-up (USB-stick of NAS-map)
+#   WAAROM_LAN_POORT=8080                  poort voor de wizard op het thuisnetwerk
+#   TS_AUTHKEY=tskey-auth-…                 alleen als je niet via de wizard bij Tailscale wilt inloggen
 name: waarom
 
 services:
+  # Zet de rechten van de gedeelde map goed (één keer, daarna stopt hij). De server draait niet als root
+  # en kan dat zelf niet; Tailscale leest de map alleen.
+  voorbereiden:
+    image: waarom-server:dev
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+    user: "0:0"
+    # /backup: op een USB-stick met FAT/exFAT lukt chown niet; dan zegt de wizard "niet beschrijfbaar".
+    entrypoint: ["sh", "-c", "chown 1000:1000 /tailscale-config && chmod 755 /tailscale-config && (chown 1000:1000 /backup 2>/dev/null || true)"]
+    volumes:
+      - tailscale-config:/tailscale-config
+      - ${WAAROM_BACKUP_MAP:-./backup}:/backup
+    network_mode: none
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - FOWNER
+    security_opt:
+      - no-new-privileges:true
+    restart: "no"
+
+  # Tailscale: inloggen (via de wizard) en het veilige adres (Funnel). Alleen userspace-netwerk: geen
+  # /dev/net/tun en geen extra rechten nodig. De server deelt dit netwerk en is voor Tailscale 127.0.0.1:8080.
+  tailscale:
+    image: tailscale/tailscale:v1.104.7
+    # De naam van het adres wordt <hostname>.<jouw-tailnet>.ts.net en staat in een openbaar register:
+    # nooit de naam van je kind.
+    hostname: waarom
+    environment:
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "true"
+      TS_SOCKET: /var/run/tailscale/tailscaled.sock
+      # De server schrijft dit bestand pas als de ouder in de wizard "Maak het veilige adres" kiest.
+      TS_SERVE_CONFIG: /config/serve.json
+      TS_AUTH_ONCE: "true"
+      TS_AUTHKEY: ${TS_AUTHKEY:-}
+    volumes:
+      - tailscale-staat:/var/lib/tailscale
+      - tailscale-socket:/var/run/tailscale
+      - tailscale-config:/config:ro
+    ports:
+      # Thuisnetwerk: alleen de wizard, en alleen tot de installatie klaar is (de server bewaakt dat;
+      # daarna stuurt hij door naar het veilige adres). Zie docs/beslissingen.md, "Installatie Thuis".
+      - "${WAAROM_LAN_POORT:-8080}:8080"
+    depends_on:
+      voorbereiden:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+
   server:
     image: waarom-server:dev
     build:
       context: .
       dockerfile: deploy/Dockerfile
+    network_mode: service:tailscale
+    depends_on:
+      - tailscale
     environment:
       WAAROM_MODUS: thuis
-    ports:
-      - "8080:8080"
+      WAAROM_TAILSCALE_SOCKET: /var/run/tailscale/tailscaled.sock
+      WAAROM_TAILSCALE_SERVE_MAP: /tailscale-config
+      WAAROM_BACKUP_PADEN: /backup
     volumes:
       - waarom-data:/data
+      - tailscale-socket:/var/run/tailscale:ro
+      - tailscale-config:/tailscale-config
+      # Zonder WAAROM_BACKUP_MAP komt de back-up naast dit bestand (./backup): dezelfde schijf, dat zegt de wizard.
+      - ${WAAROM_BACKUP_MAP:-./backup}:/backup
     restart: unless-stopped
     read_only: true
     tmpfs:
@@ -26,3 +96,6 @@ services:
 
 volumes:
   waarom-data:
+  tailscale-staat:
+  tailscale-socket:
+  tailscale-config:

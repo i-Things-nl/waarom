@@ -3,7 +3,7 @@
  * tailscaled: socket 127.0.0.1 en de X-Forwarded-headers die tailscaled zet); de rest is echt.
  */
 import { createServer } from 'node:http';
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Context } from 'hono';
@@ -18,6 +18,7 @@ import { openSqliteOpslag } from '../src/opslag/index.js';
 import { gezinssleutel } from '../src/opslag/gezinssleutel.js';
 import { backupTik } from '../src/thuis/backup-taak.js';
 import { isPrive } from '../src/thuis/herkomst.js';
+import { terugzetten } from '../src/terugzetten.js';
 import { CERTIFICAAT_WACHT_MS, leesInstallatie, maakHttps } from '../src/thuis/installatie.js';
 import { leesStatus, maakTailscale, serveConfig, type Tailscale, type TailscaleStatus } from '../src/thuis/tailscale.js';
 import { NepAuthenticator } from './nep-authenticator.js';
@@ -347,6 +348,32 @@ describe('Back-up: dagelijks, versleuteld, en terugzetten met de herstelkaart', 
     } finally {
       terug.sluit();
     }
+  });
+
+  it('terugzetten-commando: een verse installatie gaat opzij (niet weg), een bestaand gezin of een verkeerde code weigert', async () => {
+    const env = omgeving();
+    const { veilig, code, gezinId } = await metGesprek(env);
+    await veilig('PUT', '/api/wizard/backup', { pad: env.backupMap, uur: '03:00', bewaar: 7 });
+    await veilig('POST', '/api/wizard/backup/nu', {});
+
+    // Nieuwe computer: de server startte al eens (lege database, eigen secret, installatiecode).
+    const nieuw = map();
+    openSqliteOpslag({ modus: 'thuis', bestand: join(nieuw, 'waarom.db') }).sluit();
+    writeFileSync(join(nieuw, 'secret'), Buffer.alloc(32, 9), { mode: 0o600 });
+    writeFileSync(join(nieuw, 'installatiecode'), 'ABCD-EFGH\n');
+    expect(() => terugzetten({ dataMap: nieuw, backupMap: env.backupMap, herstelcode: 'AAAA-AAAA-AAAA-AAAA-AAAA-AAAA-AAAA-AAAA' })).toThrow(/opent deze back-up niet/);
+    terugzetten({ dataMap: nieuw, backupMap: env.backupMap, herstelcode: code });
+    expect(Buffer.from(readFileSync(join(nieuw, 'secret'))).equals(Buffer.from(env.serversleutel))).toBe(true);
+    expect(existsSync(join(nieuw, 'installatiecode'))).toBe(false);
+    const opzij = readdirSync(nieuw).find((n) => n.startsWith('voor-terugzetten-'))!;
+    expect(readdirSync(join(nieuw, opzij)).sort()).toEqual(['installatiecode', 'secret', 'waarom.db']);
+    expect(leesInstallatie(nieuw)).toEqual({ adres: null, funnelSinds: null, klaar: false });
+    const terug = openSqliteOpslag({ modus: 'thuis', bestand: join(nieuw, 'waarom.db') });
+    expect(terug.gezinnen.enige()).toBe(gezinId);
+    terug.sluit();
+    // Nog een keer: er staat nu een gezin.
+    expect(() => terugzetten({ dataMap: nieuw, backupMap: env.backupMap, herstelcode: code })).toThrow(/al een gezin/);
+    expect(() => terugzetten({ dataMap: nieuw, backupMap: env.backupMap, herstelcode: code, bestand: '../x' })).toThrow(/zonder map/);
   });
 
   it('alleen kiesbare paden; een ander pad wordt geweigerd', async () => {
