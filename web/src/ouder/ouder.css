@@ -81,7 +81,7 @@ h1 { margin: 0; font-size: 26px; font-weight: 700; line-height: 1.2; }
 /* gezinslaag en instellingen */
 .veld { display: flex; flex-direction: column; gap: 6px; }
 .veld label, .veld legend { font-weight: 600; font-size: 15px; padding: 0; }
-.veld textarea, .veld input[type='text'], .veld select { border: 1px solid #c9c6bb; border-radius: 10px; padding: 10px 12px; background: #fff; min-height: 44px; box-sizing: border-box; width: 100%; }
+.veld textarea, .veld input[type='text'], .veld input[type='email'], .veld select { border: 1px solid #c9c6bb; border-radius: 10px; padding: 10px 12px; background: #fff; min-height: 44px; box-sizing: border-box; width: 100%; }
 .veld textarea { min-height: 96px; resize: vertical; line-height: 1.5; }
 .teller { font-size: 13px; color: var(--o-tekst-gedempt); align-self: flex-end; }
 .onderwerp { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; border-top: 1px solid #eeece5; }
@@ -90,7 +90,7 @@ h1 { margin: 0; font-size: 26px; font-weight: 700; line-height: 1.2; }
 .schakel input { width: 22px; height: 22px; }
 pre.instructie { white-space: pre-wrap; background: #f6f5f1; border: 1px solid var(--o-rand); border-radius: 12px; padding: 14px; margin: 0; font-family: inherit; font-size: 14px; line-height: 1.55; }
 .qr { width: 240px; height: 240px; align-self: center; border: 1px solid var(--o-rand); border-radius: 12px; background: #fff; padding: 10px; box-sizing: border-box; }
-.code { align-self: center; font-family: ui-monospace, monospace; font-size: 20px; letter-spacing: 0.06em; }
+.code { align-self: center; max-width: 100%; text-align: center; overflow-wrap: anywhere; font-family: ui-monospace, monospace; font-size: 13px; letter-spacing: 0.02em; }
 .pil { align-self: flex-start; font-size: 13px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: #fbd9a5; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
@@ -117,3 +117,21 @@ pre.instructie { white-space: pre-wrap; background: #f6f5f1; border: 1px solid v
   .herstelkaart, .herstelkaart * { visibility: visible; }
   .herstelkaart { position: absolute; inset: 0 auto auto 0; width: 148mm; border-style: solid; }
 }
+
+/* tikdoelen: minstens 44 px, ook voor kleine knoppen en tekstlinks */
+.knop { min-height: 44px; }
+.gesprek a, .gesprek .heel, a.l { display: inline-flex; align-items: center; min-height: 44px; }
+@media (max-width: 480px) {
+  /* meer kinderen passen niet op één rij met de leeftijd erbij: op een telefoon staat de naam in het tabblad en de leeftijd in de kop eronder */
+  .tab-leeftijd { display: none; }
+}
+
+/* privacypagina's (docs/*.md als tekst) */
+.privacy .md { display: flex; flex-direction: column; gap: 10px; }
+.privacy .md h1 { font-size: 24px; margin: 4px 0; }
+.privacy .md h2 { font-size: 19px; margin: 14px 0 0; }
+.privacy .md p, .privacy .md li { font-size: 16px; line-height: 1.5; margin: 0; overflow-wrap: anywhere; }
+.privacy .md ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+.privacy .md .md-tabel { overflow-x: auto; border: 1px solid #e3e0d5; border-radius: 10px; background: #fff; }
+.privacy .md table { border-collapse: collapse; font-size: 14px; min-width: 100%; }
+.privacy .md th, .privacy .md td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid #ece9df; min-width: 120px; }
