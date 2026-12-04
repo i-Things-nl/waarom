@@ -122,3 +122,11 @@ describe('review-r1 B1: crisis- en hulplijnbeurten nooit voor ouders', () => {
     expect(verbergOudeCrisisbeurten(env.g, sleutel, prompts, maakLogger('fout', () => {}))).toBe(0);
   });
 });
+
+describe('review-r1 M2: vaste tekst "praat erover met"', () => {
+  it('noemt naast de ouders ook een andere volwassene en de Kindertelefoon', () => {
+    const t = vasteTekst(laadPrompts(), 'ouder', { ouders: 'papa en mama' });
+    expect(t).toContain('met papa en mama of een andere volwassene die je vertrouwt te bespreken.');
+    expect(t).toContain('Wil je met iemand anders praten? Bel de Kindertelefoon: 0800-0432. Het is gratis.');
+  });
+});
