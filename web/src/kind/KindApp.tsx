@@ -68,7 +68,7 @@ export function KindApp({ api, spraak, metOuderPoort }: KindAppProps): JSX.Eleme
     const laad = () =>
       api.profiel().then(
         (profiel) => !weg && dispatch({ t: 'profiel', profiel }),
-        (e: unknown) => !weg && dispatch(e instanceof NietGekoppeld ? { t: 'nietGekoppeld', reden: 'geen' } : { t: 'vast', reden: 'storing' }),
+        (e: unknown) => !weg && dispatch(e instanceof NietGekoppeld ? { t: 'nietGekoppeld', reden: e.reden } : { t: 'vast', reden: 'storing' }),
       );
     const code = /^#koppel=(.+)$/.exec(location.hash)?.[1];
     if (code) {

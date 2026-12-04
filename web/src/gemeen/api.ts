@@ -71,8 +71,11 @@ export type VraagUitkomst =
 
 /** Er is geen (geldig) apparaattoken: de tablet moet eerst door een ouder worden gekoppeld. */
 export class NietGekoppeld extends Error {
-  constructor() {
+  /** `token-verlopen`: de server zegt dat het apparaattoken te oud is (401 met `verlopen: true`) */
+  readonly reden: 'geen' | 'token-verlopen';
+  constructor(reden: 'geen' | 'token-verlopen' = 'geen') {
     super('niet-gekoppeld');
+    this.reden = reden;
     this.name = 'NietGekoppeld';
   }
 }

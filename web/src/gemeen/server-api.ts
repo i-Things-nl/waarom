@@ -51,11 +51,36 @@ export function maakServerApi(o: ServerApiOpties = {}): KindApi & { spraak: WebS
   const rauwFetch = o.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
   // Een aanroep met token die 401 of 403 geeft ("niet meer gekoppeld", ingetrokken, geblokkeerd): het token is dood,
   // dus weg ermee; het volgende profiel brengt het kind terug bij het koppelscherm.
+  let verlopen = false; // de server zei: dit token is te oud (401 met verlopen:true)
+  let vernieuwt = false; // een vernieuwing loopt al
+  /** Na 300 dagen vraagt de server (header x-waarom-token: vernieuwen) om een nieuw token. Mislukken mag stil: het oude werkt nog 7 dagen, bij het volgende antwoord proberen we het weer. */
+  const vernieuw = async (oud: string) => {
+    if (vernieuwt) return;
+    vernieuwt = true;
+    try {
+      const r = await rauwFetch(`${basis}/token`, { method: 'POST', headers: { authorization: `Bearer ${oud}`, 'content-type': 'application/json' }, body: '{}' });
+      if (r.ok) {
+        const nieuw = ((await r.json().catch(() => ({}))) as { apparaattoken?: unknown }).apparaattoken;
+        if (typeof nieuw === 'string' && nieuw && opslag.getItem(TOKEN_SLEUTEL) === oud) opslag.setItem(TOKEN_SLEUTEL, nieuw);
+      }
+    } catch {
+      /* stil: volgende keer opnieuw */
+    } finally {
+      vernieuwt = false;
+    }
+  };
   const doeFetch: typeof rauwFetch = async (...a) => {
     const r = await rauwFetch(...a);
-    if ((r.status === 401 || r.status === 403) && new Headers(a[1]?.headers).has('authorization')) opslag.removeItem(TOKEN_SLEUTEL);
+    const auth = new Headers(a[1]?.headers).get('authorization');
+    if ((r.status === 401 || r.status === 403) && auth) {
+      verlopen = r.status === 401 && (await r.clone().json().then((j: unknown) => (j as { verlopen?: unknown } | null)?.verlopen === true, () => false));
+      opslag.removeItem(TOKEN_SLEUTEL);
+    } else if (r.ok && auth && r.headers.get('x-waarom-token') === 'vernieuwen') {
+      void vernieuw(auth.replace(/^Bearer /, ''));
+    }
     return r;
   };
+  const nietGekoppeld = () => new NietGekoppeld(verlopen ? 'token-verlopen' : 'geen');
   const kindBeurten: string[] = [];
 
   const token = () => opslag.getItem(TOKEN_SLEUTEL);
@@ -66,9 +91,9 @@ export function maakServerApi(o: ServerApiOpties = {}): KindApi & { spraak: WebS
   const json = (body: unknown) => ({ headers: kop({ 'content-type': 'application/json' }), body: JSON.stringify(body) });
 
   async function profiel(): Promise<KindProfiel> {
-    if (!token()) throw new NietGekoppeld();
+    if (!token()) throw nietGekoppeld();
     const res = await doeFetch(`${basis}/profiel`, { headers: kop() });
-    if (res.status === 401 || res.status === 403) throw new NietGekoppeld();
+    if (res.status === 401 || res.status === 403) throw nietGekoppeld();
     if (!res.ok) throw new Error(`profiel: HTTP ${res.status}`);
     const p = (await res.json()) as KindProfiel;
     // een oudere server stuurt deze velden niet mee: veilige standaard (privé, niets te melden)

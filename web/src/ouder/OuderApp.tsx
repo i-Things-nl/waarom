@@ -156,7 +156,7 @@ export function OuderApp({ api, koppelFout, partner }: { api: OuderApi; koppelFo
           {...partnerInfo}
           {...(gezin.kinderen.length > 0 ? { onTerug: naarDashboard } : {})}
           {...(koppelFout ? { koppelFout: true } : {})}
-          onVerder={() => (partner ? void partner.auth.startOpenRouter().then((u) => { location.href = u.url; }) : zetScherm({ s: 'ai-limiet' }))}
+          onVerder={() => zetScherm({ s: 'ai-limiet' })}
         />
       );
     case 'ai-limiet':

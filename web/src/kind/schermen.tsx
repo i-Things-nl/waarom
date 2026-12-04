@@ -450,7 +450,7 @@ export function Vast(p: { reden: VasteReden; ouders: string; vanaf: string | und
 }
 
 /** Scherm voor een tablet die nog niet is gekoppeld: alleen tekst voor het kind, de ouder koppelt via de koppellink. */
-export function Koppelen(p: { reden: 'geen' | 'ongeldig' | 'verlopen' | 'storing'; onOpnieuw: () => void }): JSX.Element {
+export function Koppelen(p: { reden: 'geen' | 'ongeldig' | 'verlopen' | 'token-verlopen' | 'storing'; onOpnieuw: () => void }): JSX.Element {
   return (
     <div class="scherm midden vastscherm" data-testid="scherm-koppelen" data-reden={p.reden} style={{ justifyContent: 'center' }}>
       <div class="kaart vastkaart">
