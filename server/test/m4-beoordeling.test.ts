@@ -54,3 +54,21 @@ describe('review-r2 L2: verzorger', () => {
     expect((dash.json['kind'] as { meldingen: number }).meldingen).toBe(0);
   });
 });
+
+describe('review-r2 L2: wijzigingslog voor de verzorger', () => {
+  it('alleen budget, tijden en apparaten; geen gezinslaag, export, AI of rollen', async () => {
+    const env = m4Omgeving();
+    const opa = env.ouder('verzorger', 'Opa');
+    env.g.wijzigingen.log('Gezinslaag voor Sam gewijzigd', { ouderId: env.anna.ouderId, kindId: env.kindId });
+    env.g.wijzigingen.log('Gegevens geëxporteerd (JSON)', { ouderId: env.anna.ouderId });
+    expect((await env.anna.vraag('PUT', `/kinderen/${env.kindId}/regels`, { vragenPerDag: 5, maxPerMaandEuro: null, tijden: null })).status).toBe(200);
+    const anna = (await env.anna.vraag('GET', '/wijzigingen')).json['wijzigingen'] as { wat: string }[];
+    expect(anna.map((w) => w.wat).join('|')).toMatch(/Gezinslaag.*\|.*geëxporteerd|geëxporteerd.*Gezinslaag/s);
+    const v = (await opa.vraag('GET', '/wijzigingen')).json['wijzigingen'] as { wat: string }[];
+    expect(v.length).toBeGreaterThan(0);
+    for (const w of v) expect(w.wat).toMatch(/^(Regels voor|Plafond|Eén vraag extra|Tablet|Meldingen (aan|uit)gezet)/);
+    const dash = await opa.vraag('GET', `/kinderen/${env.kindId}/dashboard`);
+    expect((dash.json['wijzigingen'] as unknown[]).length).toBeGreaterThan(0);
+    for (const w of dash.json['wijzigingen'] as { wat: string }[]) expect(w.wat).toMatch(/^(Regels voor|Plafond|Eén vraag extra|Tablet|Meldingen)/);
+  });
+});

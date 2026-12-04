@@ -58,7 +58,7 @@ export interface OuderHulp {
   readonly nu: () => Date;
   gezin(c: C): GezinOpslag;
   kindVan(c: C): { g: GezinOpslag; kind: Kind } | undefined;
-  log(c: C, wat: string, kindId?: KindId): void;
+  log(c: C, wat: string, kindId?: KindId, voorVerzorger?: boolean): void;
   fout(c: C, status: 400 | 403 | 404 | 409 | 429 | 503, tekst: string): Response;
   readonly inhoud: MiddlewareHandler;
   readonly beheer: MiddlewareHandler;
@@ -113,7 +113,8 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4 }: OuderAfhankeli
     const kind = g.kinderen.haal(c.req.param('kindId') as KindId);
     return kind ? { g, kind } : undefined;
   };
-  const log = (c: C, wat: string, kindId?: KindId) => gezin(c).wijzigingen.log(wat, { ouderId: c.get('ouder').ouderId, ...(kindId ? { kindId } : {}) });
+  /** `voorVerzorger`: budget, tijden en apparaten; de rest is alleen voor wie inhoud ziet (review-r2 L2). */
+  const log = (c: C, wat: string, kindId?: KindId, voorVerzorger = false) => gezin(c).wijzigingen.log(wat, { ouderId: c.get('ouder').ouderId, ...(kindId ? { kindId } : {}) }, { voorVerzorger });
   const persoon = (o: { id: OuderId; weergavenaam: string; rol: Rol }) => ({ id: o.id, naam: o.weergavenaam, rol: o.rol });
 
   app.get('/gezin', (c) => {
@@ -192,7 +193,7 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4 }: OuderAfhankeli
       throw f;
     }
     const tijden = regel.tijden ? `, tijden ${regel.tijden.doordeweeks.van}–${regel.tijden.doordeweeks.tot} / weekend ${regel.tijden.weekend.van}–${regel.tijden.weekend.tot}` : '';
-    log(c, `Regels voor ${k.kind.bijnaam}: ${regel.vragenPerDag ?? '–'} vragen per dag, max € ${regel.maxMaandMicroEur === null ? '–' : euro(regel.maxMaandMicroEur)} per maand${tijden}`, k.kind.id);
+    log(c, `Regels voor ${k.kind.bijnaam}: ${regel.vragenPerDag ?? '–'} vragen per dag, max € ${regel.maxMaandMicroEur === null ? '–' : euro(regel.maxMaandMicroEur)} per maand${tijden}`, k.kind.id, true);
     return c.json({ geldend: geldend(k.g, k.kind.id) });
   });
 
@@ -217,7 +218,7 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4 }: OuderAfhankeli
     const max = (await leesJson(c))?.['extraPerDag'];
     if (typeof max !== 'number' || !Number.isInteger(max) || max < 0 || max > 20) return fout(c, 400, 'Kies 0 tot 20.');
     k.g.instellingen.zet(k.kind.id, { ...k.g.instellingen.haal(k.kind.id), extraPerDag: max });
-    log(c, `Plafond "één vraag extra" voor ${k.kind.bijnaam}: ${max} per dag`, k.kind.id);
+    log(c, `Plafond "één vraag extra" voor ${k.kind.bijnaam}: ${max} per dag`, k.kind.id, true);
     return c.json({ extraPerDag: max });
   });
 
@@ -227,7 +228,7 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4 }: OuderAfhankeli
     const { dag } = lokaalMoment(nu(), tijdzone);
     const v = k.g.verbruik.extraVraag(k.kind.id, dag, extraPlafond(k.g, k.kind.id));
     if (!v) return fout(c, 409, `Vandaag kan er niet nog een vraag extra bij (maximaal ${extraPlafond(k.g, k.kind.id)}).`);
-    log(c, `Eén vraag extra voor ${k.kind.bijnaam}`, k.kind.id);
+    log(c, `Eén vraag extra voor ${k.kind.bijnaam}`, k.kind.id, true);
     return c.json({ gebruikt: v.aantalVragen, totaal: strengste(k.g.regels.lijst(k.kind.id)).vragenPerDag + v.extraVragen });
   });
 
@@ -237,7 +238,7 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4 }: OuderAfhankeli
     const id = c.req.param('apparaatId') as ApparaatId;
     if (!k.g.apparaten.lijst(k.kind.id).some((a) => a.id === id)) return fout(c, 404, 'Niet gevonden.');
     k.g.apparaten.trekIn(id);
-    log(c, `Tablet van ${k.kind.bijnaam} ingetrokken`, k.kind.id);
+    log(c, `Tablet van ${k.kind.bijnaam} ingetrokken`, k.kind.id, true);
     // Melding ontkoppeld apparaat (BOUWPLAN §7): de andere ouders zien het in het dagoverzicht.
     if (m4) {
       const wie = k.g.ouders.haal(c.get('ouder').ouderId)?.weergavenaam ?? 'een ouder';
@@ -319,7 +320,7 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4 }: OuderAfhankeli
   app.get('/wijzigingen', (c) => {
     const g = gezin(c);
     const ouders = new Map(g.ouders.lijst().map((o) => [o.id as string, o.weergavenaam]));
-    return c.json({ wijzigingen: g.wijzigingen.lijst({ max: 100 }).map((w) => ({ wie: (w.ouderId && ouders.get(w.ouderId)) || 'Waarom', wat: w.wat, wanneer: w.wanneer })) });
+    return c.json({ wijzigingen: g.wijzigingen.lijst({ max: 100, verzorger: c.get('ouder').rol === 'verzorger' }).map((w) => ({ wie: (w.ouderId && ouders.get(w.ouderId)) || 'Waarom', wat: w.wat, wanneer: w.wanneer })) });
   });
 
   return app;

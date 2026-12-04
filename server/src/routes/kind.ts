@@ -187,7 +187,7 @@ export function kindRoutes({
     if (!rij) return c.json({ fout: 'Deze code werkt niet (meer). Vraag je ouder om een nieuwe.' }, 410);
     // De blokkade wordt in dezelfde transactie gecontroleerd, vóór er een apparaat is (review-r2 L3).
     if (rij === 'geblokkeerd') return c.json({ fout: 'Dit gezin is geblokkeerd.' }, 403);
-    opslag.voorGezin(rij.gezinId).wijzigingen.log(`Tablet gekoppeld: ${naam}`, { kindId: rij.kindId });
+    opslag.voorGezin(rij.gezinId).wijzigingen.log(`Tablet gekoppeld: ${naam}`, { kindId: rij.kindId }, { voorVerzorger: true });
     return c.json({ apparaattoken });
   });
 

@@ -311,8 +311,10 @@ export interface VerbruikOpslag {
 }
 
 export interface Wijzigingen {
-  log(wat: string, door: { ouderId?: OuderId; kindId?: KindId }): void;
-  lijst(opties?: { kindId?: KindId; max?: number }): Wijziging[];
+  /** `voorVerzorger`: alleen budget, tijden en apparaten (review-r2 L2); standaard niet. */
+  log(wat: string, door: { ouderId?: OuderId; kindId?: KindId }, opties?: { voorVerzorger?: boolean }): void;
+  /** `verzorger`: alleen de regels met de vlag voorVerzorger. */
+  lijst(opties?: { kindId?: KindId; max?: number; verzorger?: boolean }): Wijziging[];
 }
 
 /** Instellingen per kind (JSON), bijv. hoe het kind zijn ouders noemt en het thema. */

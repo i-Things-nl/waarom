@@ -39,7 +39,7 @@ export function meldingRoutes(app: Hono<{ Variables: AuthVariabelen }>, h: Ouder
       if (f instanceof OpslagFout) return h.fout(c, 400, f.message);
       throw f;
     }
-    h.log(c, `Meldingen aangezet op ${naam.slice(0, 40)}`);
+    h.log(c, `Meldingen aangezet op ${naam.slice(0, 40)}`, undefined, true);
     return c.json({ ok: true });
   });
 
@@ -58,7 +58,7 @@ export function meldingRoutes(app: Hono<{ Variables: AuthVariabelen }>, h: Ouder
     const a = g.push.apparaten().find((x) => x.id === (c.req.param('apparaatId') as string));
     if (!a || (a.ouderId !== c.get('ouder').ouderId && c.get('ouder').rol !== 'beheerder')) return h.fout(c, 404, 'Niet gevonden.');
     g.push.verwijderApparaat(a.id);
-    h.log(c, `Meldingen uitgezet op ${a.naam}`);
+    h.log(c, `Meldingen uitgezet op ${a.naam}`, undefined, true);
     return c.json({ ok: true });
   });
 

@@ -175,7 +175,7 @@ export function dashboardRoutes(app: Hono<{ Variables: AuthVariabelen }>, h: Oud
           meldingenWerken: abonnementen.has(a.ouderId),
         })),
       ],
-      wijzigingen: g.wijzigingen.lijst({ kindId: kind.id, max: 20 }).map((w) => ({ wie: (w.ouderId && ouderNamen.get(w.ouderId)) || 'Waarom', wat: w.wat, wanneer: w.wanneer })),
+      wijzigingen: g.wijzigingen.lijst({ kindId: kind.id, max: 20, verzorger: c.get('ouder').rol === 'verzorger' }).map((w) => ({ wie: (w.ouderId && ouderNamen.get(w.ouderId)) || 'Waarom', wat: w.wat, wanneer: w.wanneer })),
     });
   });
 
