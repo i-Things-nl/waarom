@@ -17,7 +17,7 @@ export interface SmtpOauth {
 }
 
 type HaalToken = () => Promise<{ token: string; verlooptOp: number }>;
-type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body: string }) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
+export type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body: string }) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
 
 /** Het scope van Exchange Online voor SMTP met een app-token (client credentials). */
 export const EXCHANGE_SCOPE = 'https://outlook.office365.com/.default';
@@ -26,18 +26,18 @@ export const EXCHANGE_SCOPE = 'https://outlook.office365.com/.default';
  * Haalt een toegangstoken bij Entra (client credentials) en bewaart het tot vijf minuten voor het verloopt.
  * De foutmelding bevat nooit het secret of het token, alleen de status en de foutcode van Entra.
  */
-export function maakTokenBron(o: SmtpOauth, f: Fetch = (u, i) => fetch(u, i), nu: () => number = Date.now): (vernieuw: boolean) => Promise<{ token: string; verlooptOp: number }> {
+export function maakTokenBron(o: SmtpOauth, f: Fetch = (u, i) => fetch(u, i), nu: () => number = Date.now, scope: string = EXCHANGE_SCOPE): (vernieuw: boolean) => Promise<{ token: string; verlooptOp: number }> {
   let bewaard: { token: string; verlooptOp: number } | undefined;
   const haal: HaalToken = async () => {
     const r = await f(`https://login.microsoftonline.com/${encodeURIComponent(o.tenant)}/oauth2/v2.0/token`, {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ grant_type: 'client_credentials', client_id: o.clientId, client_secret: o.secret, scope: EXCHANGE_SCOPE }).toString(),
+      body: new URLSearchParams({ grant_type: 'client_credentials', client_id: o.clientId, client_secret: o.secret, scope }).toString(),
     });
     const d = (await r.json().catch(() => ({}))) as { access_token?: unknown; expires_in?: unknown; error?: unknown };
     if (!r.ok || typeof d.access_token !== 'string') {
       const code = typeof d.error === 'string' ? d.error.replace(/[^a-z_]/gi, '').slice(0, 40) : 'onbekend';
-      throw new Error(`OAuth-token voor SMTP niet gekregen (status ${r.status}, ${code})`);
+      throw new Error(`OAuth-token voor e-mail niet gekregen (status ${r.status}, ${code})`);
     }
     const sec = typeof d.expires_in === 'number' ? d.expires_in : Number(d.expires_in) || 3600;
     return { token: d.access_token, verlooptOp: nu() + sec * 1000 };

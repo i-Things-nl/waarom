@@ -46,6 +46,8 @@ export interface Config {
   readonly mailVan: string | undefined;
   /** Microsoft 365: inloggen met OAuth2 (client credentials) in plaats van een wachtwoord in de URL. */
   readonly smtpOauth: SmtpOauth | undefined;
+  /** Hoe e-mail weg gaat: `smtp` (standaard) of `graph` (Microsoft Graph sendMail met de OAuth-app). */
+  readonly mailVia: 'smtp' | 'graph';
   /** Contact voor de pushdiensten (VAPID `sub`): mailto:… of https://… Standaard de origin. */
   readonly pushContact: string;
   /** Tijdslimieten voor AI en de hele vraag (M5); binnen veilige grenzen. */
@@ -166,17 +168,30 @@ export function leesConfig(env: Omgeving): Config {
   const oTenant = leesTekst(env, 'WAAROM_SMTP_OAUTH_TENANT');
   const oClient = leesTekst(env, 'WAAROM_SMTP_OAUTH_CLIENT_ID');
   const oSecret = leesTekst(env, 'WAAROM_SMTP_OAUTH_SECRET');
+  const mailViaTekst = leesTekst(env, 'WAAROM_MAIL_VIA') ?? 'smtp';
+  const mailVia: 'smtp' | 'graph' = mailViaTekst === 'graph' ? 'graph' : 'smtp';
+  if (mailViaTekst !== 'smtp' && mailViaTekst !== 'graph') fouten.push(`WAAROM_MAIL_VIA="${mailViaTekst}" moet smtp of graph zijn.`);
   let smtpOauth: SmtpOauth | undefined;
+  let oauthGeldig = false;
   if (oTenant || oClient || oSecret) {
     if (!oTenant || !oClient || !oSecret) fouten.push('WAAROM_SMTP_OAUTH_TENANT, WAAROM_SMTP_OAUTH_CLIENT_ID en WAAROM_SMTP_OAUTH_SECRET horen samen.');
     else if (!/^[A-Za-z0-9.-]+$/.test(oTenant)) fouten.push('WAAROM_SMTP_OAUTH_TENANT moet een tenant-id of domeinnaam zijn.');
     else if (!/^[0-9a-fA-F-]{36}$/.test(oClient)) fouten.push('WAAROM_SMTP_OAUTH_CLIENT_ID moet een GUID zijn (de client-id van de app-registratie).');
-    else if (!smtpUrl) fouten.push('Met OAuth hoort WAAROM_SMTP_URL bij de mailbox, bijv. smtp://noreply%40voorbeeld.nl@smtp.office365.com:587.');
+    else oauthGeldig = true;
+  }
+  if (mailVia === 'graph') {
+    // Microsoft Graph (sendMail) met dezelfde Entra-app; de afzender is de mailbox. Geen SMTP-URL.
+    if (!oTenant && !oClient && !oSecret) fouten.push('WAAROM_MAIL_VIA=graph vraagt WAAROM_SMTP_OAUTH_TENANT, _CLIENT_ID en _SECRET.');
+    if (smtpUrl) fouten.push('Met WAAROM_MAIL_VIA=graph hoort WAAROM_SMTP_URL leeg te zijn.');
+    if (!mailVan || !/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(mailVan)) fouten.push('Met WAAROM_MAIL_VIA=graph moet WAAROM_MAIL_VAN het adres van de mailbox zijn (bijv. noreply@voorbeeld.nl).');
+    else if (oauthGeldig) smtpOauth = { tenant: oTenant!, clientId: oClient!, secret: oSecret! };
+  } else if (oauthGeldig) {
+    if (!smtpUrl) fouten.push('Met OAuth hoort WAAROM_SMTP_URL bij de mailbox, bijv. smtp://noreply%40voorbeeld.nl@smtp.office365.com:587.');
     else if (/^smtps?:\/\//.test(smtpUrl)) {
       const u = new URL(smtpUrl);
       if (!u.username) fouten.push('Met OAuth moet WAAROM_SMTP_URL de mailbox bevatten (smtp://noreply%40voorbeeld.nl@smtp.office365.com:587).');
       else if (u.password) fouten.push('Met OAuth hoort er geen wachtwoord in WAAROM_SMTP_URL.');
-      else smtpOauth = { tenant: oTenant, clientId: oClient, secret: oSecret };
+      else smtpOauth = { tenant: oTenant!, clientId: oClient!, secret: oSecret! };
     }
   }
   const pushContact = leesTekst(env, 'WAAROM_PUSH_CONTACT') ?? origin;
@@ -249,5 +264,5 @@ export function leesConfig(env: Omgeving): Config {
     throw new ConfigFout(`Waarom start niet: de configuratie klopt niet.\n- ${fouten.join('\n- ')}`);
   }
 
-  return { modus, dataMap, poort, host, webMap, logNiveau, origin, tijdzone, vertrouwdeProxies, piperMap, nepAi, smtpUrl, mailVan, smtpOauth, pushContact, pushDiensten, tijdslimieten, tailscale, backupPaden, beheerEmails, demo, bronUrl };
+  return { modus, dataMap, poort, host, webMap, logNiveau, origin, tijdzone, vertrouwdeProxies, piperMap, nepAi, smtpUrl, mailVan, smtpOauth, mailVia, pushContact, pushDiensten, tijdslimieten, tailscale, backupPaden, beheerEmails, demo, bronUrl };
 }

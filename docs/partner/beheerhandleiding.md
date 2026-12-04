@@ -122,6 +122,10 @@ en importeer het alleen op testtoestellen, nooit op toestellen van gezinnen.
   4. Zet SMTP AUTH aan voor die mailbox: `Set-CASMailbox -Identity noreply@uwdomein.nl -SmtpClientAuthenticationDisabled $false`.
   5. In `deploy/.env`: `WAAROM_SMTP_URL=smtp://noreply%40uwdomein.nl@smtp.office365.com:587` (geen wachtwoord), `WAAROM_MAIL_VAN=noreply@uwdomein.nl`, `WAAROM_SMTP_OAUTH_TENANT`, `WAAROM_SMTP_OAUTH_CLIENT_ID` en `WAAROM_SMTP_OAUTH_SECRET`. STARTTLS is dan altijd verplicht. Het token haalt de server zelf bij Entra en bewaart het alleen in het geheugen.
   Wie het clientgeheim heeft, kan als die mailbox mail versturen (bijvoorbeeld een nep-inloglink). Bewaar het zoals een wachtwoord (rechten 600 op `.env`) en vervang het vóór de verloopdatum; een verlopen geheim betekent: geen inloglinks.
+- **Microsoft 365 via Graph** **[gebouwd]**: werkt SMTP niet, zet dan `WAAROM_MAIL_VIA=graph` en laat `WAAROM_SMTP_URL` leeg; `WAAROM_MAIL_VAN` is het adres van de mailbox. Dezelfde app en `WAAROM_SMTP_OAUTH_*`. Beperk de app tot die ene mailbox met RBAC for Applications in Exchange, zonder toestemming in Entra:
+  `New-ManagementScope -Name "Waarom noreply" -RecipientRestrictionFilter "PrimarySmtpAddress -eq 'noreply@uwdomein.nl'"` en
+  `New-ManagementRoleAssignment -Name "Waarom Mail.Send" -Role "Application Mail.Send" -App <object-id> -CustomResourceScope "Waarom noreply"`;
+  controleer met `Test-ServicePrincipalAuthorization -Identity <object-id> -Resource noreply@uwdomein.nl`. Er blijft geen kopie in Verzonden items. Wijzigingen in deze rollen kunnen tot twee uur duren.
 - Iemand kan de inloglinks van een adres opgebruiken (hooguit 3 per 15 minuten per adres). Dat hoort bij inloggen per e-mail; een ouder met een passkey merkt er niets van.
 - Stel SPF, DKIM en DMARC in voor uw domein, anders komen inloglinks in de spam.
 - Inloglinks en meldingen bevatten **nooit gespreksinhoud**. Een link staat in het `#fragment`, is 15 minuten geldig en eenmaal te gebruiken.

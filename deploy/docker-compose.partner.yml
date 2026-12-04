@@ -12,6 +12,7 @@
 #   WAAROM_SMTP_URL=smtps://gebruiker:wachtwoord@smtp.bibliotheek.nl:465  en  WAAROM_MAIL_VAN=noreply@…
 #                                                 (of later in het beheerscherm; zonder mail geen inloglinks)
 #   WAAROM_SMTP_OAUTH_TENANT / _CLIENT_ID / _SECRET  Microsoft 365 met OAuth2 (URL dan zonder wachtwoord)
+#   WAAROM_MAIL_VIA=graph                         Microsoft 365 via Graph sendMail (geen SMTP-URL)
 #   WAAROM_PUSH_CONTACT=mailto:beheer@bibliotheek.nl
 #   WAAROM_DEMO=1  WAAROM_BRON_URL=https://…   demo-melding op de beginpagina en een link naar de broncode
 #   WAAROM_PARTNER_SUBNET=172.31.77.0/24  WAAROM_PROXY_IP=172.31.77.2   alleen als dit net al bestaat
@@ -41,6 +42,7 @@ services:
       WAAROM_SMTP_OAUTH_TENANT: ${WAAROM_SMTP_OAUTH_TENANT:-}
       WAAROM_SMTP_OAUTH_CLIENT_ID: ${WAAROM_SMTP_OAUTH_CLIENT_ID:-}
       WAAROM_SMTP_OAUTH_SECRET: ${WAAROM_SMTP_OAUTH_SECRET:-}
+      WAAROM_MAIL_VIA: ${WAAROM_MAIL_VIA:-}
       WAAROM_PUSH_CONTACT: ${WAAROM_PUSH_CONTACT:-}
       WAAROM_DEMO: ${WAAROM_DEMO:-0}
       WAAROM_BRON_URL: ${WAAROM_BRON_URL:-}

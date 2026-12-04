@@ -21,6 +21,7 @@ import { nepOpenRouterFetch } from './ai/nep-openrouter.js';
 import { maakBestandPush } from './meldingen/bestand-push.js';
 import { maakBezorger } from './meldingen/bezorging.js';
 import { maakSmtpMailer } from './meldingen/smtp.js';
+import { maakGraphMailer } from './meldingen/graph-mail.js';
 import { maakWebPush, zorgVoorVapid } from './meldingen/web-push.js';
 import { planTaken } from './taken/nacht.js';
 import { backupTik, backupWacht } from './thuis/backup-taak.js';
@@ -66,7 +67,13 @@ function start(): void {
   if (vapidNieuw) logger.info('VAPID-sleutels aangemaakt', { bestand: join(config.dataMap, 'vapid.json') });
   // Testhaak (e2e): e-mail naar een bestand.
   const e2eMail = process.env['WAAROM_E2E_MAIL_LOG'] && config.nepAi ? maakBestandMail(process.env['WAAROM_E2E_MAIL_LOG']) : undefined;
-  const mail = e2eMail ?? (config.smtpUrl && config.mailVan ? maakSmtpMailer(config.smtpUrl, config.mailVan, config.smtpOauth) : undefined);
+  const mail =
+    e2eMail ??
+    (config.mailVia === 'graph' && config.smtpOauth && config.mailVan
+      ? maakGraphMailer(config.mailVan, config.smtpOauth)
+      : config.smtpUrl && config.mailVan
+        ? maakSmtpMailer(config.smtpUrl, config.mailVan, config.smtpOauth)
+        : undefined);
   if (!mail) logger.waarschuwing('geen SMTP ingesteld: geen e-mail bij meldingen (wel push en dashboard)', {});
   // Testhaak (e2e): pushberichten naar een bestand in plaats van naar een pushdienst.
   const push = process.env['WAAROM_E2E_PUSH_LOG'] && config.nepAi ? maakBestandPush(process.env['WAAROM_E2E_PUSH_LOG'], vapid.publicKey) : maakWebPush(vapid, config.pushContact);
