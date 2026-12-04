@@ -34,6 +34,7 @@ import { KluisFout, ontsleutelTekst, versleutelTekst } from '../kluis.js';
 import { gezinssleutel } from '../opslag/gezinssleutel.js';
 import { geldendeLaag } from '../ouder/laag.js';
 import { metSchoolmodus } from '../ai/gezinslaag.js';
+import type { Tijdslimieten } from '../ai/tijdslimiet.js';
 import type { Logger } from '../logger.js';
 import type { Bezorger } from '../meldingen/bezorging.js';
 import type { GezinId, GezinOpslag, KindId, Opslag } from '../opslag/types.js';
@@ -70,6 +71,8 @@ export interface KindAfhankelijkheden {
   readonly serversleutel?: Uint8Array;
   readonly stemmen?: Stemmen;
   readonly deadlineMs?: number;
+  /** Tijdslimieten van de AI-aanroepen (M5, uit de config). */
+  readonly tijdslimieten?: Tijdslimieten;
   readonly bezorger?: Bezorger;
 }
 
@@ -151,6 +154,7 @@ export function kindRoutes({
   serversleutel = randomBytes(32),
   stemmen,
   deadlineMs = TOTALE_DEADLINE_MS,
+  tijdslimieten,
   bezorger,
 }: KindAfhankelijkheden): Hono<{ Variables: AuthVariabelen }> {
   const app = new Hono<{ Variables: AuthVariabelen }>();
@@ -413,7 +417,7 @@ export function kindRoutes({
         if (!gereserveerd) toegang = { soort: 'budget_op' };
       }
     }
-    const afh: PijplijnAfhankelijkheden = toegang.soort === 'ok' && koppeling ? { ...koppeling, prompts } : zonderAi(prompts);
+    const afh: PijplijnAfhankelijkheden = toegang.soort === 'ok' && koppeling ? { ...koppeling, prompts, ...(tijdslimieten ? { tijdslimieten } : {}) } : zonderAi(prompts);
     const inst = g.instellingen.haal(kind.id);
     const ouders = typeof inst['ouders'] === 'string' && inst['ouders'] ? inst['ouders'] : undefined;
     // Gezinslaag: per instelling de strengste van alle ouders; schoolmodus op schooltijd (M4).

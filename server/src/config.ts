@@ -2,6 +2,7 @@
  * Configuratie uit omgevingsvariabelen. Fail-closed: ontbreekt iets verplichts of is
  * een waarde ongeldig, dan start de server niet (zie BOUWPLAN §1.1).
  */
+import { STANDAARD_TIJDSLIMIETEN, type Tijdslimieten } from './ai/tijdslimiet.js';
 
 export const MODI = ['thuis', 'partner'] as const;
 export type Modus = (typeof MODI)[number];
@@ -42,6 +43,8 @@ export interface Config {
   readonly mailVan: string | undefined;
   /** Contact voor de pushdiensten (VAPID `sub`): mailto:… of https://… Standaard de origin. */
   readonly pushContact: string;
+  /** Tijdslimieten voor AI en de hele vraag (M5); binnen veilige grenzen. */
+  readonly tijdslimieten: Tijdslimieten & { readonly totaalMs: number };
 }
 
 export class ConfigFout extends Error {
@@ -142,9 +145,30 @@ export function leesConfig(env: Omgeving): Config {
     if (!pushContact.startsWith('http://localhost') && !pushContact.startsWith('http://127.0.0.1')) fouten.push('WAAROM_PUSH_CONTACT moet met mailto: of https:// beginnen.');
   }
 
+  // M5: tijdslimieten instelbaar, maar nooit zo kort dat alles storing wordt of zo lang dat een kind blijft wachten.
+  const tijd = (naam: string, standaard: number, min: number, max: number): number => {
+    const t = leesTekst(env, naam);
+    if (t === undefined) return standaard;
+    const n = Number(t);
+    if (!Number.isInteger(n) || n < min || n > max) {
+      fouten.push(`${naam}="${t}" moet een heel getal tussen ${min} en ${max} (milliseconden) zijn.`);
+      return standaard;
+    }
+    return n;
+  };
+  const tijdslimieten = {
+    controleMs: tijd('WAAROM_TIJD_CONTROLE_MS', STANDAARD_TIJDSLIMIETEN.controleMs, 2_000, 30_000),
+    eersteByteMs: tijd('WAAROM_TIJD_EERSTE_BYTE_MS', STANDAARD_TIJDSLIMIETEN.eersteByteMs, 2_000, 30_000),
+    stilteMs: tijd('WAAROM_TIJD_STILTE_MS', STANDAARD_TIJDSLIMIETEN.stilteMs, 2_000, 30_000),
+    totaalMs: tijd('WAAROM_TIJD_TOTAAL_MS', 30_000, 10_000, 60_000),
+  };
+  if (tijdslimieten.totaalMs < tijdslimieten.controleMs + tijdslimieten.eersteByteMs) {
+    fouten.push('WAAROM_TIJD_TOTAAL_MS moet minstens WAAROM_TIJD_CONTROLE_MS + WAAROM_TIJD_EERSTE_BYTE_MS zijn.');
+  }
+
   if (fouten.length > 0 || modus === undefined) {
     throw new ConfigFout(`Waarom start niet: de configuratie klopt niet.\n- ${fouten.join('\n- ')}`);
   }
 
-  return { modus, dataMap, poort, host, webMap, logNiveau, origin, tijdzone, vertrouwdeProxies, piperMap, nepAi, smtpUrl, mailVan, pushContact };
+  return { modus, dataMap, poort, host, webMap, logNiveau, origin, tijdzone, vertrouwdeProxies, piperMap, nepAi, smtpUrl, mailVan, pushContact, tijdslimieten };
 }

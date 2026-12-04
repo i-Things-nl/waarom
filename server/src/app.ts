@@ -23,7 +23,7 @@ import { ouderRoutes } from './routes/ouder.js';
 import { maakClientAdres, type ClientAdres } from './auth/client.js';
 
 export interface AppAfhankelijkheden {
-  readonly config: Pick<Config, 'modus' | 'webMap'> & Partial<Pick<Config, 'origin' | 'tijdzone' | 'vertrouwdeProxies'>>;
+  readonly config: Pick<Config, 'modus' | 'webMap'> & Partial<Pick<Config, 'origin' | 'tijdzone' | 'vertrouwdeProxies' | 'tijdslimieten'>>;
   /** Tests: de client zelf bepalen (er is dan geen socket). */
   readonly clientAdres?: ClientAdres;
   readonly logger: Logger;
@@ -140,7 +140,7 @@ export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts
   const p = prompts ?? laadPrompts();
   const bezorger = gegevenBezorger ?? maakBezorger({ opslag, logger, origin, nu });
   app.route('/api/ouder', ouderRoutes({ opslag, origin, tijdzone, nu, m4: { prompts: p, logger, serversleutel: sleutel, bezorger, ...(ai ? { ai } : {}), ...(openRouterFetch ? { openRouterFetch } : {}), ...(aiSleutel ? { aiSleutel } : {}), ...(stemmen ? { stemmen } : {}) } }));
-  app.route('/api/kind', kindRoutes({ opslag, logger, prompts: p, tijdzone, nu, clientAdres: client, serversleutel: sleutel, bezorger, ...(ai ? { ai } : {}), ...(stemmen ? { stemmen } : {}), ...(deadlineMs ? { deadlineMs } : {}) }));
+  app.route('/api/kind', kindRoutes({ opslag, logger, prompts: p, tijdzone, nu, clientAdres: client, serversleutel: sleutel, bezorger, ...(ai ? { ai } : {}), ...(stemmen ? { stemmen } : {}), ...(deadlineMs ? { deadlineMs } : config.tijdslimieten ? { deadlineMs: config.tijdslimieten.totaalMs } : {}), ...(config.tijdslimieten ? { tijdslimieten: config.tijdslimieten } : {}) }));
 
   app.all('/api/*', (c) => c.json({ fout: 'Niet gevonden.' }, 404));
 

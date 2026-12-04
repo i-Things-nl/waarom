@@ -36,3 +36,16 @@ describe('leesConfig', () => {
     }
   });
 });
+
+describe('M5 tijdslimieten', () => {
+  it('standaard 10 / 15 / 10 / 30 s; instelbaar binnen veilige grenzen', () => {
+    expect(leesConfig({ WAAROM_MODUS: 'thuis' }).tijdslimieten).toEqual({ controleMs: 10_000, eersteByteMs: 15_000, stilteMs: 10_000, totaalMs: 30_000 });
+    expect(leesConfig({ WAAROM_MODUS: 'thuis', WAAROM_TIJD_CONTROLE_MS: '5000', WAAROM_TIJD_TOTAAL_MS: '45000' }).tijdslimieten).toMatchObject({ controleMs: 5000, totaalMs: 45_000 });
+  });
+  it('buiten de grenzen of geen heel getal: de server start niet', () => {
+    expect(() => leesConfig({ WAAROM_MODUS: 'thuis', WAAROM_TIJD_CONTROLE_MS: '100' })).toThrow(/WAAROM_TIJD_CONTROLE_MS.*tussen 2000 en 30000/);
+    expect(() => leesConfig({ WAAROM_MODUS: 'thuis', WAAROM_TIJD_TOTAAL_MS: '600000' })).toThrow(/WAAROM_TIJD_TOTAAL_MS/);
+    expect(() => leesConfig({ WAAROM_MODUS: 'thuis', WAAROM_TIJD_STILTE_MS: '5s' })).toThrow(/WAAROM_TIJD_STILTE_MS/);
+    expect(() => leesConfig({ WAAROM_MODUS: 'thuis', WAAROM_TIJD_CONTROLE_MS: '20000', WAAROM_TIJD_EERSTE_BYTE_MS: '20000', WAAROM_TIJD_TOTAAL_MS: '30000' })).toThrow(/minstens/);
+  });
+});
