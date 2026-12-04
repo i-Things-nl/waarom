@@ -41,7 +41,7 @@ export function BeheerApp({ api, auth, info, wachtS }: { api: BeheerApi; auth: P
         history.replaceState(null, '', location.pathname + location.search);
         void auth.verifieerLink(token).then((u) => {
           if (u.ok) zetIngelogd(true);
-          else zetLinkFout(u.fout === 'gebruikt' ? 'Deze link is al gebruikt. Vraag een nieuwe aan.' : 'Deze link werkt niet meer. Vraag een nieuwe aan.');
+          else zetLinkFout(u.fout === 'gebruikt' ? 'Deze link is al gebruikt. Vraag een nieuwe aan.' : u.fout === 'geblokkeerd' ? 'Dit adres mag niet inloggen.' : 'Deze link werkt niet meer. Vraag een nieuwe aan.');
         });
         return;
       }
@@ -129,7 +129,7 @@ function Overzicht({ api }: { api: BeheerApi }): JSX.Element {
         <Tegel testid="tegel-gezinnen" label="Gezinnen" waarde={`${o.gezinnenActief} actief · ${o.gezinnenGeblokkeerd} geblokkeerd`} />
         <Tegel testid="tegel-apparaten" label="Apparaten" waarde={String(o.apparaten)} />
         <Tegel testid="tegel-verbruik" label="Vragen deze maand (totaal)" waarde={String(o.vragenDezeMaand)} />
-        <Tegel testid="tegel-schijf" label="Schijf en back-up" waarde={`${o.schijf === 'ok' ? 'Schijf ok' : 'Schijf bijna vol'} · back-up ${o.backup === 'ok' ? 'ok' : 'mislukt'}`} />
+        <Tegel testid="tegel-schijf" label="Schijf en back-up" waarde={`${o.schijf === 'ok' ? 'Schijf ok' : 'Schijf bijna vol'} · back-up ${o.backup === 'ok' ? 'ok' : o.backup === 'mislukt' ? 'mislukt' : 'stand onbekend (de hoster maakt de back-up)'}`} />
         <Tegel testid="tegel-versie" label="Versie" waarde={o.versie} />
       </div>
     </>
@@ -243,7 +243,7 @@ function HuisstijlScherm({ api }: { api: BeheerApi }): JSX.Element {
   const kies = (f: File | undefined) => {
     if (!f) return;
     if (f.size > 200_000) return zetFout('Het logo is te groot: maximaal 200 kB.');
-    if (!/^image\/(png|svg\+xml)$/.test(f.type)) return zetFout('Het logo moet een SVG of PNG zijn.');
+    if (!/^image\/(png|jpeg|webp)$/.test(f.type)) return zetFout('Het logo moet een PNG, JPEG of WebP zijn.');
     const r = new FileReader();
     r.onload = () => { zet({ ...h, logo: String(r.result) }); zetFout(null); zetBewaard(false); };
     r.readAsDataURL(f);
@@ -253,7 +253,7 @@ function HuisstijlScherm({ api }: { api: BeheerApi }): JSX.Element {
       <h1>Huisstijl</h1>
       <section class="kaart">
         <div class="veld"><label for="h-naam">Partnernaam</label><input id="h-naam" type="text" data-testid="huisstijl-naam" value={h.naam} onInput={(e) => { zet({ ...h, naam: e.currentTarget.value }); zetBewaard(false); }} /></div>
-        <div class="veld"><label for="h-logo">Logo (SVG of PNG, max. 200 kB)</label><input id="h-logo" type="file" accept="image/png,image/svg+xml" data-testid="huisstijl-logo" onChange={(e) => kies(e.currentTarget.files?.[0])} />{h.logo && <img src={h.logo} alt="Voorbeeld van het logo" height="40" style={{ alignSelf: 'flex-start' }} data-testid="logo-voorbeeld" />}</div>
+        <div class="veld"><label for="h-logo">Logo (PNG, JPEG of WebP, max. 200 kB)</label><input id="h-logo" type="file" accept="image/png,image/jpeg,image/webp" data-testid="huisstijl-logo" onChange={(e) => kies(e.currentTarget.files?.[0])} />{h.logo && <img src={h.logo} alt="Voorbeeld van het logo" height="40" style={{ alignSelf: 'flex-start' }} data-testid="logo-voorbeeld" />}</div>
         <div class="veld"><span style={{ fontWeight: 600 }}>Domein</span><span data-testid="huisstijl-domein">{h.domein}</span><span class="klein">Wordt ingesteld in de reverse proxy.</span></div>
         <span class="klein">Naam en logo staan alleen op de ouder- en beheerschermen en in de e-mails. Nooit op de kindschermen: daar blijft het “Waarom” en “computer”.</span>
         {fout && <div class="fout" role="alert" data-testid="huisstijl-fout">{fout}</div>}

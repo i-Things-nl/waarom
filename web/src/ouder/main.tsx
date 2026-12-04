@@ -69,6 +69,15 @@ async function nepPartner() {
   return { auth, info, wachtS: q.has('wacht') && Number.isFinite(wacht) ? wacht : 60 };
 }
 
+/** Draait de server in partnermodus? Alleen dan bestaat /api/partner/info (in Thuis is het 404). */
+async function serverIsPartner(): Promise<boolean> {
+  try {
+    return (await fetch('/api/partner/info', { credentials: 'same-origin' })).ok;
+  } catch {
+    return false;
+  }
+}
+
 async function start() {
   const wortel = document.getElementById('app');
   if (!wortel) return;
@@ -79,6 +88,13 @@ async function start() {
   }
   const koppelFout = metNep ? q.get('koppelfout') === '1' : await verwerkAiTerugkeer();
   const api = metNep ? await nepApi() : maakServerOuderApi();
+  if (!metNep && (await serverIsPartner())) {
+    // Partnermodus: de ouder-app regelt het inloggen zelf (magic link, passkey) onder de naam van de partner.
+    const { maakServerPartnerAuth } = await import('../gemeen/server-partner-api.ts');
+    const auth = maakServerPartnerAuth('ouder');
+    render(<OuderApp api={api} partner={{ auth, info: await auth.partner(), wachtS: 60 }} {...(koppelFout ? { koppelFout: true } : {})} />, wortel);
+    return;
+  }
   render(<Toegang api={api}>{!metNep && <WizardTerug api={api} />}<OuderApp api={api} {...(koppelFout ? { koppelFout: true } : {})} /></Toegang>, wortel);
 }
 void start();
