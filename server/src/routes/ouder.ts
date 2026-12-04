@@ -123,11 +123,11 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4 }: OuderAfhankeli
       naam: g.gezin.naam,
       ikBen: ik ? persoon(ik) : null,
       ouders: g.ouders.lijst().map(persoon),
-      kinderen: g.kinderen.lijst().map((k) => kindKort(g, k, nu())),
+      kinderen: g.kinderen.lijst().map((k) => kindKort(g, k, nu(), { ouderId: c.get('ouder').ouderId, rol: ik?.rol ?? 'verzorger' })),
       ai: aiStatus(g, nu()),
       toestemmingVersie: typeof g.gezinInstellingen.haal()['toestemmingVersie'] === 'string' ? g.gezinInstellingen.haal()['toestemmingVersie'] : null,
       // Zorgmeldingen bovenaan: alleen voor wie inhoud mag zien; zonder inhoud (alleen titel bij niet-generiek).
-      meldingen: ik?.rol === 'verzorger' ? [] : openMeldingen(g, nu()).map((m) => ({ id: m.id, kindId: m.kindId, kindBijnaam: namen.get(m.kindId) ?? '', tijd: m.tijd, ernst: m.ernst, titel: null })),
+      meldingen: ik?.rol === 'verzorger' ? [] : openMeldingen(g, nu(), c.get('ouder').ouderId).map((m) => ({ id: m.id, kindId: m.kindId, kindBijnaam: namen.get(m.kindId) ?? '', tijd: m.tijd, ernst: m.ernst, titel: null })),
     });
   });
 

@@ -21,7 +21,7 @@ import { lokaalMoment, strengste } from '../budget/regels.js';
 import { KluisFout, ontsleutelTekst } from '../kluis.js';
 import type { Logger } from '../logger.js';
 import { gezinssleutel } from '../opslag/gezinssleutel.js';
-import type { GesprekRij, GezinOpslag, Kind, KindId, MeldingRij } from '../opslag/types.js';
+import type { GesprekRij, GezinOpslag, Kind, KindId, MeldingRij, OuderId, Rol } from '../opslag/types.js';
 import { GROEP_NAAR_UI, type C, type OuderHulp } from './ouder.js';
 
 export interface DashboardAfhankelijkheden {
@@ -45,11 +45,12 @@ export function magHeelGesprek(groep: Kind['leeftijdsgroep'], gesprek: Pick<Gesp
 
 const LEERMODUS_TEKST = { hint: 'Hint', uitleg: 'Uitleg', antwoord_buiten_huiswerk: 'Antwoord (bij huiswerk een hint)' } as const;
 
-export function openMeldingen(g: GezinOpslag, nu: Date, kindId?: KindId): MeldingRij[] {
+/** Open voor déze ouder (review-r1 M3): tot die ouder zelf "Was dit terecht?" beantwoordt. */
+export function openMeldingen(g: GezinOpslag, nu: Date, ouderId: OuderId, kindId?: KindId): MeldingRij[] {
   return g.meldingen
     .lijst({ ...(kindId ? { kindId } : {}), sinds: new Date(nu.getTime() - OPEN_MS).toISOString(), max: 50 })
     // Zorgmeldingen: geen systeemmeldingen (tablet stil/ontkoppeld; die staan bij Apparaten en in het overzicht).
-    .filter((m) => m.terecht === null && m.ernst !== 'laag' && !m.categorie.startsWith('apparaat_'));
+    .filter((m) => m.ernst !== 'laag' && !m.categorie.startsWith('apparaat_') && g.meldingen.beoordelingVan(m.id, ouderId) === null);
 }
 
 interface MeldingInhoud {
@@ -142,7 +143,7 @@ export function dashboardRoutes(app: Hono<{ Variables: AuthVariabelen }>, h: Oud
     const stilNa = nu.getTime() - WEEK_MS;
 
     return c.json({
-      kind: kindKort(g, kind, nu),
+      kind: kindKort(g, kind, nu, { ouderId: c.get('ouder').ouderId, rol: c.get('ouder').rol }),
       zichtbaarheid: zicht,
       periode: 'Afgelopen 7 dagen',
       vragenDezeWeek,
@@ -225,7 +226,7 @@ export function dashboardRoutes(app: Hono<{ Variables: AuthVariabelen }>, h: Oud
       titel: inhoud.tekst,
       uitleg: null,
       tip: inhoud.gesprekstip,
-      beoordeeld: m.terecht === null ? null : m.terecht ? 'ja' : 'nee',
+      beoordeeld: ((b) => (b === null ? null : b ? 'ja' : 'nee'))(g.meldingen.beoordelingVan(m.id, c.get('ouder').ouderId)),
     });
   });
 
@@ -234,15 +235,16 @@ export function dashboardRoutes(app: Hono<{ Variables: AuthVariabelen }>, h: Oud
     if (typeof nuttig !== 'boolean') return h.fout(c, 400, 'Kies ja of nee.');
     const g = h.gezin(c);
     const m = g.meldingen.haal(c.req.param('meldingId'));
-    if (!m || !g.meldingen.beoordeel(m.id, nuttig)) return h.fout(c, 404, 'Niet gevonden.');
+    if (!m || !g.meldingen.beoordeel(m.id, c.get('ouder').ouderId, nuttig)) return h.fout(c, 404, 'Niet gevonden.');
     h.log(c, `Melding beoordeeld: ${nuttig ? 'terecht' : 'niet nodig'}`, m.kindId);
     return c.json({ ok: true });
   });
 }
 
 /** Meldingen per kind voor de kopbalk en het gezinsoverzicht. */
-export function kindKort(g: GezinOpslag, kind: Kind, nu: Date) {
-  return { id: kind.id, bijnaam: kind.bijnaam, groep: GROEP_NAAR_UI[kind.leeftijdsgroep], leeftijd: null, meldingen: openMeldingen(g, nu, kind.id).length };
+/** Review-r2 L2: een verzorger ziet geen meldingen, dus ook geen teller. */
+export function kindKort(g: GezinOpslag, kind: Kind, nu: Date, ik: { ouderId: OuderId; rol: Rol }) {
+  return { id: kind.id, bijnaam: kind.bijnaam, groep: GROEP_NAAR_UI[kind.leeftijdsgroep], leeftijd: null, meldingen: ik.rol === 'verzorger' ? 0 : openMeldingen(g, nu, ik.ouderId, kind.id).length };
 }
 
 const hoofdletter = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

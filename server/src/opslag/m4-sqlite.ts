@@ -195,8 +195,23 @@ export function maakMeldingen(db: DatabaseSync, gezinId: GezinId, tijd: () => st
       args.push(o.max ?? 100);
       return db.prepare(`SELECT ${kolommen} FROM melding WHERE ${waar.join(' AND ')} ORDER BY tijd DESC LIMIT ?`).all(...args).map(naar);
     },
-    beoordeel(id, terecht) {
-      return Number(db.prepare('UPDATE melding SET terecht = ? WHERE gezin_id = ? AND id = ?').run(terecht ? 1 : 0, gezinId, id).changes) === 1;
+    beoordeel(id, ouderId, terecht) {
+      if (!db.prepare('SELECT 1 FROM melding WHERE gezin_id = ? AND id = ?').get(gezinId, id)) return false;
+      db.prepare(
+        `INSERT INTO melding_beoordeling (melding_id, ouder_id, gezin_id, terecht, op) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (melding_id, ouder_id) DO UPDATE SET terecht = excluded.terecht, op = excluded.op`,
+      ).run(id, ouderId, gezinId, terecht ? 1 : 0, tijd());
+      return true;
+    },
+    beoordelingVan(id, ouderId) {
+      const r = db.prepare('SELECT terecht FROM melding_beoordeling WHERE gezin_id = ? AND melding_id = ? AND ouder_id = ?').get(gezinId, id, ouderId);
+      return r ? Number(r['terecht']) === 1 : null;
+    },
+    beoordelingen(id) {
+      return db
+        .prepare('SELECT ouder_id, terecht FROM melding_beoordeling WHERE gezin_id = ? AND melding_id = ? ORDER BY op')
+        .all(gezinId, id)
+        .map((r) => ({ ouderId: String(r['ouder_id']) as OuderId, terecht: Number(r['terecht']) === 1 }));
     },
     onbezorgd(ernst) {
       return db.prepare(`SELECT ${kolommen} FROM melding WHERE gezin_id = ? AND ernst = ? AND bezorgd_op IS NULL ORDER BY tijd`).all(gezinId, ernst).map(naar);

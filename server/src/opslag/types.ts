@@ -241,7 +241,12 @@ export interface Meldingen {
   voegToe(m: NieuweMelding): string;
   haal(id: string): MeldingRij | undefined;
   lijst(opties?: { kindId?: KindId; sinds?: string; max?: number }): MeldingRij[];
-  beoordeel(id: string, terecht: boolean): boolean;
+  /** "Was dit terecht?" van één ouder (review-r1 M3); false als de melding niet bestaat. */
+  beoordeel(id: string, ouderId: OuderId, terecht: boolean): boolean;
+  /** De beoordeling van deze ouder, of null. */
+  beoordelingVan(id: string, ouderId: OuderId): boolean | null;
+  /** Alle beoordelingen van een melding (export). */
+  beoordelingen(id: string): { ouderId: OuderId; terecht: boolean }[];
   /** Nog niet bezorgd, van deze ernst (voor dag- en weekoverzicht). */
   onbezorgd(ernst: 'laag' | 'middel' | 'hoog'): MeldingRij[];
   markeerBezorgd(ids: readonly string[], bezorging: 'push' | 'mail' | 'dagoverzicht' | 'weekoverzicht' | 'geen', tijd: string): void;
