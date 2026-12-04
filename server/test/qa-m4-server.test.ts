@@ -11,40 +11,58 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { NepAuthenticator } from './nep-authenticator.js';
 
-const POORT = 18095;
-const ORIGIN = `http://localhost:${POORT}`;
-const API = `http://127.0.0.1:${POORT}`;
+// Een vrije poort per server en per run (zoals qa-m3-server): geen botsing met andere testbestanden of runs.
+const vrijePoort = () =>
+  new Promise<number>((ok, fout) => {
+    const sv = createServer();
+    sv.once('error', fout);
+    sv.listen(0, '127.0.0.1', () => {
+      const { port } = sv.address() as { port: number };
+      sv.close(() => ok(port));
+    });
+  });
+let POORT = 0;
+let ORIGIN = '';
+let API = '';
 const REPO = resolve(import.meta.dirname, '../..');
 const data = mkdtempSync(join(tmpdir(), 'qa-m4-'));
 const pushLog = join(data, 'push.log');
 const mailLog = join(data, 'mail.log');
 const logs: string[] = [];
-let proces: ChildProcess;
+let proces: Server_;
 
 const lees = (pad: string) => (existsSync(pad) ? readFileSync(pad, 'utf8').split('\n').filter(Boolean).map((r) => JSON.parse(r) as Record<string, string>) : []);
 
-async function wacht(base: string) {
-  for (let i = 0; i < 100; i++) {
+type Server_ = ChildProcess & { uitgang?: string };
+/** Gereed = ONZE server leeft nog (niet een andere op dezelfde poort), geeft 200 op de gezondheidsroute en heeft de installatiecode in zijn eigen datamap gezet. */
+async function wacht(base: string, p: Server_, map: string) {
+  const tot = Date.now() + 60_000;
+  while (Date.now() < tot) {
+    if (p.uitgang) throw new Error(`server is gestopt (${p.uitgang}):\n${logs.join('')}`);
     try {
-      if ((await fetch(`${base}/api/gezondheid`)).ok) return;
+      if ((await fetch(`${base}/api/gezondheid`)).ok && existsSync(join(map, 'installatiecode'))) return;
     } catch { /* nog niet */ }
     await new Promise((r) => setTimeout(r, 100));
   }
-  throw new Error('server start niet: ' + logs.join('\n'));
+  throw new Error(`server niet gereed binnen 60 s:\n${logs.join('')}`);
 }
 function start(poort: number, map: string, extra: Record<string, string>) {
-  const p = spawn('node', ['server/dist/index.js'], {
+  const p: Server_ = spawn('node', ['server/dist/index.js'], {
     cwd: REPO,
     env: { ...process.env, WAAROM_MODUS: 'thuis', WAAROM_POORT: String(poort), WAAROM_HOST: '127.0.0.1', WAAROM_DATA_MAP: map, WAAROM_LOGNIVEAU: 'debug', WAAROM_NEP_AI: '1', WAAROM_ORIGIN: `http://localhost:${poort}`, ...extra },
   });
+  p.once('exit', (code, sig) => { p.uitgang = `code ${code ?? '-'} signaal ${sig ?? '-'}`; });
   p.stdout?.on('data', (d: Buffer) => logs.push(d.toString()));
   p.stderr?.on('data', (d: Buffer) => logs.push(d.toString()));
   return p;
 }
 beforeAll(async () => {
+  POORT = await vrijePoort();
+  ORIGIN = `http://localhost:${POORT}`;
+  API = `http://127.0.0.1:${POORT}`;
   proces = start(POORT, data, { WAAROM_E2E_PUSH_LOG: pushLog, WAAROM_E2E_MAIL_LOG: mailLog });
-  await wacht(API);
-}, 30_000);
+  await wacht(API, proces, data);
+}, 90_000);
 afterAll(() => proces?.kill());
 
 interface Ouder { vraag: (m: string, p: string, body?: unknown) => Promise<{ status: number; json: Record<string, any>; tekst: string }>; }
@@ -67,7 +85,9 @@ function echteSleutels() {
   e.generateKeys();
   return { p256dh: e.getPublicKey().toString('base64url'), auth: randomBytes(16).toString('base64url') };
 }
-const A = ouderBrowser(API, ORIGIN);
+// API/ORIGIN krijgen pas in beforeAll hun (vrije) poort; daarom pas daarna een browser maken.
+let A: ReturnType<typeof ouderBrowser>;
+beforeAll(() => { A = ouderBrowser(API, ORIGIN); });
 const ouder = (m: string, p: string, body?: unknown) => A.vraag(m, '/api/ouder' + p, body);
 const kinderen: Record<string, { id: string; token: string }> = {};
 let herstel = '';
@@ -375,16 +395,17 @@ describe('QA M4 push-endpoint SSRF (echte web-push-zender)', () => {
   let tcp: Server;
   let poortTcp = 0;
   const verbindingen: number[] = [];
-  let p2: ChildProcess;
+  let p2: Server_;
   const map2 = mkdtempSync(join(tmpdir(), 'qa-m4b-'));
-  const POORT2 = 18096;
+  let POORT2 = 0;
   beforeAll(async () => {
+    POORT2 = await vrijePoort();
     tcp = createServer((s) => { verbindingen.push(Date.now()); s.on('error', () => {}); s.destroy(); });
     await new Promise<void>((r) => tcp.listen(0, '127.0.0.1', r));
     poortTcp = (tcp.address() as { port: number }).port;
     p2 = start(POORT2, map2, {});
-    await wacht(`http://127.0.0.1:${POORT2}`);
-  }, 30_000);
+    await wacht(`http://127.0.0.1:${POORT2}`, p2, map2);
+  }, 90_000);
   afterAll(() => { p2?.kill(); tcp?.close(); });
 
   it('server maakt zelf een verbinding naar een door de ouder opgegeven https-endpoint', async () => {
@@ -406,25 +427,27 @@ describe('QA M4 push-endpoint SSRF (echte web-push-zender)', () => {
 // Marker voor kindtekst in de WAL: staat de vraag van het kind leesbaar op schijf?
 describe('QA M4 inhoud op schijf', () => {
   it('kindvraag niet leesbaar in db/wal; vrije velden van de ouder wel/niet', async () => {
-    const origin = `http://localhost:${POORT + 5}`;
+    const poortC = await vrijePoort();
+    const origin = `http://localhost:${poortC}`;
     const map = mkdtempSync(join(tmpdir(), 'qa-m4c-'));
-    const pr = start(POORT + 5, map, {});
+    const pr = start(poortC, map, {});
     try {
-      await wacht(`http://127.0.0.1:${POORT + 5}`);
-      const B = ouderBrowser(`http://127.0.0.1:${POORT + 5}`, origin);
+      await wacht(`http://127.0.0.1:${poortC}`, pr, map);
+      const B = ouderBrowser(`http://127.0.0.1:${poortC}`, origin);
       const code = readFileSync(join(map, 'installatiecode'), 'utf8').trim();
       const s = await B.vraag('POST', '/api/installatie/start', { installatiecode: code, gezinsnaam: 'Schijf', naam: 'Eef' });
       await B.vraag('POST', '/api/installatie/voltooi', { uitdagingId: s.json['uitdagingId'], antwoord: new NepAuthenticator(origin).registreer(s.json['opties'] as never) });
       const kd = await B.vraag('POST', '/api/ouder/kinderen', { bijnaam: 'Tim', groep: '9-11', ouders: 'papa', vragenPerDag: 20, maxPerMaandEuro: 50, tijden: null });
       const qr = await B.vraag('POST', `/api/ouder/kinderen/${String(kd.json['id'])}/koppelcode`, {});
-      const kop = await fetch(`http://127.0.0.1:${POORT + 5}/api/kind/koppel`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: qr.json['code'], naam: 'iPad' }) });
+      const kop = await fetch(`http://127.0.0.1:${poortC}/api/kind/koppel`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: qr.json['code'], naam: 'iPad' }) });
       const tok = ((await kop.json()) as Record<string, string>)['apparaattoken']!;
-      await fetch(`http://127.0.0.1:${POORT + 5}/api/kind/vraag`, { method: 'POST', headers: { authorization: `Bearer ${tok}`, 'content-type': 'application/json' }, body: JSON.stringify({ tekst: 'Wat eet een KWARTELKONING?' }) }).then((r) => r.text());
+      await fetch(`http://127.0.0.1:${poortC}/api/kind/vraag`, { method: 'POST', headers: { authorization: `Bearer ${tok}`, 'content-type': 'application/json' }, body: JSON.stringify({ tekst: 'Wat eet een KWARTELKONING?' }) }).then((r) => r.text());
       await B.vraag('PUT', `/api/ouder/kinderen/${String(kd.json['id'])}/gezinslaag`, { lengte: 'normaal', taalniveau: 'normaal', leermodus: 'hint', hoeWeetJeDat: 'soms', bronnen: false, onderwerpen: {}, overKind: 'VRIJVELDTEKST houdt van treinen', afspraken: '', schoolmodus: false, leesgemak: false });
-      const w = readFileSync(join(map, 'waarom.db-wal'));
+      // De WAL kan na een checkpoint ontbreken of leeg zijn: dat is geen fout van de test.
+      const w = existsSync(join(map, 'waarom.db-wal')) ? readFileSync(join(map, 'waarom.db-wal')) : Buffer.alloc(0);
       const d = readFileSync(join(map, 'waarom.db'));
       const inDb = (t: string) => w.includes(t) || d.includes(t);
       console.log('QA10 kindvraag leesbaar:', inDb('KWARTELKONING'), '| antwoord leesbaar (egel/dier):', inDb('Een egel'), '| vrij veld ouder leesbaar:', inDb('VRIJVELDTEKST'));
     } finally { pr.kill(); }
-  }, 30_000);
+  }, 90_000);
 });
