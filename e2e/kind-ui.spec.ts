@@ -48,7 +48,8 @@ test('intro, dan beginscherm met vast label "computer"; geen hash, geen fouten',
 });
 
 test('vier standen van de microfoonknop verschillen in vorm en beweging; ik-hoorde-flow met Ja', async ({ page }) => {
-  const fouten = await open(page);
+  // `denkhoud`: de nep houdt "denkt na" vast tot de test het antwoord vrijgeeft, zodat er geen tijdwedstrijd is
+  const fouten = await open(page, 'denkhoud=1');
   const mic = page.getByTestId('mic');
 
   // klaar: microfoonicoon, ademende ring
@@ -78,6 +79,9 @@ test('vier standen van de microfoonknop verschillen in vorm en beweging; ik-hoor
   await expect(page.getByTestId('mic-titel')).toHaveText('Even denken…');
   await expect(mic.locator('[data-vorm="stippen"] .stip')).toHaveCount(3);
   await expect(page.getByTestId('mic-vraag')).toHaveText('Jij vroeg: “Waarom is de lucht blauw?”');
+  await expect(page.getByTestId('bolletjes')).toHaveAttribute('data-over', '5');
+  await page.waitForFunction(() => typeof (globalThis as { __nepDenkVrij?: unknown }).__nepDenkVrij === 'function');
+  await page.evaluate(() => (globalThis as { __nepDenkVrij?: () => void }).__nepDenkVrij?.());
 
   // praat: antwoord gestreamd per zin en voorgelezen; bolletje gaat af bij het antwoord
   await expect(page.getByTestId('scherm-antwoord')).toBeVisible();
