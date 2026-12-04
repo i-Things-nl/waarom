@@ -30,6 +30,8 @@ export interface Gezin {
   ai: { status: 'geen' | 'actief' | 'weg' | 'laag-tegoed'; limietEuro: number | null; vervaltOp: string | null };
   /** versie van de privacyverklaring waarvoor toestemming is gegeven (null = nog niet) */
   toestemmingVersie: string | null;
+  /** de ouder heeft de herstelkaart bewaard en gecontroleerd (wizard stap 3) */
+  herstelkaartBevestigd: boolean;
   /** onderwerp van de eerste zorgmelding die bovenaan moet staan (alleen kindId + id; geen inhoud) */
   meldingen: { id: string; kindId: string; kindBijnaam: string; tijd: string; ernst: Ernst; titel: string | null }[];
 }
@@ -155,7 +157,17 @@ export interface NieuwKind {
   stem: string;
 }
 
+export interface Herstelkaart {
+  /** 8 groepen van 4 tekens */
+  sleutel: string[];
+  gezinsnaam: string;
+  datum: string;
+}
+
 export interface OuderApi {
+  /** installatiewizard (M5): de herstelkaart van het gezin en de bevestiging dat de ouder hem heeft bewaard */
+  herstelkaart(): Promise<Herstelkaart>;
+  bevestigHerstelkaart(): Promise<void>;
   /**
    * Wie ben ik? 'installatie' = er is nog geen gezin. Alle fouten hieronder zijn `Error` met een Nederlandse
    * `message` die de UI direct toont (nooit technische tekst).

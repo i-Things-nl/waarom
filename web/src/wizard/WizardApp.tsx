@@ -3,7 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { Gezin, NieuwKind, OuderApi } from '../gemeen/ouder-api.ts';
 import type { WizardApi, WizardStand } from '../gemeen/wizard-api.ts';
 import { AiLimiet, AiUitleg, LEGE_CONCEPT, Onboarding, Toestemming } from '../ouder/onboarding.tsx';
-import { HerstelKaart, HerstelUitleg } from '../ouder/sleutel.tsx';
+import { HerstelKaart, HerstelUitleg } from '../ouder/herstelkaart.tsx';
 import { Balk, BackupPagina, HttpsStap, Klaar, PasskeyStap } from './stappen.tsx';
 
 export type WizardScherm =

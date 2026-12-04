@@ -11,6 +11,7 @@ import type {
   Dashboard,
   Gezin,
   Gezinslaag,
+  Herstelkaart,
   GesprekUitkomst,
   Instructie,
   KindKort,
@@ -113,6 +114,9 @@ export function maakServerOuderApi(o: ServerOuderOpties = {}): OuderApi & OuderS
     // --- Gezin en onboarding -------------------------------------------------------------------
     gezin: () => json<Gezin>('GET', '/gezin'),
     geefToestemming: (versie) => leeg('PUT', '/toestemming', { versie }),
+    // M5-wizard: de server-routes volgen (dev-build); tot dan geeft dit een nette fout
+    herstelkaart: () => json<Herstelkaart>('GET', '/herstelkaart'),
+    bevestigHerstelkaart: () => leeg('POST', '/herstelkaart/bevestig', {}),
     async koppelAi(opties) {
       const { url } = await json<{ url: string }>('POST', '/ai/start', opties);
       // Naar OpenRouter; de app komt terug op /ouder/?code=…&state=… (zie verwerkAiTerugkeer).
