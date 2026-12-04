@@ -56,6 +56,8 @@ export interface Ouder {
   readonly gemaaktOp: string;
   /** WebAuthn user.id (16 willekeurige bytes, base64url), vast per ouder. */
   readonly webauthnId: string;
+  /** Voor de e-mailterugval van meldingen (M4); null = geen. */
+  readonly email: string | null;
 }
 
 export interface Passkey {
@@ -145,6 +147,9 @@ export interface Gezinnen {
   enige(): GezinId | undefined;
   /** Blokkeren (partnerbeheer, M7) of weer vrijgeven. Een geblokkeerd gezin krijgt geen AI en geen ouderomgeving. */
   blokkeer(id: GezinId, geblokkeerd: boolean): boolean;
+  /** Verwijdert het gezin met alles erop en eraan (cascade) en schrijft de WAL weg. */
+  verwijder(id: GezinId): boolean;
+  lijstIds(): GezinId[];
 }
 
 export interface Kinderen {
@@ -164,17 +169,53 @@ export interface Gesprekken {
   /** Het lopende gesprek van dit kind: het nieuwste met een bericht op of na `na` (ISO). */
   lopend(kindId: KindId, na: string): GesprekId | undefined;
   start(kindId: KindId): GesprekId;
-  voegToe(gesprekId: GesprekId, rol: 'kind' | 'waarom', inhoudVersleuteld: Uint8Array): void;
+  /** `verborgen`: crisis- of hulplijnbeurt, nooit zichtbaar voor ouders (review-r1 B1). */
+  voegToe(gesprekId: GesprekId, rol: 'kind' | 'waarom', inhoudVersleuteld: Uint8Array, verborgen?: boolean): void;
   /** De laatste `n` berichten van een gesprek, oudste eerst (nog versleuteld). */
   laatste(gesprekId: GesprekId, n: number): { rol: 'kind' | 'waarom'; inhoud: Uint8Array }[];
   /** Wist alle gesprekken van een kind en schrijft de WAL weg; geeft het aantal gesprekken. */
   wisVanKind(kindId: KindId): number;
+  /** M4: gesprekken van een kind sinds `sinds` (nieuwste eerst), zonder inhoud. */
+  lijst(kindId: KindId, sinds: string, max: number): GesprekRij[];
+  haalGesprek(gesprekId: GesprekId): GesprekRij | undefined;
+  /** Alle berichten van een gesprek, oudste eerst (versleuteld), met het versleutelde onderwerp. */
+  /** Wat een ouder mag zien: zonder verborgen (crisis/hulplijn) beurten. */
+  berichten(gesprekId: GesprekId): { rol: 'kind' | 'waarom'; inhoud: Uint8Array; label: string | null; tijd: string }[];
+  /** Voor het herkennen van oude crisis/hulplijnbeurten bij het starten: alle nog zichtbare Waarom-beurten. */
+  zichtbareWaaromBeurten(): { id: string; gesprekId: GesprekId; inhoud: Uint8Array }[];
+  /** Verbergt een Waarom-beurt en de kindbeurt direct ervoor. */
+  verbergPaar(waaromBerichtId: string): void;
+  /** Review-r1 B2: heeft dit gesprek al een verborgen beurt? Dan is alles daarna ook verborgen. */
+  heeftVerborgen(gesprekId: GesprekId): boolean;
+  /** Review-r1 B2 (oude rijen): alles na de eerste verborgen beurt van elk gesprek verbergen. Geeft het aantal. */
+  verbergNaEersteVerborgen(): number;
+  /** Zet het (versleutelde, base64) onderwerp op het laatste Waarom-bericht van het gesprek. */
+  zetOnderwerp(gesprekId: GesprekId, labelVersleuteld: string): void;
+  /** Het nieuwste gesprek van het kind. */
+  nieuwste(kindId: KindId): GesprekRij | undefined;
+  zetGedeeld(gesprekId: GesprekId, gedeeld: boolean): void;
+  /** 6–8: de ouder opent het hele gesprek; het kind ziet dat (eenmalig). */
+  markeerBekeken(gesprekId: GesprekId, door: string, tijd: string): void;
+  ongezienBekeken(kindId: KindId): { door: string; tijd: string } | undefined;
+  bevestigBekeken(kindId: KindId): void;
+  /** Bewaartermijn: gesprekken waarvan het laatste bericht ouder is dan `voor`. */
+  verwijderOuderDan(voor: string): number;
   /** De gezinssleutel, versleuteld met de serversleutel. */
   sleutel(): Uint8Array | undefined;
   /** Zet de sleutel alleen als er nog geen is (twee verzoeken tegelijk: de eerste wint). */
   zetSleutelAlsLeeg(versleuteld: Uint8Array): void;
   /** Pakt de gezinssleutel opnieuw in (migratie), alleen als de oude er nog staat. */
   vervangSleutel(oud: Uint8Array, nieuw: Uint8Array): void;
+}
+
+export interface GesprekRij {
+  readonly id: GesprekId;
+  readonly kindId: KindId;
+  readonly gestartOp: string;
+  readonly laatsteOp: string;
+  readonly gedeeld: boolean;
+  readonly bekekenOp: string | null;
+  readonly bekekenDoor: string | null;
 }
 
 export interface NieuweMelding {
@@ -186,8 +227,35 @@ export interface NieuweMelding {
   readonly samenvatting: Uint8Array | null;
 }
 
+export interface MeldingRij {
+  readonly id: string;
+  readonly kindId: KindId;
+  readonly categorie: string;
+  readonly ernst: 'laag' | 'middel' | 'hoog';
+  readonly tijd: string;
+  readonly gesprekId: GesprekId | null;
+  readonly samenvatting: Uint8Array | null;
+  readonly terecht: boolean | null;
+  readonly bezorging: string | null;
+  readonly bezorgdOp: string | null;
+}
+
 export interface Meldingen {
-  voegToe(m: NieuweMelding): void;
+  /** Geeft het id terug. */
+  voegToe(m: NieuweMelding): string;
+  haal(id: string): MeldingRij | undefined;
+  lijst(opties?: { kindId?: KindId; sinds?: string; max?: number }): MeldingRij[];
+  /** "Was dit terecht?" van één ouder (review-r1 M3); false als de melding niet bestaat. */
+  beoordeel(id: string, ouderId: OuderId, terecht: boolean): boolean;
+  /** De beoordeling van deze ouder, of null. */
+  beoordelingVan(id: string, ouderId: OuderId): boolean | null;
+  /** Alle beoordelingen van een melding (export). */
+  beoordelingen(id: string): { ouderId: OuderId; terecht: boolean }[];
+  /** Nog niet bezorgd, van deze ernst (voor dag- en weekoverzicht). */
+  onbezorgd(ernst: 'laag' | 'middel' | 'hoog'): MeldingRij[];
+  /** Eenmalig; alleen 'geen' mag later nog een echt kanaal worden (QA-F4). */
+  markeerBezorgd(ids: readonly string[], bezorging: 'push' | 'mail' | 'dagoverzicht' | 'weekoverzicht' | 'geen', tijd: string): void;
+  verwijderOuderDan(voor: string): number;
   /** Hoogste crisismelding (`zorgsignaal`) in dit gesprek, voor het al-gemeld-niveau (review-r1 R4). */
   hoogsteZorgsignaal(gesprekId: GesprekId): 'middel' | 'hoog' | null;
   aantal(kindId: KindId): number;
@@ -201,6 +269,8 @@ export interface Ouders {
   zetRol(id: OuderId, rol: Rol): boolean;
   /** Passkey van een ouder van dit gezin opslaan. */
   voegPasskeyToe(ouderId: OuderId, passkey: Omit<Passkey, 'ouderId' | 'gezinId'>): void;
+  /** E-mail voor de terugval van meldingen; null wist. Uniek over alle gezinnen. */
+  zetEmail(ouderId: OuderId, email: string | null): void;
   passkeys(ouderId: OuderId): Passkey[];
   /** Zet de Argon2id-hash van de herstelcode (vervangt een oude). */
   zetHerstelcode(ouderId: OuderId, hash: string): void;
@@ -229,6 +299,8 @@ export interface VerbruikOpslag {
   dag(kindId: KindId, dag: string): DagVerbruik;
   /** Kosten van alle dagen die met `maand` (JJJJ-MM) beginnen. */
   maandKosten(kindId: KindId, maand: string): number;
+  /** Bewaartermijn verbruik: dagen vóór `dag` (JJJJ-MM-DD) weg. */
+  verwijderOuderDan(dag: string): number;
   /** Kosten per kind voor de maand, voor het overzicht. */
   maandKostenPerKind(maand: string): { kindId: KindId; microEur: number }[];
   /**
@@ -244,14 +316,68 @@ export interface VerbruikOpslag {
 }
 
 export interface Wijzigingen {
-  log(wat: string, door: { ouderId?: OuderId; kindId?: KindId }): void;
-  lijst(opties?: { kindId?: KindId; max?: number }): Wijziging[];
+  /** `voorVerzorger`: alleen budget, tijden en apparaten (review-r2 L2); standaard niet. */
+  log(wat: string, door: { ouderId?: OuderId; kindId?: KindId }, opties?: { voorVerzorger?: boolean }): void;
+  /** `verzorger`: alleen de regels met de vlag voorVerzorger. */
+  lijst(opties?: { kindId?: KindId; max?: number; verzorger?: boolean }): Wijziging[];
 }
 
 /** Instellingen per kind (JSON), bijv. hoe het kind zijn ouders noemt en het thema. */
 export interface KindInstellingen {
   haal(kindId: KindId): Record<string, unknown>;
   zet(kindId: KindId, instellingen: Record<string, unknown>): void;
+}
+
+/** Instellingen van het hele gezin (JSON): toestemming, bewaartermijnen, push-uitleg gezien. */
+export interface GezinInstellingenOpslag {
+  haal(): Record<string, unknown>;
+  zet(instellingen: Record<string, unknown>): void;
+}
+
+export interface KoppelingRij {
+  readonly id: string;
+  readonly soort: 'openrouter' | 'eigen_sleutel' | 'lokaal';
+  readonly protocol: 'openai' | 'anthropic';
+  readonly basisUrl: string | null;
+  readonly sleutel: Uint8Array | null;
+  readonly modelAntwoord: string | null;
+  readonly modelControle: string | null;
+  readonly vervaltOp: string | null;
+  readonly limietMicroEur: number | null;
+  readonly gemaaktOp: string;
+}
+
+export interface Koppelingen {
+  /** De laatste niet-ingetrokken koppeling (ook als die verlopen is; de aanroeper kijkt naar vervaltOp). */
+  actief(): KoppelingRij | undefined;
+  /** Nieuwe koppeling; trekt de vorige in. */
+  nieuw(rij: Omit<KoppelingRij, 'id' | 'gemaaktOp'>): KoppelingRij;
+  trekIn(): void;
+  /** Review-r2 nit: de sleutel opnieuw ingepakt (migratie), alleen als de oude blob er nog staat. */
+  vervangSleutel(id: string, oud: Uint8Array, nieuw: Uint8Array): boolean;
+}
+
+export interface PushAbonnement {
+  readonly id: string;
+  readonly ouderId: OuderId;
+  readonly endpoint: string;
+  readonly p256dh: string;
+  readonly auth: string;
+}
+
+export interface PushAbonnementen {
+  /** Registreert (of vervangt) het abonnement van dit ouderapparaat. */
+  /**
+   * Hetzelfde endpoint opnieuw: het oude apparaat gaat weg (review-r2 L1a). 'ander-gezin': het
+   * endpoint hoort bij een ander gezin (niets gewijzigd). 'te-veel': de ouder heeft er al `max`.
+   */
+  zet(ouderId: OuderId, a: { endpoint: string; p256dh: string; auth: string }, apparaatNaam: string, max?: number): 'ok' | 'ander-gezin' | 'te-veel';
+  lijst(): PushAbonnement[];
+  verwijder(endpoint: string): void;
+  /** Ouderapparaat met zijn abonnement weg. */
+  verwijderApparaat(id: ApparaatId): void;
+  /** Ouderapparaten voor het dashboard. */
+  apparaten(): { id: ApparaatId; ouderId: OuderId; naam: string; laatstGezien: string | null }[];
 }
 
 export interface GezinOpslag {
@@ -267,6 +393,9 @@ export interface GezinOpslag {
   /** `undefined` in partnermodus: daar bestaat geen gespreksopslag op de server. */
   readonly gesprekken: Gesprekken | undefined;
   readonly meldingen: Meldingen;
+  readonly gezinInstellingen: GezinInstellingenOpslag;
+  readonly koppelingen: Koppelingen;
+  readonly push: PushAbonnementen;
 }
 
 /**
@@ -300,6 +429,8 @@ export interface Toegang {
 
   apparaat(tokenHash: string): ApparaatRij | undefined;
   zieApparaat(apparaatId: ApparaatId, nu: string): void;
+  /** Nachtelijke taak (review-r2 L1): verlopen sessies, uitnodigingen en koppelcodes weg. */
+  ruimVerlopenOp(nu: string): number;
 }
 
 export interface Opslag {
@@ -308,5 +439,7 @@ export interface Opslag {
   readonly toegang: Toegang;
   /** Toegang tot de gegevens van één gezin. Gooit `OpslagFout` als het gezin niet bestaat. */
   voorGezin(gezinId: GezinId): GezinOpslag;
+  /** Schrijft de WAL weg (na wissen: gewiste pagina's ook uit waarom.db-wal). */
+  checkpoint(): void;
   sluit(): void;
 }

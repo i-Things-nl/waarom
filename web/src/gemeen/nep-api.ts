@@ -18,6 +18,8 @@ export interface NepOpties {
   bekeken: boolean;
   /** `true`: delen weigert */
   deelFout: boolean;
+  /** `true`: bevestigen dat het gelezen is mislukt */
+  bekekenFout: boolean;
   wereld: WereldId;
   favorieten: WereldId[];
   /** pauze tussen gestreamde zinnen (ms) */
@@ -44,6 +46,7 @@ export const STANDAARD_NEP: NepOpties = {
   introGezien: false,
   bekeken: false,
   deelFout: false,
+  bekekenFout: false,
   wereld: 'ruimte',
   favorieten: ['ruimte'],
   zinPauzeMs: 150,
@@ -112,6 +115,7 @@ export function maakNepApi(opties: Partial<NepOpties> = {}): KindApi {
       (globalThis as { __nepGedeeld?: boolean }).__nepGedeeld = nieuw;
     },
     async bevestigBekeken() {
+      if (o.bekekenFout) throw new Error('bekeken mislukt');
       bekeken = null;
       (globalThis as { __nepBekekenBevestigd?: boolean }).__nepBekekenBevestigd = true;
     },

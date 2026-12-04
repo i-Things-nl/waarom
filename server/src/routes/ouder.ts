@@ -11,10 +11,18 @@
  * Het `GezinId` komt alleen uit de sessie. Een kind- of apparaat-id uit de URL wordt altijd binnen
  * dat gezin opgezocht; van een ander gezin is het "niet gevonden".
  */
-import { Hono, type Context } from 'hono';
+import { Hono, type Context, type MiddlewareHandler } from 'hono';
+import type { Bezorger } from '../meldingen/bezorging.js';
+import { meldingRoutes } from './ouder-meldingen.js';
+import { instellingenRoutes } from './ouder-instellingen.js';
+import { onboardingRoutes, type OnboardingAfhankelijkheden } from './ouder-onboarding.js';
+import { systeemMelding } from '../meldingen/systeem.js';
+import { dashboardRoutes, kindKort, openMeldingen } from './ouder-dashboard.js';
+import { gezinslaagRoutes, type GezinslaagAfhankelijkheden } from './ouder-gezinslaag.js';
 import { csrf, leesJson, vereisOuder, vereisRol, type AuthVariabelen } from '../auth/sessie.js';
 import { hashToken, nieuwToken } from '../auth/tokens.js';
 import { lokaalMoment, strengste } from '../budget/regels.js';
+import { STEMMEN } from '../spraak/piper.js';
 import { OpslagFout, ROLLEN, type ApparaatId, type GezinOpslag, type Kind, type KindId, type Leeftijdsgroep, type Opslag, type OuderId, type Rol, type Tijden } from '../opslag/types.js';
 
 export const KOPPELCODE_MS = 5 * 60_000;
@@ -30,11 +38,33 @@ export interface OuderAfhankelijkheden {
   readonly origin: string;
   readonly tijdzone: string;
   readonly nu: () => Date;
+  /** M4: gezinslaag, proefgesprek, meldingen, dashboard. */
+  readonly m4?: OuderM4Afhankelijkheden;
 }
 
-type C = Context<{ Variables: AuthVariabelen }>;
+export interface OuderM4Afhankelijkheden extends GezinslaagAfhankelijkheden, Omit<OnboardingAfhankelijkheden, 'serversleutel' | 'logger'> {
+  readonly serversleutel: Uint8Array;
+  readonly bezorger?: Bezorger;
+  readonly pushDiensten?: readonly string[];
+}
 
-const fout = (c: C, status: 400 | 403 | 404 | 409, tekst: string) => c.json({ fout: tekst }, status);
+export type C = Context<{ Variables: AuthVariabelen }>;
+
+/** Wat de deelroutes (M4) van de ouderomgeving delen. */
+export interface OuderHulp {
+  readonly opslag: Opslag;
+  readonly origin: string;
+  readonly tijdzone: string;
+  readonly nu: () => Date;
+  gezin(c: C): GezinOpslag;
+  kindVan(c: C): { g: GezinOpslag; kind: Kind } | undefined;
+  log(c: C, wat: string, kindId?: KindId, voorVerzorger?: boolean): void;
+  fout(c: C, status: 400 | 403 | 404 | 409 | 429 | 503, tekst: string): Response;
+  readonly inhoud: MiddlewareHandler;
+  readonly beheer: MiddlewareHandler;
+}
+
+const fout = (c: C, status: 400 | 403 | 404 | 409 | 429 | 503, tekst: string) => c.json({ fout: tekst }, status);
 
 function leesTijden(waarde: unknown): Tijden | null | undefined {
   if (waarde === null) return null;
@@ -57,10 +87,20 @@ function leesRegel(body: Record<string, unknown> | undefined) {
   return { vragenPerDag: v, maxMaandMicroEur: e === null ? null : Math.round(e * 1_000_000), tijden };
 }
 
+/** AI-koppeling voor de gezinskop (M4). `laag-tegoed` zet de tegoedcontrole (nachtelijke taak). */
+export function aiStatus(g: GezinOpslag, nu: Date): { status: 'geen' | 'actief' | 'weg' | 'laag-tegoed'; limietEuro: number | null; vervaltOp: string | null } {
+  const k = g.koppelingen.actief();
+  if (!k) return { status: 'geen', limietEuro: null, vervaltOp: null };
+  const limietEuro = k.limietMicroEur === null ? null : Math.round(k.limietMicroEur / 10_000) / 100;
+  if (k.vervaltOp && Date.parse(k.vervaltOp) <= nu.getTime()) return { status: 'weg', limietEuro, vervaltOp: k.vervaltOp };
+  const laag = g.gezinInstellingen.haal()['tegoedLaag'] === true;
+  return { status: laag ? 'laag-tegoed' : 'actief', limietEuro, vervaltOp: k.vervaltOp };
+}
+
 /** Euro met 4 decimalen: een vraag kost vaak minder dan een cent. */
 const euro = (micro: number) => Math.round(micro / 100) / 10_000;
 
-export function ouderRoutes({ opslag, origin, tijdzone, nu }: OuderAfhankelijkheden): Hono<{ Variables: AuthVariabelen }> {
+export function ouderRoutes({ opslag, origin, tijdzone, nu, m4 }: OuderAfhankelijkheden): Hono<{ Variables: AuthVariabelen }> {
   const app = new Hono<{ Variables: AuthVariabelen }>();
   app.use('*', csrf(origin));
   app.use('*', vereisOuder(opslag, origin, nu));
@@ -73,17 +113,23 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu }: OuderAfhankelijkhe
     const kind = g.kinderen.haal(c.req.param('kindId') as KindId);
     return kind ? { g, kind } : undefined;
   };
-  const log = (c: C, wat: string, kindId?: KindId) => gezin(c).wijzigingen.log(wat, { ouderId: c.get('ouder').ouderId, ...(kindId ? { kindId } : {}) });
+  /** `voorVerzorger`: budget, tijden en apparaten; de rest is alleen voor wie inhoud ziet (review-r2 L2). */
+  const log = (c: C, wat: string, kindId?: KindId, voorVerzorger = false) => gezin(c).wijzigingen.log(wat, { ouderId: c.get('ouder').ouderId, ...(kindId ? { kindId } : {}) }, { voorVerzorger });
   const persoon = (o: { id: OuderId; weergavenaam: string; rol: Rol }) => ({ id: o.id, naam: o.weergavenaam, rol: o.rol });
 
   app.get('/gezin', (c) => {
     const g = gezin(c);
     const ik = g.ouders.haal(c.get('ouder').ouderId);
+    const namen = new Map(g.kinderen.lijst().map((k) => [k.id as string, k.bijnaam]));
     return c.json({
       naam: g.gezin.naam,
       ikBen: ik ? persoon(ik) : null,
       ouders: g.ouders.lijst().map(persoon),
-      kinderen: g.kinderen.lijst().map((k) => ({ id: k.id, bijnaam: k.bijnaam, groep: GROEP_NAAR_UI[k.leeftijdsgroep], leeftijd: null, meldingen: 0 })),
+      kinderen: g.kinderen.lijst().map((k) => kindKort(g, k, nu(), { ouderId: c.get('ouder').ouderId, rol: ik?.rol ?? 'verzorger' })),
+      ai: aiStatus(g, nu()),
+      toestemmingVersie: typeof g.gezinInstellingen.haal()['toestemmingVersie'] === 'string' ? g.gezinInstellingen.haal()['toestemmingVersie'] : null,
+      // Zorgmeldingen bovenaan: alleen voor wie inhoud mag zien; zonder inhoud (alleen titel bij niet-generiek).
+      meldingen: ik?.rol === 'verzorger' ? [] : openMeldingen(g, nu(), c.get('ouder').ouderId).map((m) => ({ id: m.id, kindId: m.kindId, kindBijnaam: namen.get(m.kindId) ?? '', tijd: m.tijd, ernst: m.ernst, titel: null, nietVerstuurd: m.ernst === 'hoog' && m.bezorging === 'geen' })),
     });
   });
 
@@ -103,7 +149,14 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu }: OuderAfhankelijkhe
       if (f instanceof OpslagFout) return fout(c, 400, f.message);
       throw f;
     }
-    if (noemt.trim()) g.instellingen.zet(kind.id, { ouders: noemt.trim() });
+    // Stem (stap 4) en "Leermodus altijd aan" (stap 3) bij het aanmaken.
+    const stem = body?.['stem'];
+    const leermodusAltijd = (body?.['tijden'] as Record<string, unknown> | undefined)?.['leermodusAltijd'] === true;
+    g.instellingen.zet(kind.id, {
+      ...(noemt.trim() ? { ouders: noemt.trim() } : {}),
+      ...(typeof stem === 'string' && (STEMMEN as readonly string[]).includes(stem) ? { stem } : {}),
+      ...(leermodusAltijd ? { gezinslaag: { [c.get('ouder').ouderId]: { leermodus: 'hint' } } } : {}),
+    });
     log(c, `Kind toegevoegd: ${kind.bijnaam}`, kind.id);
     return c.json({ id: kind.id, bijnaam: kind.bijnaam, groep: GROEP_NAAR_UI[kind.leeftijdsgroep], leeftijd: null, meldingen: 0 }, 201);
   });
@@ -140,7 +193,7 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu }: OuderAfhankelijkhe
       throw f;
     }
     const tijden = regel.tijden ? `, tijden ${regel.tijden.doordeweeks.van}–${regel.tijden.doordeweeks.tot} / weekend ${regel.tijden.weekend.van}–${regel.tijden.weekend.tot}` : '';
-    log(c, `Regels voor ${k.kind.bijnaam}: ${regel.vragenPerDag ?? '–'} vragen per dag, max € ${regel.maxMaandMicroEur === null ? '–' : euro(regel.maxMaandMicroEur)} per maand${tijden}`, k.kind.id);
+    log(c, `Regels voor ${k.kind.bijnaam}: ${regel.vragenPerDag ?? '–'} vragen per dag, max € ${regel.maxMaandMicroEur === null ? '–' : euro(regel.maxMaandMicroEur)} per maand${tijden}`, k.kind.id, true);
     return c.json({ geldend: geldend(k.g, k.kind.id) });
   });
 
@@ -165,7 +218,7 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu }: OuderAfhankelijkhe
     const max = (await leesJson(c))?.['extraPerDag'];
     if (typeof max !== 'number' || !Number.isInteger(max) || max < 0 || max > 20) return fout(c, 400, 'Kies 0 tot 20.');
     k.g.instellingen.zet(k.kind.id, { ...k.g.instellingen.haal(k.kind.id), extraPerDag: max });
-    log(c, `Plafond "één vraag extra" voor ${k.kind.bijnaam}: ${max} per dag`, k.kind.id);
+    log(c, `Plafond "één vraag extra" voor ${k.kind.bijnaam}: ${max} per dag`, k.kind.id, true);
     return c.json({ extraPerDag: max });
   });
 
@@ -175,7 +228,7 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu }: OuderAfhankelijkhe
     const { dag } = lokaalMoment(nu(), tijdzone);
     const v = k.g.verbruik.extraVraag(k.kind.id, dag, extraPlafond(k.g, k.kind.id));
     if (!v) return fout(c, 409, `Vandaag kan er niet nog een vraag extra bij (maximaal ${extraPlafond(k.g, k.kind.id)}).`);
-    log(c, `Eén vraag extra voor ${k.kind.bijnaam}`, k.kind.id);
+    log(c, `Eén vraag extra voor ${k.kind.bijnaam}`, k.kind.id, true);
     return c.json({ gebruikt: v.aantalVragen, totaal: strengste(k.g.regels.lijst(k.kind.id)).vragenPerDag + v.extraVragen });
   });
 
@@ -185,7 +238,12 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu }: OuderAfhankelijkhe
     const id = c.req.param('apparaatId') as ApparaatId;
     if (!k.g.apparaten.lijst(k.kind.id).some((a) => a.id === id)) return fout(c, 404, 'Niet gevonden.');
     k.g.apparaten.trekIn(id);
-    log(c, `Tablet van ${k.kind.bijnaam} ingetrokken`, k.kind.id);
+    log(c, `Tablet van ${k.kind.bijnaam} ingetrokken`, k.kind.id, true);
+    // Melding ontkoppeld apparaat (BOUWPLAN §7): de andere ouders zien het in het dagoverzicht.
+    if (m4) {
+      const wie = k.g.ouders.haal(c.get('ouder').ouderId)?.weergavenaam ?? 'een ouder';
+      systeemMelding(k.g, m4.serversleutel, k.kind.id, 'apparaat_ontkoppeld', 'middel', `De tablet van ${k.kind.bijnaam} is ontkoppeld door ${wie}.`);
+    }
     return c.json({ ok: true });
   });
 
@@ -215,15 +273,10 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu }: OuderAfhankelijkhe
         wie: k.kind.bijnaam,
         status: a.ingetrokkenOp ? 'ingetrokken' : a.laatstGezien ? `laatst gezien ${a.laatstGezien}` : 'gekoppeld',
       })),
-      wijzigingen: k.g.wijzigingen.lijst({ kindId: k.kind.id, max: 20 }).map((w) => ({ wie: (w.ouderId && ouders.get(w.ouderId)) || 'Waarom', wat: w.wat, wanneer: w.wanneer })),
+      wijzigingen: k.g.wijzigingen.lijst({ kindId: k.kind.id, max: 20, verzorger: c.get('ouder').rol === 'verzorger' }).map((w) => ({ wie: (w.ouderId && ouders.get(w.ouderId)) || 'Waarom', wat: w.wat, wanneer: w.wanneer })),
     });
   });
 
-  /** Inhoud (M3/M4 vult dit): alleen beheerder en ouder, nooit de verzorger. */
-  app.get('/kinderen/:kindId/gesprekken', inhoud, (c) => {
-    if (!kindVan(c)) return fout(c, 404, 'Niet gevonden.');
-    return c.json({ gesprekken: [] });
-  });
 
   app.get('/ouders', (c) => c.json({ ouders: gezin(c).ouders.lijst().map(persoon) }));
 
@@ -255,10 +308,19 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu }: OuderAfhankelijkhe
     return c.json({ link: `${origin}/ouder/#uitnodiging=${token}`, verlooptOpMs: verlooptOp.getTime() });
   });
 
+  const hulp: OuderHulp = { opslag, origin, tijdzone, nu, gezin, kindVan, log, fout, inhoud, beheer };
+  if (m4) {
+    gezinslaagRoutes(app, hulp, m4);
+    dashboardRoutes(app, hulp, m4);
+    meldingRoutes(app, hulp, m4.bezorger, m4.pushDiensten);
+    onboardingRoutes(app, hulp, m4);
+    instellingenRoutes(app, hulp, m4);
+  }
+
   app.get('/wijzigingen', (c) => {
     const g = gezin(c);
     const ouders = new Map(g.ouders.lijst().map((o) => [o.id as string, o.weergavenaam]));
-    return c.json({ wijzigingen: g.wijzigingen.lijst({ max: 100 }).map((w) => ({ wie: (w.ouderId && ouders.get(w.ouderId)) || 'Waarom', wat: w.wat, wanneer: w.wanneer })) });
+    return c.json({ wijzigingen: g.wijzigingen.lijst({ max: 100, verzorger: c.get('ouder').rol === 'verzorger' }).map((w) => ({ wie: (w.ouderId && ouders.get(w.ouderId)) || 'Waarom', wat: w.wat, wanneer: w.wanneer })) });
   });
 
   return app;

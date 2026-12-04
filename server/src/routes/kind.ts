@@ -19,6 +19,7 @@
  *   4. `{einde, gebruikt, totaal}`.
  * Na TOTALE_DEADLINE_MS stopt de stroom met de storingstekst, ook als de pijplijn nog loopt.
  */
+import { noemtHulplijn } from '../ouder/hulplijn.js';
 import { randomBytes } from 'node:crypto';
 import { Hono, type Context } from 'hono';
 import { AiFout } from '../ai/types.js';
@@ -32,7 +33,10 @@ import { maakClientRem, maakRemmer } from '../auth/uitdagingen.js';
 import { lokaalMoment, strengste, toegangVooraf } from '../budget/regels.js';
 import { KluisFout, ontsleutelTekst, versleutelTekst } from '../kluis.js';
 import { gezinssleutel } from '../opslag/gezinssleutel.js';
+import { geldendeLaag } from '../ouder/laag.js';
+import { metSchoolmodus } from '../ai/gezinslaag.js';
 import type { Logger } from '../logger.js';
+import type { Bezorger } from '../meldingen/bezorging.js';
 import type { GezinId, GezinOpslag, KindId, Opslag } from '../opslag/types.js';
 import { STEMMEN, type Stem, type Stemmen } from '../spraak/piper.js';
 import type { GesprekBeurt } from '../veiligheid/controle.js';
@@ -67,6 +71,7 @@ export interface KindAfhankelijkheden {
   readonly serversleutel?: Uint8Array;
   readonly stemmen?: Stemmen;
   readonly deadlineMs?: number;
+  readonly bezorger?: Bezorger;
 }
 
 /** Modellen die nooit iets aanroepen: de pijplijn valt dan terug op vangnet en vaste teksten. */
@@ -109,18 +114,32 @@ export function naarUitkomst(r: PijplijnResultaat, toegang: Toegang): Uitkomst {
 }
 
 /** Meta voor de app (AntwoordMeta), of null als er geen leervraag en geen opdracht is. */
-export function naarMeta(r: PijplijnResultaat, groep: string): Record<string, unknown> | null {
+/** "Hoe weet je dat?" volgens de ouderknop: vaak = altijd, soms = elke 2e vraag, zelden = elke 4e. */
+export function hoeWeetJeDatNu(stand: 'vaak' | 'soms' | 'zelden' | undefined, vraagVanVandaag: number): boolean {
+  if (stand === 'vaak') return true;
+  // Niet ingesteld = "soms" (zoals de ouder-UI het toont).
+  const n = stand === 'zelden' ? 4 : 2;
+  return vraagVanVandaag % n === 1;
+}
+
+export function naarMeta(r: PijplijnResultaat, groep: string, metHoe = true): Record<string, unknown> | null {
   const m = r.meta;
   if (!m || (!m.leervraag && !m.opdracht)) return null;
   return {
     leervraag: m.leervraag ?? '',
-    hoeWeetJeDat: { wie: m.wie ?? '', hoe: m.hoe ?? '', anderen: m.anderen ?? '' },
+    hoeWeetJeDat: metHoe ? { wie: m.wie ?? '', hoe: m.hoe ?? '', anderen: m.anderen ?? '' } : { wie: '', hoe: '', anderen: '' },
     // Review-r1 K6: 3–5 doet een opdracht altijd samen met een ouder; anders laten we hem weg.
     opdracht: groep === '3-6' && m.opdracht && !/\bsamen\b/i.test(m.opdracht) ? '' : (m.opdracht ?? ''),
     onderwerpen: m.onderwerp ? [m.onderwerp.slice(0, 40)] : [],
     ...(groep === '3-6' && r.ouderTip ? { tipVoorOuder: r.ouderTip } : {}),
   };
 }
+
+/** Delen van het laatste gesprek: alleen 9–12 en 12+ (jongere kinderen: de ouder ziet het al). */
+export const magDelen = (groep: string): boolean => groep === '9-12' || groep === '12+';
+
+/** Review-r1 B1: deze beurten ziet een ouder nooit (gesprek, lijst, samenvatting, export), bij geen enkele leeftijd. */
+export const VERBORGEN_GEDRAG: ReadonlySet<string> = new Set(['crisistekst', 'crisis_vervolg', 'hulplijntekst']);
 
 /** Spraakherkenning per kind per dag bij gesloten toegang (review-r2 M1). */
 export const SPRAAK_DICHT_PER_DAG = 10;
@@ -136,6 +155,7 @@ export function kindRoutes({
   serversleutel = randomBytes(32),
   stemmen,
   deadlineMs = TOTALE_DEADLINE_MS,
+  bezorger,
 }: KindAfhankelijkheden): Hono<{ Variables: AuthVariabelen }> {
   const app = new Hono<{ Variables: AuthVariabelen }>();
   const t = () => nu().getTime();
@@ -168,11 +188,11 @@ export function kindRoutes({
     if (!rij) return c.json({ fout: 'Deze code werkt niet (meer). Vraag je ouder om een nieuwe.' }, 410);
     // De blokkade wordt in dezelfde transactie gecontroleerd, vóór er een apparaat is (review-r2 L3).
     if (rij === 'geblokkeerd') return c.json({ fout: 'Dit gezin is geblokkeerd.' }, 403);
-    opslag.voorGezin(rij.gezinId).wijzigingen.log(`Tablet gekoppeld: ${naam}`, { kindId: rij.kindId });
+    opslag.voorGezin(rij.gezinId).wijzigingen.log(`Tablet gekoppeld: ${naam}`, { kindId: rij.kindId }, { voorVerzorger: true });
     return c.json({ apparaattoken });
   });
 
-  for (const pad of ['/profiel', '/thema', '/intro', '/vraag', '/spraak', '/zin', '/gesprekken']) app.use(pad, vereisApparaat(opslag, nu));
+  for (const pad of ['/profiel', '/thema', '/intro', '/vraag', '/spraak', '/zin', '/gesprekken', '/delen', '/bekeken']) app.use(pad, vereisApparaat(opslag, nu));
 
   type KindCtx = Context<{ Variables: AuthVariabelen }>;
   /** Het kind van deze tablet, of een 403 (ingetrokken, geblokkeerd of kind verwijderd). */
@@ -202,9 +222,36 @@ export function kindRoutes({
       favorieteWerelden: Array.isArray(thema['favorieteWerelden']) ? thema['favorieteWerelden'] : ['ruimte'],
       actieveWereld: typeof thema['actieveWereld'] === 'string' ? thema['actieveWereld'] : 'ruimte',
       eigenKleuren: thema['eigenKleuren'] && typeof thema['eigenKleuren'] === 'object' ? thema['eigenKleuren'] : {},
-      leesgemak: inst['leesgemak'] === true,
+      // Leesgemak: standaard aan voor 6–8 (ontwerp §6.4), tot een ouder het anders zet.
+      leesgemak: typeof inst['leesgemak'] === 'boolean' ? inst['leesgemak'] : kind.leeftijdsgroep === '6-9',
       introGezien: inst['introGezien'] === true,
+      // 9+: deelt het kind het laatste gesprek met de ouders? Een nieuw gesprek begint privé.
+      laatsteGesprekGedeeld: magDelen(kind.leeftijdsgroep) ? (g.gesprekken?.nieuwste(kind.id)?.gedeeld ?? false) : false,
+      // 6–8: heeft een ouder een heel gesprek geopend? Het kind ziet dat (eenmalig, tot bevestigd).
+      bekekenDoorOuder: kind.leeftijdsgroep === '6-9' ? (g.gesprekken?.ongezienBekeken(kind.id) ?? null) : null,
     });
+  });
+
+  /** 9+: "Laat papa en mama mijn laatste gesprek lezen" (aan/uit). */
+  app.put('/delen', async (c) => {
+    const x = kindVan(c);
+    if (!x) return nietGekoppeld(c);
+    const gedeeld = (await leesJson(c))?.['gedeeld'];
+    if (typeof gedeeld !== 'boolean') return c.json({ fout: 'Ongeldig.' }, 400);
+    if (!magDelen(x.kind.leeftijdsgroep) || !x.g.gesprekken) return c.json({ fout: 'Delen is er vanaf 9 jaar.' }, 409);
+    const laatste = x.g.gesprekken.nieuwste(x.kind.id);
+    if (!laatste) return c.json({ fout: 'Er is nog geen gesprek.' }, 409);
+    x.g.gesprekken.zetGedeeld(laatste.id, gedeeld);
+    x.g.wijzigingen.log(gedeeld ? `${x.kind.bijnaam} deelde het laatste gesprek` : `${x.kind.bijnaam} deelt het laatste gesprek niet meer`, { kindId: x.kind.id });
+    return c.json({ gedeeld });
+  });
+
+  /** 6–8: het kind heeft gezien dat een ouder het gesprek las. */
+  app.post('/bekeken', (c) => {
+    const x = kindVan(c);
+    if (!x) return nietGekoppeld(c);
+    x.g.gesprekken?.bevestigBekeken(x.kind.id);
+    return c.json({ ok: true });
   });
 
   app.put('/thema', async (c) => {
@@ -305,7 +352,6 @@ export function kindRoutes({
     }
   });
 
-  /** Gezinssleutel (Thuis): bij het eerste gesprek gemaakt, versleuteld met de serversleutel. */
   /** Gezinssleutel (Thuis); undefined als hij niet te openen is (zichtbaar in de gezondheidscheck). */
   function sleutelVan(g: GezinOpslag): Uint8Array | undefined {
     try {
@@ -374,6 +420,8 @@ export function kindRoutes({
     const afh: PijplijnAfhankelijkheden = toegang.soort === 'ok' && koppeling ? { ...koppeling, prompts } : zonderAi(prompts);
     const inst = g.instellingen.haal(kind.id);
     const ouders = typeof inst['ouders'] === 'string' && inst['ouders'] ? inst['ouders'] : undefined;
+    // Gezinslaag: per instelling de strengste van alle ouders; schoolmodus op schooltijd (M4).
+    const laag = metSchoolmodus(geldendeLaag(g.instellingen, kind.id), moment);
 
     // Doorstromen: de uitkomst pas als de eerste AI-zin er is (of de pijplijn klaar is).
     const encoder = new TextEncoder();
@@ -406,11 +454,15 @@ export function kindRoutes({
     // Review-r1 K4: wat het kind zag = wat bewaard is, ook na de deadline.
     const getoond: string[] = [];
     let opgeslagen = false;
-    const bewaarBeurt = (antwoord: string) => {
+    // `verborgen`: crisis- en hulplijnbeurten, nooit zichtbaar voor ouders (review-r1 B1).
+    // Review-r1 B2: ook verborgen (a) alles na een verborgen beurt in hetzelfde gesprek (het antwoordmodel
+    // had de onthulling als context) en (b) elk antwoord dat een hulplijn noemt.
+    const bewaarBeurt = (antwoord: string, verborgenGedrag = false) => {
       if (opgeslagen || !uitDb || !sleutel || !g.gesprekken) return;
       opgeslagen = true;
-      g.gesprekken.voegToe(uitDb.gesprekId, 'kind', versleutelTekst(sleutel, tekst, `${g.gezinId}|${uitDb.gesprekId}|kind`));
-      g.gesprekken.voegToe(uitDb.gesprekId, 'waarom', versleutelTekst(sleutel, antwoord, `${g.gezinId}|${uitDb.gesprekId}|waarom`));
+      const verborgen = verborgenGedrag || noemtHulplijn(antwoord) || g.gesprekken.heeftVerborgen(uitDb.gesprekId);
+      g.gesprekken.voegToe(uitDb.gesprekId, 'kind', versleutelTekst(sleutel, tekst, `${g.gezinId}|${uitDb.gesprekId}|kind`), verborgen);
+      g.gesprekken.voegToe(uitDb.gesprekId, 'waarom', versleutelTekst(sleutel, antwoord, `${g.gezinId}|${uitDb.gesprekId}|waarom`), verborgen);
     };
 
     const deadline = setTimeout(() => {
@@ -432,6 +484,7 @@ export function kindRoutes({
           kindNaam: kind.bijnaam,
           ...(ouders ? { ouders } : {}),
           ...(uitDb ? { alGemeld: uitDb.alGemeld } : {}),
+          instellingen: laag,
           vraag: tekst,
           gesprek,
           profiel: { namen: [kind.bijnaam] },
@@ -464,14 +517,21 @@ export function kindRoutes({
       }
 
       // Opslaan (Thuis): de vraag en precies de tekst die het kind kreeg (R4).
-      bewaarBeurt(r.tekst);
+      bewaarBeurt(r.tekst, VERBORGEN_GEDRAG.has(r.gedrag));
+      if (uitDb && sleutel && g.gesprekken) {
+        // Onderwerp (voor "onderwerpen deze week" bij de ouder): alleen na goedkeuring, versleuteld.
+        const onderwerp = r.meta?.onderwerp?.trim().slice(0, 60);
+        if (onderwerp) g.gesprekken.zetOnderwerp(uitDb.gesprekId, Buffer.from(versleutelTekst(sleutel, onderwerp, `${g.gezinId}|${uitDb.gesprekId}|onderwerp`)).toString('base64'));
+      }
       if (r.melding) {
         const mag = !k.geweigerd || meldRemIngetrokken.probeer(k.apparaatId);
         if (mag) {
           const samenvatting = sleutel
             ? versleutelTekst(sleutel, JSON.stringify({ tekst: r.melding.tekst, gesprekstip: r.melding.gesprekstip, tablet: k.geweigerd ? 'ingetrokken' : 'gekoppeld' }), `${g.gezinId}|melding`)
             : null;
-          g.meldingen.voegToe({ kindId: kind.id, categorie: r.melding.categorie, ernst: r.melding.ernst, gesprekId: uitDb?.gesprekId ?? null, samenvatting });
+          const meldingId = g.meldingen.voegToe({ kindId: kind.id, categorie: r.melding.categorie, ernst: r.melding.ernst, gesprekId: uitDb?.gesprekId ?? null, samenvatting });
+          // Hoog: meteen push (en e-mail als terugval); los van het antwoord aan het kind.
+          bezorger?.nieuweMelding(g.gezinId, meldingId).catch(() => logger.fout('bezorgen melding mislukt', {}));
         }
         logger.info('melding', { ernst: r.melding.ernst, opgeslagen: mag });
       }
@@ -484,7 +544,7 @@ export function kindRoutes({
         schrijf(u);
         if (u.soort === 'antwoord') for (const zin of r.tekst.split(/(?<=[.!?])\s+/).filter(Boolean)) schrijf({ zin });
       }
-      const meta = naarUitkomst(r, toegang).soort === 'antwoord' ? naarMeta(r, kind.leeftijdsgroep) : null;
+      const meta = naarUitkomst(r, toegang).soort === 'antwoord' ? naarMeta(r, kind.leeftijdsgroep, hoeWeetJeDatNu(laag.hoeWeetJeDat, g.verbruik.dag(kind.id, moment.dag).aantalVragen)) : null;
       if (meta) schrijf({ meta });
       schrijf(telling());
       sluit();

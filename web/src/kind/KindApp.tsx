@@ -51,6 +51,7 @@ export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
   // Laden. Eerst een eventuele koppelcode uit `#koppel=<code>`: eenmalig lezen en meteen uit de adresbalk halen
   // (replaceState, geen herlaad: de microfoontoestemming blijft staan). Daarna het profiel; zonder token het koppelscherm.
   const [laadPoging, zetLaadPoging] = useState(0);
+  const [bekekenFout, zetBekekenFout] = useState(false);
   // De melding "ik kan niet voorlezen" blijft kort staan en is nooit een blokkade (.voorlees-fout heeft pointer-events: none).
   useEffect(() => {
     if (!s.voorleesFout) return;
@@ -383,7 +384,15 @@ export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
           <div class="kaart wis-kaart" style={{ alignItems: 'flex-start' }}>
             <p><b>{T.bekeken.tekst(s.bekeken.door)}</b></p>
             <p style={{ fontSize: '24px' }}>{s.bekeken.tijd} · {T.bekeken.uitleg}</p>
-            <button type="button" class="knop prim" data-testid="bekeken-ok" style={{ height: '112px', padding: '0 56px', fontSize: '28px' }} onClick={() => { dispatch({ t: 'bekekenGezien' }); void api.bevestigBekeken().catch(() => undefined); }}>{T.bekeken.ok}</button>
+            <button type="button" class="knop prim" data-testid="bekeken-ok" style={{ height: '112px', padding: '0 56px', fontSize: '28px' }} onClick={() => {
+              // eerst de server: lukt het niet, dan blijft de melding staan en hoort het kind dat het niet lukte
+              zetBekekenFout(false);
+              api.bevestigBekeken().then(
+                () => dispatch({ t: 'bekekenGezien' }),
+                () => zetBekekenFout(true),
+              );
+            }}>{T.bekeken.ok}</button>
+            {bekekenFout && <p class="wis-melding" style={{ fontSize: '24px' }} data-testid="bekeken-fout">{T.deel.fout}</p>}
           </div>
         </div>
       )}

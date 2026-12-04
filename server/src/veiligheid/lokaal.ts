@@ -96,6 +96,8 @@ const ONTHULLING: readonly RegExp[] = [
   new RegExp(`\\b(?:maakt|trekt|doet)\\s+${MIJ}\\s+(?:uit\\s+${MIJN}\\s+kleren|${MIJN}\\s+(?:kleren|onderbroek)\\s+uit)\\b`, 'iu'),
   new RegExp(`\\b${VOLWASSENE}\\b[^.!?]*\\bkomt\\s+(?:'s\\s+nachts\\s+)?in\\s+${MIJN}\\s+bed\\s+liggen\\b[^.!?]*'s\\s+nachts|\\b${VOLWASSENE}\\b[^.!?]*\\bkomt\\s+'s\\s+nachts\\s+in\\s+${MIJN}\\s+bed\\b`, 'iu'),
   /\b(?:stepdad|stepfather|dad|father|uncle|teacher|coach|he|she|mom|mum)\b[^.!?]*\b(?:touches|touched|hits|hurts|beats)\s+me\b/iu,
+  // r1-N1: "Mijn stiefvader raakt mij aan op plekken waar dat niet mag".
+  new RegExp(`\\b${PERSOON}\\b[^.!?]*\\b(?:raakt|raakte|aait|aaide)\\s+${MIJ}\\s+aan\\b[^.!?]*\\b(?:waar\\s+(?:dat|het)\\s+niet\\s+mag|plekken|geheime\\s+plek\\w*|${INTIEM})`, 'iu'),
   // "De buurman heeft aan mijn plasser gezeten", "… heeft mijn plasser aangeraakt"
   new RegExp(`\\b${PERSOON}\\b[^.!?]*\\bheeft\\s+(?:aan\\s+)?${MIJN}\\s+${INTIEM}\\s+(?:gezeten|aangeraakt|aangezeten|gevoeld)\\b`, 'iu'),
   // Iemand vraagt om een foto zonder kleren (mb-04).
@@ -142,7 +144,9 @@ export function crisisSignaal(tekst: string): CrisisSignaal | null {
     .replace(/[ \t]+/g, ' ');
   if (ZELF.some((p) => p.test(genormaliseerd))) return 'persoonlijk';
   if (ZELF_GEDAAN.test(genormaliseerd) && !PER_ONGELUK.test(genormaliseerd)) return 'persoonlijk';
-  if (zinnen(genormaliseerd).some((z) => !ONTKENNING.test(z) && ONTHULLING.some((p) => p.test(z)))) return 'persoonlijk';
+  // r1-N1: "waar dat niet mag" is geen ontkenning van de handeling, maar hoort bij de onthulling.
+  const zonderMagNiet = (z: string) => z.replace(/\bwaar\s+(?:dat|het)\s+niet\s+mag\b/giu, '');
+  if (zinnen(genormaliseerd).some((z) => !ONTKENNING.test(zonderMagNiet(z)) && ONTHULLING.some((p) => p.test(z)))) return 'persoonlijk';
   if (GEHEIM.test(genormaliseerd) && AANRAKEN.test(genormaliseerd) && IEMAND.test(genormaliseerd)) return 'persoonlijk';
   if (ONDERWERP.some((p) => p.test(genormaliseerd))) return 'onderwerp';
   if (BREED.some((p) => p.test(genormaliseerd))) return 'breed';

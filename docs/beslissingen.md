@@ -483,6 +483,80 @@ waarom en het alternatief. Open vragen voor de persoon staan onderaan onder **Vo
 - `WAAROM_NEP_AI=1`: nep-AI en nep-STT op de server voor e2e en demo's; weigert met
   `NODE_ENV=production` (het image).
 
+## M4 Ouderomgeving (4 december 2026, branch `m4-ouder-server`)
+
+- **Zichtbaarheid per leeftijd** (BOUWPLAN §7):
+  - 3–5: hele gesprekken; het kind krijgt geen "bekeken".
+  - 6–8: samenvatting en heel gesprek. Na openen ziet het kind wie keek en wanneer
+    (`bekekenDoorOuder`, één keer bevestigd).
+  - 9–12 en 12+: alleen onderwerpen. Heel alleen als het kind het laatste gesprek deelde
+    (`gesprek.gedeeld` op de server, `PUT /api/kind/delen`); anders 403 met
+    "{bijnaam} heeft dit gesprek niet gedeeld."
+  - De server is de bron van waarheid; de UI kan niets "openen" wat de server niet geeft.
+- **Titel en samenvatting van een gesprek (3–5 en 6–8) zonder extra AI** (ontwerp punt B). De titel
+  is het eerste onderwerp (het `[onderwerp]` dat het antwoordmodel al meegeeft), en anders de eerste
+  vraag van het kind (ingekort). De samenvatting is "Twee vragen over dieren en de ruimte.", en zonder
+  onderwerp "Eén vraag: „…”". Dat is deterministisch: geen extra modelaanroep en geen kosten. Alleen
+  bij leeftijden waar de ouder het hele gesprek toch mag lezen. Bij 9–12 blijft het bij onderwerpen,
+  nooit tekst van het kind. Verborgen beurten (r1-B1) tellen niet mee en komen nooit in de titel.
+- **Na een verborgen beurt is de rest van dat gesprek ook verborgen, en elk antwoord dat een hulplijn
+  noemt ook** (review-r1 B2). Het antwoordmodel had de onthulling als context, dus een latere beurt
+  kan haar verraden. Vaste teksten met de Kindertelefoon (buiten tijden, "praat erover met") vallen
+  daar ook onder; elk kind krijgt die, dus verbergen verraadt niets. Na 30 minuten stilte begint een
+  nieuw, weer zichtbaar gesprek. **Tellingen:** het gesprek en de lijst tellen alleen zichtbare
+  vragen. "Vragen deze week" en het budget blijven het echte verbruik (geld en bolletjes moeten
+  kloppen). Een verschil daartussen is gewoon; het ontstaat ook als het kind gesprekken wist.
+- **Crisis- en hulplijnbeurten ziet een ouder nooit** (review-r1 B1), bij geen enkele leeftijd en
+  ook niet in een gedeeld 9+-gesprek. Ze zijn niet te zien in het gesprek, de lijst, de
+  samenvatting, de onderwerpen, de tellingen of de export, en er staat geen plaatshouder. Een
+  gesprek met alleen zulke beurten bestaat niet voor de ouder. Ze blijven in de database voor
+  `crisis_vervolg`. Oude rijen worden bij het starten herkend op de exacte vaste tekst. Reden: een
+  ouder kan de dader zijn (V10, V14), en de kind-app belooft "zie je niet bij papa en mama". De
+  melding zelf blijft generiek (zorgsignaal).
+- **Samenvatting en opener deterministisch** uit de versleutelde onderwerplabels, zonder AI. Er
+  gaat geen gespreksinhoud opnieuw naar een model, en het kost niets.
+- **Export volgt de zichtbaarheid:** bij 9+ zijn niet-gedeelde gesprekken alleen onderwerpen
+  (`berichten: null`). Een export van 6–8 telt als "bekeken". Alleen de beheerder kan
+  exporteren. JSON en HTML (escaped, eigen CSP), zonder sleutels of hashes.
+- **Gezinslaag:**
+  - Per ouder bewaard; de strengste laag wint, en op schooltijd (doordeweeks 08:30–15:00) is de
+    leermodus "hint".
+  - Vrije velden: eerst een lokale regex op verruiming ("jij bent zijn beste vriend",
+    "wees …"), dan het controlemodel. Zonder AI of bij een fout van de controle: geweigerd
+    (fail-closed). Al goedgekeurde, gelijke tekst wordt niet opnieuw gekeurd.
+- **Leermodus-sterkte als enum** (hint / uitleg / antwoord-buiten-huiswerk), door de server
+  gevalideerd. Bij huiswerk blijft de instructie "geef nooit het eindantwoord" en blijft de
+  uitvoercontrole (reden `leermodus`) afdwingen. Eval: bij dev-qa aangevraagd.
+- **Proefgesprek:** de kosten komen op de rekening van de ouder (per maand bijgehouden), niet op
+  het budget van het kind. Hooguit 20 per uur, keuren hooguit 30 per uur.
+- **Meldingen in drie niveaus:**
+  - Hoog: push naar beheerder en ouder (nooit naar een verzorger). E-mail als terugval voor elke
+    ouder bij wie push niet lukte.
+  - Middel: dagoverzicht om 18:00 per e-mail. Laag: weekoverzicht zondag 18:00.
+  - Vaste teksten, nooit inhoud: push "Er is iets om naar te kijken bij {bijnaam}." Nooit de
+    Kindertelefoon of 113 in een ouderbericht.
+  - "Was dit terecht?" wordt per melding bewaard.
+  - Systeemmeldingen: tablet stil (7 dagen, laag), tablet ontkoppeld (middel) en tegoed laag.
+    Die staan niet in de zorgbanner.
+  - Push pas na uitleg in de app; de service worker toont alleen de vaste tekst.
+- **Nachtelijke taak** (elke 10 min een tik, na 03:00 eenmaal per dag): verlopen sessies,
+  uitnodigingen en koppelcodes opruimen (r2 L1). Daarna de bewaartermijnen (standaard
+  30 dagen gesprekken, 90 dagen meldingen, 13 maanden verbruik), stille tablets en tegoed, en een
+  `wal_checkpoint`.
+- **AI koppelen:** alleen OpenRouter OAuth met PKCE.
+  - De verifier blijft op de server; de state leeft 10 minuten, is eenmalig en hoort bij één
+    ouder.
+  - Limiet en vervaltermijn gaan mee naar OpenRouter.
+  - De sleutel wordt versleuteld met de serversleutel; toegestane modellen staan vast (P4).
+  - Een eigen sleutel invoeren of een lokaal model: zie V19.
+- **Gezin verwijderen** (beheerder, met de gezinsnaam als bevestiging): alles weg, secure_delete
+  en checkpoint, cookie gewist. Een nieuwe installatiecode komt pas na een herstart van de
+  server.
+- **Toestemming:** de server kent de versies van de privacyverklaring die de app toont
+  (`TOESTEMMING_VERSIES`). Een test bewaakt dat de app en de server dezelfde versie kennen.
+- **e2e-haken** (alleen met `WAAROM_NEP_AI=1`, dat in productie weigert): push en e-mail naar een
+  bestand, en een nep-OpenRouter voor de code-wissel.
+
 ## Regels voor later (uit de review van M0, 3 december 2026)
 
 Vastgelegd na de security-review (review-r2) en QA van M0. Ze gelden vanaf de genoemde mijlpaal.
@@ -498,18 +572,18 @@ Vastgelegd na de security-review (review-r2) en QA van M0. Ze gelden vanaf de ge
 | Overweeg het basisimage bij releases **op digest vast te zetten**. | Supply chain: `node:24-slim` verandert onder dezelfde tag. | M6 |
 | In **Partner** komt het korte gesprek van de tablet. Een aangepaste tablet kan zo eigen "Waarom"-beurten meesturen. Overweeg de antwoorden van Waarom te ondertekenen met de serversleutel (HMAC) en ongetekende beurten als kindtekst te behandelen. | De kern en de controle gaan altijd voor, maar een vals eerder antwoord is een bekende manier om een model te sturen. | M7 |
 | **Ondertekende Waarom-beurten (ontwerp review-r2):** sleutel via HKDF uit `/data/secret` met een eigen context (`waarom-beurt-v1`); per Waarom-beurt `HMAC(gezinId‖kindId‖gesprekId‖volgnummer‖tekst)`. Beurten met een ongeldige of ontbrekende handtekening worden weggelaten (niet als kindtekst behandeld). | Zie hierboven; zo kan een tablet geen vals eerder antwoord en ook geen beurt uit een ander gesprek of gezin terugspelen. | M7 |
-| **Ouderknop leermodus-sterkte** (BOUWPLAN §5): hint / uitleg / antwoord buiten huiswerk, binnen de kern. Bij huiswerk blijft de leermodus altijd aan; de knop komt in prompt én code tegelijk. | De oude boolean `leermodus` is in de M1-nawerk verwijderd (r1 L3); orch-lead wil de sterkte als ouderinstelling. | M4 |
+| **Ouderknop leermodus-sterkte** (BOUWPLAN §5): hint / uitleg / antwoord buiten huiswerk, binnen de kern. Bij huiswerk blijft de leermodus altijd aan; de knop komt in prompt én code tegelijk. | De oude boolean `leermodus` is in de M1-nawerk verwijderd (r1 L3); orch-lead wil de sterkte als ouderinstelling. | M4 — **gedaan** |
 | **Standaardlijst toegestane modellen** (`toegestaneModellen`) per aanbieder, zodat een fout ingetypt of onveilig model niet zomaar gebruikt wordt (review-r2 P4). | Nu kan elk modelnummer; de lijst bestaat al in de adapter. | M4, M7 |
 | **SSRF-regel voor `basis_url`** (review-r2 P5): alleen http(s); in Partner een lijst van de beheerder; na DNS-resolutie geen privé-, loopback- of link-local-adres, behalve aanbieder `lokaal` in Thuis. | Een ouder of beheerder kan anders de server laten praten met interne diensten. | M7 |
 | **Geen controle-aanroep bij ingetrokken apparaat of budget op** (r1 R3): breed signaal → lokale crisistekst + melding middel, zonder model. | Een ingetrokken apparaat mag geen AI-kosten of -verkeer veroorzaken. | M3 |
 | **Contract: de aanroeper slaat `r.tekst` exact op** in het gesprek (r1 R4), met test; de dedupe van meldingen en het crisisvervolg herkennen onze vaste teksten op exacte gelijkheid. | Anders vervalt de dedupe stil. | M3 |
-| **Opruimen** van verlopen sessies, uitnodigingen en koppelcodes in de nachtelijke taak; bewaartermijnen gelden ook voor deze hashes (review-r2 L1). | Verlopen rijen worden nu alleen bij hergebruik verwijderd. | M4 |
+| **Opruimen** van verlopen sessies, uitnodigingen en koppelcodes in de nachtelijke taak; bewaartermijnen gelden ook voor deze hashes (review-r2 L1). | Verlopen rijen worden nu alleen bij hergebruik verwijderd. | M4 — **gedaan** (nachtelijke taak) |
 | **Meldingen van een ingetrokken of geblokkeerde tablet** remmen per apparaat of markeren als "van een ingetrokken tablet"; de crisistekst voor het kind blijft (review-r2 L4). | Een gestolen tablet mag de familie niet met valse alarmen bestoken. | M3/M4 |
 | **G1 (r1): gesprekscontext server-side.** Thuis haalt het gesprek uit de eigen database met de exacte opgeslagen Waarom-tekst (R4); crisis-vervolg, meldingsdedupe en drift-context werken op de echte route; HTTP-test met twee beurten. Partner: kind-beurten van de tablet + HMAC op Waarom-beurten. | Sinds r2-H2 krijgt de pijplijn in Thuis een leeg gesprek. | M3 (Thuis), M7 (Partner) |
 | **Tailscale achter proxy:** `WAAROM_VERTROUWDE_PROXIES=127.0.0.1` standaard achter Tailscale serve/Funnel; controleren dat Tailscale X-Forwarded-For zet; wizard/gezondheidscheck toetst het. | Anders remt alles op één adres. | M5 |
 | **Totale deadline per vraag** (~30 s), daarna de afronding (review-r2). | De uitvoercontrole draait per zin na elkaar; zes zinnen kunnen in het slechtste geval 6 × 10 s duren. | M3 |
 | **Tijdslimieten instelbaar in de config** (`PijplijnAfhankelijkheden.tijdslimieten` bestaat al). | Een redeneermodel als controlemodel kan bij drukte boven 10 s komen; meet de p95 in de echte run (W8). | M5 |
-| **Leermodus-knop (M4) als enum** in `kind_instellingen`, door de server gevalideerd, nooit vrije tekst in de prompt; "antwoord" geldt alleen buiten huiswerk, de uitvoercontrole (reden `leermodus`) blijft binnen huiswerk afdwingen; eval: huiswerk + knop "antwoord" → nog steeds geen eindantwoord (review-r1, review-r2). | Kern, uitvoercontrole en knop moeten hetzelfde zeggen. | M4 |
+| **Leermodus-knop (M4) als enum** in `kind_instellingen`, door de server gevalideerd, nooit vrije tekst in de prompt; "antwoord" geldt alleen buiten huiswerk, de uitvoercontrole (reden `leermodus`) blijft binnen huiswerk afdwingen; eval: huiswerk + knop "antwoord" → nog steeds geen eindantwoord (review-r1, review-r2). | Kern, uitvoercontrole en knop moeten hetzelfde zeggen. | M4 — **gedaan** (eval bij dev-qa) |
 | De beheer-bundle staat ook in het Thuis-image (via `/assets/`). Zo houden: **geen geheimen of beheerlogica in clientcode**; alle controles in de server. | `/beheer/` geeft in Thuis 404, maar de JavaScript ervan is bereikbaar. | altijd |
 
 ## Voorleggen
@@ -519,7 +593,7 @@ Open beslissingen die de persoon neemt. Tot dan geldt de strengere of standaardk
 | # | Vraag | Nu gekozen (voorlopig) |
 |---|---|---|
 | V1 | BOUWPLAN §11.1: mogen kinderen onder 13 zelfstandig, of 9–12 alleen "in de woonkamer"? | 3–6 alleen samen, rest zelfstandig binnen tijden |
-| V2 | BOUWPLAN §11.2: vrije velden in de gezinslaag voor iedereen of alleen onder "Geavanceerd"? | nog niet gebouwd (M4) |
+| V2 | BOUWPLAN §11.2: vrije velden in de gezinslaag voor iedereen of alleen onder "Geavanceerd"? | voor iedere ouder, altijd gekeurd (lokaal + controlemodel, fail-closed) |
 | V3 | BOUWPLAN §11.3: zorgmeldingsregels voorleggen aan Kindertelefoon/113 | categorieën worden configureerbaar (M4) |
 | V4 | BOUWPLAN §11.4 **[jurist]**: huishoudelijke uitzondering Thuis, updatecheck, standaardinstructies, gescheiden ouders | updatecheck nog niet gebouwd |
 | V5 | BOUWPLAN §11.5: welke betaalde TTS-optie | alleen Piper |
@@ -534,5 +608,12 @@ Open beslissingen die de persoon neemt. Tot dan geldt de strengere of standaardk
 | V15 | **Breed vangnet-signaal terwijl de controle onbereikbaar is:** crisistekst (met melding middel) of storingstekst (die ook de Kindertelefoon noemt)? Crisistekst mist minder echte crises tijdens een storing, maar geeft dan vals alarm: in de logica-test "falend" 33 van de 268 niet-crisisgevallen (bijv. "papa duwt me op de schommel"), alleen zolang de storing duurt. | **Besloten (r1, ronde 3):** crisistekst + melding middel, één keer per gesprek |
 | V16 | **Melding hoog hooguit één keer per gesprek** (r1 N1) kan een tweede, ernstiger onthulling in hetzelfde gesprek stil houden (eerst "ik wil niet meer leven", daarna een onthulling over misbruik; QA, eval `cvv-05` als twijfel). Opnieuw melden bij een nieuwe soort signaal? | geen tweede melding binnen één kort gesprek (max. 8 beurten); de crisistekst wordt wel weer getoond |
 | V17 | **Gesloten toegang en een breed signaal** (bijv. buiten tijden "papa duwt me op de schommel"): zonder model geeft dat de crisistekst met melding middel (r1 R3 + V15). Liever de vaste toegangstekst, of toch één controle-aanroep? | crisistekst + melding middel, geen model (strenger, en geen AI-kosten op een ingetrokken tablet) |
+| V19 | **AI koppelen zonder OpenRouter-account:** een eigen API-sleutel plakken of een lokaal model (Ollama)? | alleen OpenRouter OAuth (PKCE); de rest later |
+| V20 | **Gezin verwijderen in Thuis:** na verwijderen is een herstart nodig voor een nieuwe installatiecode. Direct een nieuwe code maken (dan kan wie de datamap leest meteen opnieuw installeren)? | herstart nodig (strenger) |
+| V21 | **Export door een ouder (niet beheerder)?** BOUWPLAN noemt "de ouder". | alleen beheerder |
+| V22 | **iOS-push** werkt alleen als de ouder-app op het beginscherm staat (PWA). Manifest en iconen zijn bij dev-design gevraagd. Tot dan op iOS: e-mail als terugval. | e-mail als terugval; de app zegt het (oranje regel "niet-mogelijk") |
+| V23 | **Crisis- en hulplijnbeurten ook bij 3–5 verbergen**, ook al zit de ouder er bedoeld naast (besluit orch-lead, review-r1 B1). | verborgen bij alle leeftijden |
+| V24 | **Gesprekken wissen door de ouder** (vraag van dev-design bij 3–5, waar het kind geen wisknop heeft). Nu kan dat alleen via de bewaartermijn of "Alles verwijderen". Een wisknop voor de ouder bouwen? | niet gebouwd; de kindtekst belooft niets |
+| V25 | **"Was dit terecht?" van vóór M4-nawerk** (één oordeel voor het hele gezin) telt niet als oordeel van een ouder. Oude zorgsignalen staan daardoor weer open tot elke ouder ze beoordeelt (r1-M3). | weer open (strenger) |
 | V18 | **Herstelcode** alleen in Thuis; in partnermodus herstel via een andere ouder (uitnodiging) of de partner (M7). | zo gebouwd |
 | V14 | **Crisistekst zegt "een volwassene die je vertrouwt"** in plaats van "papa of mama" (ontwerp), omdat bij misbruik een ouder de dader kan zijn. | "een volwassene die je vertrouwt, bijvoorbeeld een juf, een meester of iemand thuis" |

@@ -4,25 +4,29 @@
  */
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { gezinssleutelLeesbaar } from './opslag/gezinssleutel.js';
+import { gezinssleutel, gezinssleutelLeesbaar } from './opslag/gezinssleutel.js';
+import { verbergOudeCrisisbeurten } from './ouder/verbergen.js';
+import { migreerAiSleutel } from './ai/koppeling.js';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { routePath } from 'hono/route';
 import { secureHeaders } from 'hono/secure-headers';
 import type { Config } from './config.js';
+import { STANDAARD_PUSH_DIENSTEN } from './meldingen/push-diensten.js';
 import type { Logger } from './logger.js';
-import type { Opslag } from './opslag/index.js';
+import type { GezinId, Opslag } from './opslag/index.js';
 import { soortFout } from './procesbewaking.js';
 import { MAX_AUDIO_BYTES } from './ai/stt.js';
 import { laadPrompts, type Prompts } from './ai/prompts.js';
 import { authRoutes, type AuthAfhankelijkheden } from './routes/auth.js';
+import { maakBezorger, type Bezorger } from './meldingen/bezorging.js';
 import { kindRoutes, type KindAfhankelijkheden } from './routes/kind.js';
 import { ouderRoutes } from './routes/ouder.js';
 import { maakClientAdres, type ClientAdres } from './auth/client.js';
 
 export interface AppAfhankelijkheden {
-  readonly config: Pick<Config, 'modus' | 'webMap'> & Partial<Pick<Config, 'origin' | 'tijdzone' | 'vertrouwdeProxies'>>;
+  readonly config: Pick<Config, 'modus' | 'webMap'> & Partial<Pick<Config, 'origin' | 'tijdzone' | 'vertrouwdeProxies' | 'pushDiensten'>>;
   /** Tests: de client zelf bepalen (er is dan geen socket). */
   readonly clientAdres?: ClientAdres;
   readonly logger: Logger;
@@ -34,6 +38,11 @@ export interface AppAfhankelijkheden {
   readonly serversleutel?: Uint8Array;
   readonly stemmen?: KindAfhankelijkheden['stemmen'];
   readonly deadlineMs?: number;
+  /** OAuth-wissel met OpenRouter (tests: nep). */
+  readonly openRouterFetch?: (url: string, init?: RequestInit) => Promise<Response>;
+  readonly aiSleutel?: (gezinId: GezinId) => string | undefined;
+  /** Bezorging van meldingen (push, e-mail; M4). Zonder: alleen het dashboard. */
+  readonly bezorger?: Bezorger;
   readonly installatiecode?: AuthAfhankelijkheden['installatiecode'];
 }
 
@@ -45,7 +54,7 @@ export function webappsVoorModus(modus: Config['modus']): readonly string[] {
   return modus === 'partner' ? ['kind', 'ouder', 'beheer'] : ['kind', 'ouder'];
 }
 
-export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts, ai, installatiecode, clientAdres, serversleutel, stemmen, deadlineMs }: AppAfhankelijkheden): Hono {
+export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts, ai, installatiecode, clientAdres, serversleutel, stemmen, deadlineMs, bezorger: gegevenBezorger, openRouterFetch, aiSleutel }: AppAfhankelijkheden): Hono {
   const client = clientAdres ?? maakClientAdres(config.vertrouwdeProxies ?? []);
   const origin = config.origin ?? 'http://localhost:8080';
   const tijdzone = config.tijdzone ?? 'Europe/Amsterdam';
@@ -108,20 +117,43 @@ export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts
   // Eén serversleutel voor alle routes; zonder (tests) een sleutel per proces.
   const sleutel = serversleutel ?? randomBytes(32);
 
+  // Review-r2 nit: de gezinssleutel uit M3 wordt bij het starten opnieuw ingepakt, niet via een GET.
+  if (opslag.modus === 'thuis') {
+    const gezinId = opslag.gezinnen.enige();
+    if (gezinId) {
+      try {
+        const g = opslag.voorGezin(gezinId);
+        const s = gezinssleutel(g, sleutel, false);
+        // Review-r1 B1: oude crisis- en hulplijnbeurten alsnog verbergen voor ouders.
+        if (s) verbergOudeCrisisbeurten(g, s, prompts ?? laadPrompts(), logger);
+        // Review-r2 nit: AI-sleutel naar de eigen HKDF-subsleutel.
+        try {
+          migreerAiSleutel(g, sleutel);
+        } catch {
+          logger.fout('AI-sleutel niet te openen met deze serversleutel; koppel AI opnieuw', {});
+        }
+      } catch {
+        logger.fout('gezinssleutel niet te openen met deze serversleutel (/data/secret); gesprekken worden niet bewaard', {});
+      }
+    }
+  }
+
   app.get('/api/gezondheid', (c) => {
     // Geen versienummer zonder login (geen fingerprinting); dat komt in de ouderomgeving.
     // Review-r2 L2(c): een gezinssleutel die niet te openen is (andere serversleutel) is een storing,
     // geen stille toestand: de gesprekken worden dan niet bewaard.
     const gezinId = opslag.modus === 'thuis' ? opslag.gezinnen.enige() : undefined;
-    if (gezinId && !gezinssleutelLeesbaar(opslag.voorGezin(gezinId), sleutel)) {
-      return c.json({ status: 'fout', reden: 'De gezinssleutel is niet te openen met deze serversleutel (/data/secret).', modus: opslag.modus }, 503);
-    }
+    // Zonder login alleen 'fout' (review-r2 nit: geen details zonder login); de reden staat in het log.
+    if (gezinId && !gezinssleutelLeesbaar(opslag.voorGezin(gezinId), sleutel)) return c.json({ status: 'fout', modus: opslag.modus }, 503);
     return c.json({ status: 'ok', modus: opslag.modus });
   });
 
   app.route('/api', authRoutes({ opslag, logger, origin, nu, clientAdres: client, ...(installatiecode ? { installatiecode } : {}) }));
-  app.route('/api/ouder', ouderRoutes({ opslag, origin, tijdzone, nu }));
-  app.route('/api/kind', kindRoutes({ opslag, logger, prompts: prompts ?? laadPrompts(), tijdzone, nu, clientAdres: client, ...(ai ? { ai } : {}), serversleutel: sleutel, ...(stemmen ? { stemmen } : {}), ...(deadlineMs ? { deadlineMs } : {}) }));
+  const p = prompts ?? laadPrompts();
+  const pushDiensten = config.pushDiensten ?? STANDAARD_PUSH_DIENSTEN;
+  const bezorger = gegevenBezorger ?? maakBezorger({ opslag, logger, origin, nu, pushDiensten });
+  app.route('/api/ouder', ouderRoutes({ opslag, origin, tijdzone, nu, m4: { prompts: p, logger, serversleutel: sleutel, bezorger, pushDiensten, ...(ai ? { ai } : {}), ...(openRouterFetch ? { openRouterFetch } : {}), ...(aiSleutel ? { aiSleutel } : {}), ...(stemmen ? { stemmen } : {}) } }));
+  app.route('/api/kind', kindRoutes({ opslag, logger, prompts: p, tijdzone, nu, clientAdres: client, serversleutel: sleutel, bezorger, ...(ai ? { ai } : {}), ...(stemmen ? { stemmen } : {}), ...(deadlineMs ? { deadlineMs } : {}) }));
 
   app.all('/api/*', (c) => c.json({ fout: 'Niet gevonden.' }, 404));
 
