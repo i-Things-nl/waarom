@@ -53,7 +53,7 @@ export interface Staat {
   /** tekst van de server bij een crisis; leeg = eigen terugvaltekst */
   crisisTekst: string | null;
   /** waarom het koppelscherm er staat */
-  koppel: 'geen' | 'ongeldig' | 'verlopen' | 'storing';
+  koppel: 'geen' | 'ongeldig' | 'verlopen' | 'token-verlopen' | 'storing';
   onderwerpen: string[];
   favorieten: WereldId[];
   actief: WereldId;
@@ -105,7 +105,7 @@ export type Actie =
   | { t: 'gewist' }
   | { t: 'gedeeld'; aan: boolean }
   | { t: 'bekekenGezien' }
-  | { t: 'nietGekoppeld'; reden: 'geen' | 'ongeldig' | 'verlopen' | 'storing' }
+  | { t: 'nietGekoppeld'; reden: 'geen' | 'ongeldig' | 'verlopen' | 'token-verlopen' | 'storing' }
   | { t: 'zin'; zin: string }
   | { t: 'voorlezen'; aan: boolean }
   | { t: 'crisis'; tekst?: string }

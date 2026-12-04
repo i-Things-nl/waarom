@@ -199,6 +199,9 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4, backup, wisBacku
   app.post('/kinderen/:kindId/koppelcode', inhoud, (c) => {
     const k = kindVan(c);
     if (!k) return fout(c, 404, 'Niet gevonden.');
+    // Review-r2 S1 (M7): in Partner eerst de gezinssleutel. Anders krijgt de tablet geen sleutels en heeft
+    // een melding geen inhoud die een ouder kan openen.
+    if (opslag.partner && !opslag.partner.pk(k.g.gezinId)) return fout(c, 409, 'Maak eerst je herstelkaart. Daarna kun je een tablet koppelen.');
     const code = nieuwToken();
     const sinds = nu();
     const verlooptOp = new Date(sinds.getTime() + KOPPELCODE_MS);
@@ -247,7 +250,7 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4, backup, wisBacku
         const b = await leesJson(c);
         const gezinId = c.get('ouder').gezinId;
         let doel: RelaisDoel;
-        if (b?.['doel'] === 'telefoon') doel = { soort: 'telefoon' };
+        if (b?.['doel'] === 'telefoon') doel = { soort: 'telefoon', ouderId: c.get('ouder').ouderId };
         else if (b?.['doel'] === 'tablet') {
           const apparaatId = b['apparaatId'] ?? null;
           if (apparaatId !== null && !(typeof apparaatId === 'string' && gezin(c).apparaten.lijst().some((a) => a.id === apparaatId && !a.ingetrokkenOp))) return fout(c, 404, 'Onbekende tablet.');

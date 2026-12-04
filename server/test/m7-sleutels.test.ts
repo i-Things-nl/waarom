@@ -44,6 +44,17 @@ describe('M7 punt 4: pk is write-once', () => {
   });
 });
 
+describe('M7 review-r2 S1: geen tablet koppelen zonder pk', () => {
+  it('koppelcode 409 tot de beheerder pk heeft gezet; daarna wel', async () => {
+    const { o } = opzet();
+    const r = await o.anna.vraag('POST', `/kinderen/${o.kindId}/koppelcode`, {});
+    expect(r.status).toBe(409);
+    expect(r.json['fout']).toContain('herstelkaart');
+    await o.anna.vraag('PUT', '/sleutel', { pk: pk() });
+    expect((await o.anna.vraag('POST', `/kinderen/${o.kindId}/koppelcode`, {})).status).toBe(200);
+  });
+});
+
 describe('M7 punt 4: relais', () => {
   it('S naar een tweede telefoon: ouder maakt, een andere ouder haalt één keer op; verzorger mag maken noch ophalen', async () => {
     const { o } = opzet();
@@ -80,6 +91,15 @@ describe('M7 punt 4: relais', () => {
     expect((await t2.vraag('POST', '/relais', { id: id2 })).status).toBe(404);
     expect((await t1.vraag('POST', '/relais', { id: id2 })).status).toBe(200);
     expect((await o.anna.vraag('POST', '/relais', { id: relaisId(), c: cijfer(), doel: 'tablet', apparaatId: 'bestaat-niet' })).status).toBe(404);
+  });
+
+  it('review-r2 S2: twee ouders die tegelijk S doorgeven, verdringen elkaar niet', async () => {
+    const { o } = opzet();
+    const [a, b] = [relaisId(), relaisId()];
+    await o.anna.vraag('POST', '/relais', { id: a, c: cijfer(), doel: 'telefoon' });
+    await o.ouder('ouder', 'Bo').vraag('POST', '/relais', { id: b, c: cijfer(), doel: 'telefoon' });
+    expect((await o.anna.vraag('POST', '/relais/ophalen', { id: a })).status).toBe(200);
+    expect((await o.anna.vraag('POST', '/relais/ophalen', { id: b })).status).toBe(200);
   });
 
   it('5 minuten, hooguit 256 bytes, één open per doel (een nieuw relais vervangt het vorige)', async () => {

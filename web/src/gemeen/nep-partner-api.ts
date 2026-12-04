@@ -11,8 +11,7 @@ import type { SleutelApi,
   PartnerAuthApi,
   PartnerInfo,
   Sessie,
-  SmtpInstelling,
-} from './partner-api.ts';
+  SmtpInstelling, PrivacyGegevens } from './partner-api.ts';
 
 export interface NepPartnerOpties {
   partner: PartnerInfo;
@@ -130,6 +129,7 @@ export function maakNepBeheerApi(opties: Partial<NepBeheerOpties> = {}): BeheerA
       { id: 'mistral-small', naam: 'Mistral Small', aanbevolen: false, toegestaan: false },
     ],
   };
+  let privacy: PrivacyGegevens = { adres: '', contact: '', links: '', contactBibliotheek: '' };
   let huisstijl: Huisstijl = { naam: partner.naam, logo: partner.logo, domein: 'waarom.voorbeeld.nl' };
   let smtp: SmtpInstelling = { host: 'smtp.voorbeeld.nl', poort: 587, gebruiker: 'waarom', wachtwoordIngesteld: true, afzenderNaam: partner.naam, afzenderAdres: 'waarom@voorbeeld.nl' };
   let termijnen: Bewaartermijnen = { meldingenDagen: 90, verbruikMaanden: 13, magicLinkMinuten: 15 };
@@ -181,6 +181,13 @@ export function maakNepBeheerApi(opties: Partial<NepBeheerOpties> = {}): BeheerA
     },
     async bewaarKoppelingen(k) {
       koppelingen = structuredClone(k);
+    },
+    async privacygegevens() {
+      return { ...privacy };
+    },
+    async bewaarPrivacygegevens(p) {
+      privacy = { ...p };
+      return { ok: true };
     },
     async huisstijl() {
       return { ...huisstijl };

@@ -75,11 +75,11 @@ export function leesPartnerGesprek(body: Record<string, unknown> | null | undefi
 }
 
 /**
- * Na een herstart van de server: was er in de laatste 30 minuten een zorgsignaal (hoog) voor dit kind?
- * Alleen "hoog" komt terug: van een middelzware melding weet de server in Partner niet of het een zorgsignaal
- * was (de categorie zit in de sealed box). Dan liever een middel dubbel dan een gemiste escalatie.
+ * Na een herstart van de server: het hoogste zorgsignaal van dit kind in de laatste 30 minuten (review-r1 L1:
+ * alleen meldingen met de leesbare vlag zorgsignaal, niet elke melding hoog).
  */
 export function herstelNiveau(g: GezinOpslag, kindId: KindId, nu: Date): Niveau {
   const sinds = new Date(nu.getTime() - CRISIS_TTL_MS).toISOString();
-  return g.meldingen.lijst({ kindId, sinds }).some((m) => m.ernst === 'hoog' && (m.categorie === 'zorgsignaal' || m.categorie === 'verzegeld')) ? 'hoog' : null;
+  const z = g.meldingen.lijst({ kindId, sinds }).filter((m) => m.zorgsignaal);
+  return z.some((m) => m.ernst === 'hoog') ? 'hoog' : z.length > 0 ? 'middel' : null;
 }

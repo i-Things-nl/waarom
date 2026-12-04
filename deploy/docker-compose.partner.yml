@@ -1,0 +1,93 @@
+# Waarom Partner (M7 punt 9): de server achter een reverse proxy met HTTPS (Caddy). Hetzelfde image als Thuis.
+#
+#   docker compose -p waarom-partner -f deploy/docker-compose.partner.yml up -d
+#
+# Instellen in deploy/.env (naast dit bestand) of in de omgeving:
+#   WAAROM_BEHEER_EMAILS=beheer@bibliotheek.nl   verplicht: wie het beheerscherm mag openen (komma's)
+#   WAAROM_DOMEIN=waarom.bibliotheek.nl          standaard waarom.localhost (alleen op deze computer)
+#   WAAROM_TLS=internal                           standaard: eigen lokale CA. Of een e-mailadres: Let's Encrypt
+#   WAAROM_ORIGIN=https://waarom.bibliotheek.nl  standaard https://<WAAROM_DOMEIN>; met een andere poort dan 443
+#                                                 hier de poort erbij (https://waarom.localhost:8443)
+#   WAAROM_HTTPS_POORT=443  WAAROM_HTTP_POORT=80  poorten op deze computer
+#   WAAROM_SMTP_URL=smtps://gebruiker:wachtwoord@smtp.bibliotheek.nl:465  en  WAAROM_MAIL_VAN=noreply@…
+#                                                 (of later in het beheerscherm; zonder mail geen inloglinks)
+#   WAAROM_PUSH_CONTACT=mailto:beheer@bibliotheek.nl
+#   WAAROM_PARTNER_SUBNET=172.31.77.0/24  WAAROM_PROXY_IP=172.31.77.2   alleen als dit net al bestaat
+#
+# Lokale CA vertrouwen (bij WAAROM_TLS=internal), één keer:
+#   docker compose -p waarom-partner -f deploy/docker-compose.partner.yml cp proxy:/data/caddy/pki/authorities/local/root.crt ./waarom-partner-root.crt
+# en importeer dat bestand in de browser of het systeem (testtoestellen). Niet doen op toestellen van gezinnen:
+# daar hoort een echt certificaat (WAAROM_TLS=<e-mail>).
+#
+# Uitleg voor de beheerder: docs/partner/beheerhandleiding.md.
+name: waarom-partner
+
+services:
+  server:
+    image: waarom-server:dev
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    environment:
+      WAAROM_MODUS: partner
+      WAAROM_ORIGIN: ${WAAROM_ORIGIN:-https://${WAAROM_DOMEIN:-waarom.localhost}}
+      WAAROM_BEHEER_EMAILS: ${WAAROM_BEHEER_EMAILS:?Zet WAAROM_BEHEER_EMAILS (wie het beheerscherm mag openen) in deploy/.env}
+      # Alleen de proxy mag X-Forwarded-For zetten (anders kan elke client een ander IP-adres voorwenden).
+      WAAROM_VERTROUWDE_PROXIES: ${WAAROM_PROXY_IP:-172.31.77.2}
+      WAAROM_SMTP_URL: ${WAAROM_SMTP_URL:-}
+      WAAROM_MAIL_VAN: ${WAAROM_MAIL_VAN:-}
+      WAAROM_PUSH_CONTACT: ${WAAROM_PUSH_CONTACT:-}
+    volumes:
+      - waarom-data:/data
+    # Geen poorten naar buiten: alleen de proxy bereikt de server.
+    networks:
+      partner:
+        ipv4_address: ${WAAROM_SERVER_IP:-172.31.77.3}
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  proxy:
+    image: caddy:2.11.1-alpine
+    environment:
+      WAAROM_DOMEIN: ${WAAROM_DOMEIN:-waarom.localhost}
+      WAAROM_TLS: ${WAAROM_TLS:-internal}
+    volumes:
+      - ./partner/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    ports:
+      - "${WAAROM_HTTPS_POORT:-443}:443"
+      - "${WAAROM_HTTP_POORT:-80}:80"
+    networks:
+      partner:
+        ipv4_address: ${WAAROM_PROXY_IP:-172.31.77.2}
+    depends_on:
+      server:
+        condition: service_healthy
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+
+networks:
+  partner:
+    ipam:
+      config:
+        - subnet: ${WAAROM_PARTNER_SUBNET:-172.31.77.0/24}
+
+volumes:
+  waarom-data:
+  caddy-data:
+  caddy-config:

@@ -212,7 +212,9 @@ test('verwijderen in partnermodus: tekst over de server en optioneel sleutel int
   await expect(page.getByTestId('ook-sleutel')).toBeChecked();
   await page.getByTestId('naar-herstel').scrollIntoViewIfNeeded();
   await page.getByTestId('naar-herstel').click();
-  await expect(page.getByTestId('kwijt-is-kwijt')).toBeVisible();
+  // Partner: de bestaande kaart opnieuw tonen (geen nieuwe S), niet de uitleg van een nieuwe kaart
+  await expect(page.getByTestId('scherm-herstelkaart')).toBeVisible();
+  await expect(page.getByTestId('herstelsleutel').locator('span')).toHaveCount(8);
 });
 
 test('partnerschermen: geen horizontale overloop en tikdoelen van 44 px op 360 px', async ({ page }) => {
@@ -352,6 +354,19 @@ test.describe('beheer', () => {
     await page.getByTestId('huisstijl-logo').setInputFiles({ name: 'x.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>') });
     await expect(page.getByTestId('huisstijl-fout')).toContainText('PNG, JPEG of WebP');
     await expect(page.getByTestId('huisstijl-domein')).toHaveText('waarom.voorbeeld.nl');
+  });
+
+  test('privacyverklaring: rode regel zolang de gegevens leeg zijn, weg na invullen', async ({ page }) => {
+    await page.goto('/beheer/?pauze=0#huisstijl');
+    await expect(page.getByTestId('privacy-leeg')).toContainText('Vul de gegevens voor de privacyverklaring in');
+    await page.getByTestId('privacy-adres').fill('Markt 1, Zuid');
+    await page.getByTestId('privacy-contact').fill('privacy@zuid.nl');
+    await page.getByTestId('privacy-links').fill('zuid.nl/privacy');
+    await page.getByTestId('privacy-contactBibliotheek').fill('088 123 45 67');
+    await page.getByTestId('bewaar-privacy').click();
+    await expect(page.getByTestId('privacy-bewaard')).toBeVisible();
+    await page.getByTestId('nav-overzicht').click();
+    await expect(page.getByTestId('privacy-leeg')).toHaveCount(0);
   });
 
   test('e-mail: het wachtwoord is nooit terug te lezen en de testmail meldt de uitkomst', async ({ page }) => {

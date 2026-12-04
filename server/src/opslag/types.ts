@@ -226,8 +226,10 @@ export interface NieuweMelding {
   readonly categorie: string;
   readonly ernst: 'laag' | 'middel' | 'hoog';
   readonly gesprekId: GesprekId | null;
-  /** Versleuteld (Thuis: gezinssleutel); in partnermodus null tot de sealed box (M7). */
+  /** Versleuteld (Thuis: gezinssleutel); in partnermodus een sealed box naar pk (M7). */
   readonly samenvatting: Uint8Array | null;
+  /** Review-r1 L1: een zorgsignaal (crisisroute). Ook leesbaar in Partner, waar de categorie verzegeld is. */
+  readonly zorgsignaal?: boolean;
 }
 
 export interface MeldingRij {
@@ -241,6 +243,7 @@ export interface MeldingRij {
   readonly terecht: boolean | null;
   readonly bezorging: string | null;
   readonly bezorgdOp: string | null;
+  readonly zorgsignaal: boolean;
 }
 
 export interface Meldingen {

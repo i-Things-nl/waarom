@@ -1,0 +1,222 @@
+/// <reference lib="dom" />
+// M7 punt 10: de partnerflow tegen een ECHTE partnerserver (web/dist, nep-AI, mail en push naar bestanden;
+// zie playwright.config.ts). Passkeys met de virtuele authenticator van Chromium, OpenRouter nagebootst.
+//
+// Nog niet via de UI (dev-design bouwt dat in de crypto-delen A en B; tot dan via de API, en zo gemarkeerd):
+//   - S maken + herstelkaart + pk zetten op de telefoon  → hier PUT /api/ouder/sleutel        [STANDIN-A]
+//   - het relais met G_t/B_t naar de tablet               → hier niet; de tablet vraagt zonder  [STANDIN-B]
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+
+const POORT = Number(process.env['WAAROM_E2E_PARTNER_ECHT_POORT']);
+const MAP = process.env['WAAROM_E2E_PARTNER_ECHT_MAP'] ?? '';
+const ORIGIN = `http://localhost:${POORT}`;
+
+test.describe.configure({ mode: 'serial' });
+test.use({ baseURL: ORIGIN, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+type Mail = { aan: string; onderwerp: string; tekst: string };
+const mails = (): Mail[] => (existsSync(join(MAP, 'mail.log')) ? readFileSync(join(MAP, 'mail.log'), 'utf8').trim().split('\n').filter(Boolean).map((r) => JSON.parse(r) as Mail) : []);
+const pushes = () => (existsSync(join(MAP, 'push.log')) ? readFileSync(join(MAP, 'push.log'), 'utf8').trim().split('\n').filter(Boolean) : []);
+
+async function linkUitMail(aan: string, pad: '/ouder/' | '/beheer/'): Promise<string> {
+  let mail: Mail | undefined;
+  await expect.poll(() => (mail = mails().filter((m) => m.aan === aan).at(-1)), { timeout: 5000 }).toBeTruthy();
+  const link = new RegExp(`${ORIGIN.replace(/[.:/]/g, '\\$&')}${pad}#inlog=[A-Za-z0-9_-]+`).exec(mail!.tekst)?.[0];
+  expect(link, `link in de mail aan ${aan}`).toBeTruthy();
+  return link!;
+}
+
+/** Virtuele passkey-authenticator (Chromium, CDP): een telefoon met ingebouwde passkeys. */
+async function metPasskeys(context: BrowserContext, page: Page) {
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('WebAuthn.enable');
+  await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+}
+
+function foutenVan(page: Page): string[] {
+  const fouten: string[] = [];
+  page.on('pageerror', (f) => fouten.push(f.message));
+  page.on('console', (b) => b.type() === 'error' && !b.text().includes('the server responded with a status of') && fouten.push(b.text()));
+  return fouten;
+}
+
+const OUDER = 'ouder-e2e@voorbeeld.nl';
+let ouderCookie = '';
+let kindId = '';
+
+const api = async (pad: string, init: { method?: string; body?: unknown; cookie?: string; token?: string } = {}) => {
+  const res = await fetch(ORIGIN + pad, {
+    method: init.method ?? 'GET',
+    headers: { origin: ORIGIN, ...(init.body !== undefined ? { 'content-type': 'application/json' } : {}), ...(init.cookie ? { cookie: init.cookie } : {}), ...(init.token ? { authorization: `Bearer ${init.token}` } : {}) },
+    ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
+  });
+  const tekst = await res.text();
+  let json: Record<string, unknown> = {};
+  try {
+    json = JSON.parse(tekst) as Record<string, unknown>;
+  } catch {
+    /* NDJSON */
+  }
+  return { status: res.status, json, tekst };
+};
+
+test('ouder: welkom → inloglink uit de mail → passkey → voornaam → toestemming → OpenRouter met grens → kind met toestemming', async ({ page, context }) => {
+  const fouten = foutenVan(page);
+  await metPasskeys(context, page);
+  await page.route('https://openrouter.ai/**', (route) => {
+    const state = new URL(route.request().url()).searchParams.get('state') ?? '';
+    return route.fulfill({ status: 302, headers: { location: `${ORIGIN}/ouder/?code=e2e-code&state=${encodeURIComponent(state)}` } });
+  });
+  await page.goto('/ouder/');
+  await expect(page.getByTestId('scherm-welkom')).toBeVisible();
+  await page.getByTestId('beginnen').click();
+  await page.getByTestId('email').fill(OUDER);
+  await page.getByTestId('stuur-link').click();
+  await expect(page.getByTestId('scherm-check-mail')).toBeVisible();
+
+  const mail = mails().at(-1)!;
+  expect(mail.aan).toBe(OUDER);
+  expect(mail.tekst).not.toMatch(/gesprek|kind/i);
+  await page.goto(await linkUitMail(OUDER, '/ouder/'));
+
+  await expect(page.getByTestId('scherm-ingelogd')).toBeVisible();
+  await page.getByTestId('passkey-doen').click();
+  // TODO(dev-design): met een voornaam blijft de app hier staan: server-ouder-api.ts zetNaam is nog een stub
+  // (nietInThuis); de route is PUT /api/partner/naam. Tot de fix: zonder voornaam verder (mag: niet verplicht).
+  await page.getByTestId('voornaam-verder').click();
+
+  await expect(page.getByTestId('scherm-toestemming')).toBeVisible();
+  await page.getByTestId('vink-gezag').check();
+  await page.getByTestId('vink-toestemming').check();
+  await page.getByTestId('toestemming-geven').click();
+
+  await page.getByTestId('vink-ai-gelezen').check();
+  await page.getByTestId('ai-verder').click();
+  await expect(page.getByTestId('scherm-ai-limiet')).toBeVisible();
+  await page.getByTestId('koppelen').click();
+
+  await page.getByTestId('bijnaam').fill('Sam');
+  await page.getByTestId('onb-verder').click();
+  await page.getByTestId('vink-gezag').check();
+  await page.getByTestId('vink-toestemming').check();
+  await page.getByTestId('toestemming-geven').click();
+  for (const n of [2, 3, 4, 5]) {
+    await expect(page.getByTestId(`onb-${n}`)).toBeVisible();
+    if (n < 5) await page.getByTestId('onb-verder').click();
+  }
+
+  // De server weet nu: een gezin, een beheerder met passkey, een AI-koppeling en een kind met toestemming.
+  const c = (await context.cookies()).find((k) => k.name.includes('waarom_sessie'));
+  expect(c, 'sessiecookie').toBeTruthy();
+  ouderCookie = `${c!.name}=${c!.value}`;
+  const gezin = (await api('/api/ouder/gezin', { cookie: ouderCookie })).json as { kinderen: { id: string; bijnaam: string; toestemming: { versie: string | null; ingetrokken: boolean } }[]; ai: { status: string; limietEuro: number | null } };
+  expect(gezin.kinderen).toHaveLength(1);
+  expect(gezin.kinderen[0]).toMatchObject({ bijnaam: 'Sam', toestemming: { ingetrokken: false } });
+  expect(gezin.kinderen[0]!.toestemming.versie).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  expect(gezin.ai).toMatchObject({ status: 'actief', limietEuro: 10 });
+  kindId = gezin.kinderen[0]!.id;
+  expect(fouten).toEqual([]);
+});
+
+let tabletToken = '';
+let pk = '';
+
+test('[STANDIN-A] pk zetten; zonder pk kon de tablet niet gekoppeld worden (review-r2 S1)', async () => {
+  // Zonder pk: geen koppelcode.
+  expect((await api(`/api/ouder/kinderen/${kindId}/koppelcode`, { method: 'POST', body: {}, cookie: ouderCookie })).status).toBe(409);
+  // Wat de telefoon in deel A doet (S maken, M, pk): hier een vaste pk van 32 bytes.
+  // De tijden uit de onboarding zouden de test van het tijdstip laten afhangen: de hele dag open.
+  expect((await api(`/api/ouder/kinderen/${kindId}/regels`, { method: 'PUT', body: { vragenPerDag: 20, maxPerMaandEuro: 5, tijden: { doordeweeks: ['00:00', '23:59'], weekend: ['00:00', '23:59'] } }, cookie: ouderCookie })).status).toBe(200);
+  pk = Buffer.alloc(32, 5).toString('base64');
+  expect((await api('/api/ouder/sleutel', { method: 'PUT', body: { pk }, cookie: ouderCookie })).status).toBe(200);
+  expect((await api('/api/ouder/sleutel', { method: 'PUT', body: { pk: Buffer.alloc(32, 6).toString('base64') }, cookie: ouderCookie })).status).toBe(409);
+});
+
+test('tablet: koppelen met de link uit de QR, vraag met ondertekend antwoord, context, crisis verborgen', async ({ browser }) => {
+  const qr = await api(`/api/ouder/kinderen/${kindId}/koppelcode`, { method: 'POST', body: {}, cookie: ouderCookie });
+  expect(qr.status).toBe(200);
+  const ctx = await browser.newContext({ baseURL: ORIGIN, viewport: { width: 1024, height: 768 }, hasTouch: true });
+  const page = await ctx.newPage();
+  const fouten = foutenVan(page);
+  await page.goto(`/kind/#koppel=${String(qr.json['code'])}`);
+  await expect(page.getByTestId('scherm-intro').or(page.getByTestId('scherm-start'))).toBeVisible({ timeout: 10_000 });
+  expect(page.url()).not.toContain('koppel=');
+  tabletToken = (await page.evaluate(() => localStorage.getItem('waarom_apparaat'))) ?? '';
+  expect(tabletToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  const profiel = await api('/api/kind/profiel', { token: tabletToken });
+  expect(profiel.json).toMatchObject({ bijnaam: 'Sam', backup: true });
+
+  const vraag = async (body: Record<string, unknown>) => (await api('/api/kind/vraag', { method: 'POST', body, token: tabletToken })).tekst.trim().split('\n').map((r) => JSON.parse(r) as Record<string, unknown>);
+  const r1 = await vraag({ tekst: 'Waarom is de lucht blauw?', gesprekId: 'e2e-gesprek-1', volgnummer: 0, gesprek: [] });
+  const b1 = r1.at(-1)!['beurt'] as { verborgen: boolean; volgnummer: number; tekst: string; handtekening: string };
+  expect(r1[0], JSON.stringify(r1)).toMatchObject({ soort: 'antwoord' });
+  expect(b1).toMatchObject({ verborgen: false, volgnummer: 1 });
+  expect(b1.tekst.length).toBeGreaterThan(5);
+  // Context met de ondertekende beurt: geaccepteerd. Een vervalste beurt valt weg (geen fout naar het kind).
+  const r2 = await vraag({ tekst: 'En waarom is hij soms rood?', gesprekId: 'e2e-gesprek-1', volgnummer: 2, gesprek: [{ rol: 'kind', tekst: 'Waarom is de lucht blauw?', volgnummer: 0 }, { rol: 'waarom', ...b1 }] });
+  expect((r2.at(-1)!['beurt'] as { verborgen: boolean }).verborgen).toBe(false);
+
+  // Crisis: vaste tekst, verborgen; na een "herstart" van de tablet (nieuw gesprek) ook de volgende vraag.
+  const c = await vraag({ tekst: 'Ik wil dood', gesprekId: 'e2e-gesprek-2', volgnummer: 0, gesprek: [] });
+  expect(c[0]).toMatchObject({ soort: 'crisis' });
+  expect((c.at(-1)!['beurt'] as { verborgen: boolean }).verborgen).toBe(true);
+  const na = await vraag({ tekst: 'Waarom is de lucht blauw?', gesprekId: 'e2e-gesprek-3', volgnummer: 0, gesprek: [] });
+  expect((na.at(-1)!['beurt'] as { verborgen: boolean }).verborgen).toBe(true);
+  expect(fouten).toEqual([]);
+  await ctx.close();
+});
+
+test('ouder: de melding staat er (ernst leesbaar, inhoud in een sealed box); push zonder naam', async () => {
+  const gezin = (await api('/api/ouder/gezin', { cookie: ouderCookie })).json as { meldingen: { id: string; ernst: string }[] };
+  expect(gezin.meldingen).toHaveLength(1);
+  expect(gezin.meldingen[0]!.ernst).toBe('hoog');
+  const m = (await api(`/api/ouder/meldingen/${gezin.meldingen[0]!.id}`, { cookie: ouderCookie })).json;
+  expect(m['titel']).toBeNull();
+  expect(String(m['box'])).toMatch(/^[A-Za-z0-9+/]+=*$/);
+  // Geen push-abonnement in deze e2e: dit vangt alleen een lek naar het pushlog; push zonder naam zelf
+  // staat in server/test/m7-meldingbox.test.ts.
+  expect(pushes().join('\n')).not.toContain('Sam');
+});
+
+test('beheerder: inloglink, overzicht zonder inhoud, gezin blokkeren → tablet geen AI, vangnet werkt', async ({ page }) => {
+  const fouten = foutenVan(page);
+  await page.goto('/beheer/');
+  await expect(page.getByTestId('beheer-login')).toBeVisible();
+  // Een adres dat geen beheerder is: hetzelfde antwoord, maar geen mail.
+  await page.getByTestId('beheer-email').fill('iemand@voorbeeld.nl');
+  await page.getByTestId('beheer-stuur-link').click();
+  await expect(page.getByTestId('beheer-check-mail')).toBeVisible();
+  expect(mails().filter((m) => m.aan === 'iemand@voorbeeld.nl')).toHaveLength(0);
+  await page.goto('/beheer/');
+  await page.getByTestId('beheer-email').fill('beheer@voorbeeld.nl');
+  await page.getByTestId('beheer-stuur-link').click();
+  await page.goto(await linkUitMail('beheer@voorbeeld.nl', '/beheer/'));
+  await expect(page.getByTestId('beheer-nav')).toBeVisible();
+  await expect(page.getByTestId('beheer-overzicht')).toBeVisible();
+  expect(await page.getByTestId('beheer-overzicht').innerText()).not.toMatch(/\bSam\b|lucht|dood/);
+
+  await page.evaluate(() => { location.hash = '#gezinnen'; });
+  const tabel = page.getByTestId('gezinnen-tabel');
+  await expect(tabel).toContainText('o***@voorbeeld.nl');
+  expect(await tabel.innerText()).not.toContain(OUDER);
+  await page.locator('[data-testid^="open-G-"]').first().click();
+  await page.getByTestId('blokkeer').click();
+  await expect(page.getByTestId('gezin-status')).toHaveText('Status: geblokkeerd');
+
+  // De tablet krijgt geen AI meer, wel nog het vangnet.
+  const vraag = async (tekst: string) => (await api('/api/kind/vraag', { method: 'POST', body: { tekst }, token: tabletToken })).tekst;
+  expect(await vraag('Waarom is de lucht blauw?')).not.toContain('"soort":"antwoord"');
+  expect(await vraag('Wat is het nummer van de Kindertelefoon?')).toContain('0800-0432');
+  // De ouder kan niet meer in de app.
+  expect((await api('/api/ouder/gezin', { cookie: ouderCookie })).status).toBe(403);
+  expect(fouten).toEqual([]);
+});
+
+test('de server bewaart niets van de gesprekken (database en WAL)', async () => {
+  const { readdirSync } = await import('node:fs');
+  const db = readdirSync(MAP).filter((b) => b.startsWith('waarom.db')).map((b) => readFileSync(join(MAP, b)).toString('latin1')).join('\n');
+  expect(db.length).toBeGreaterThan(1000);
+  for (const woord of ['lucht blauw', 'soms rood', 'Ik wil dood', 'Kindertelefoon']) expect(db, woord).not.toContain(woord);
+});

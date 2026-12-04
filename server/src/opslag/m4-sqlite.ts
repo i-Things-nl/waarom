@@ -162,7 +162,7 @@ export function maakGesprekken(db: DatabaseSync, gezinId: GezinId, tijd: () => s
 }
 
 export function maakMeldingen(db: DatabaseSync, gezinId: GezinId, tijd: () => string): Meldingen {
-  const kolommen = 'id, kind_id, categorie, ernst, tijd, gesprek_id, samenvatting_versleuteld, terecht, bezorging, bezorgd_op';
+  const kolommen = 'id, kind_id, categorie, ernst, tijd, gesprek_id, samenvatting_versleuteld, terecht, bezorging, bezorgd_op, zorgsignaal';
   const naar = (r: Rij): MeldingRij => ({
     id: t(r, 'id'),
     kindId: t(r, 'kind_id') as KindId,
@@ -174,11 +174,12 @@ export function maakMeldingen(db: DatabaseSync, gezinId: GezinId, tijd: () => st
     terecht: r['terecht'] === null || r['terecht'] === undefined ? null : Number(r['terecht']) === 1,
     bezorging: tn(r, 'bezorging'),
     bezorgdOp: tn(r, 'bezorgd_op'),
+    zorgsignaal: Number(r['zorgsignaal']) === 1,
   });
   return {
     voegToe(m) {
       const id = randomUUID();
-      db.prepare('INSERT INTO melding (id, gezin_id, kind_id, categorie, ernst, tijd, samenvatting_versleuteld, gesprek_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
+      db.prepare('INSERT INTO melding (id, gezin_id, kind_id, categorie, ernst, tijd, samenvatting_versleuteld, gesprek_id, zorgsignaal) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
         id,
         gezinId,
         m.kindId,
@@ -187,6 +188,7 @@ export function maakMeldingen(db: DatabaseSync, gezinId: GezinId, tijd: () => st
         tijd(),
         m.samenvatting,
         m.gesprekId,
+        m.zorgsignaal === true || m.categorie === 'zorgsignaal' ? 1 : 0,
       );
       return id;
     },

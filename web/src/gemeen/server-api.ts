@@ -10,8 +10,28 @@ import { NietGekoppeld } from './api.ts';
 import type { WebSpraakBronnen } from './web-spraak.ts';
 
 const TOKEN_SLEUTEL = 'waarom_apparaat';
-/** Partner (tot M7): de laatste kind-beurten gaan mee; Thuis negeert ze en leest het gesprek uit de eigen database. */
-const KIND_BEURTEN = 4;
+/** Partner (M7 punt 4): hooguit zoveel beurten en tekens gaan mee als context; Thuis negeert ze en leest het gesprek uit de eigen database. */
+const MAX_BEURTEN = 10;
+const MAX_TEKENS = 4000;
+/** Na zoveel stilte begint de server zelf een nieuw gesprek (30 minuten); wij iets eerder. */
+const GESPREK_PAUZE_MS = 25 * 60_000;
+
+/** Een beurt zoals de server hem verwacht. Een Waarom-beurt gaat terug precies zoals ontvangen: aangepast = weg. */
+type Beurt =
+  | { rol: 'kind'; tekst: string; volgnummer: number }
+  | { rol: 'waarom'; tekst: string; volgnummer: number; verborgen: boolean; handtekening: string };
+
+const nieuwGesprekId = (): string => {
+  const b = crypto.getRandomValues(new Uint8Array(12));
+  return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+};
+
+const leesBeurt = (x: unknown): { tekst?: string; verborgen: boolean; volgnummer: number; handtekening: string } | null => {
+  const b = x as { tekst?: unknown; verborgen?: unknown; volgnummer?: unknown; handtekening?: unknown } | null;
+  return b && typeof b.verborgen === 'boolean' && typeof b.volgnummer === 'number' && typeof b.handtekening === 'string'
+    ? { ...(typeof b.tekst === 'string' ? { tekst: b.tekst } : {}), verborgen: b.verborgen, volgnummer: b.volgnummer, handtekening: b.handtekening }
+    : null;
+};
 
 export interface ServerApiOpties {
   basis?: string;
@@ -51,12 +71,48 @@ export function maakServerApi(o: ServerApiOpties = {}): KindApi & { spraak: WebS
   const rauwFetch = o.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
   // Een aanroep met token die 401 of 403 geeft ("niet meer gekoppeld", ingetrokken, geblokkeerd): het token is dood,
   // dus weg ermee; het volgende profiel brengt het kind terug bij het koppelscherm.
+  let verlopen = false; // de server zei: dit token is te oud (401 met verlopen:true)
+  let vernieuwt = false; // een vernieuwing loopt al
+  /** Na 300 dagen vraagt de server (header x-waarom-token: vernieuwen) om een nieuw token. Mislukken mag stil: het oude werkt nog 7 dagen, bij het volgende antwoord proberen we het weer. */
+  const vernieuw = async (oud: string) => {
+    if (vernieuwt) return;
+    vernieuwt = true;
+    try {
+      const r = await rauwFetch(`${basis}/token`, { method: 'POST', headers: { authorization: `Bearer ${oud}`, 'content-type': 'application/json' }, body: '{}' });
+      if (r.ok) {
+        const nieuw = ((await r.json().catch(() => ({}))) as { apparaattoken?: unknown }).apparaattoken;
+        if (typeof nieuw === 'string' && nieuw && opslag.getItem(TOKEN_SLEUTEL) === oud) opslag.setItem(TOKEN_SLEUTEL, nieuw);
+      }
+    } catch {
+      /* stil: volgende keer opnieuw */
+    } finally {
+      vernieuwt = false;
+    }
+  };
   const doeFetch: typeof rauwFetch = async (...a) => {
     const r = await rauwFetch(...a);
-    if ((r.status === 401 || r.status === 403) && new Headers(a[1]?.headers).has('authorization')) opslag.removeItem(TOKEN_SLEUTEL);
+    const auth = new Headers(a[1]?.headers).get('authorization');
+    if ((r.status === 401 || r.status === 403) && auth) {
+      verlopen = r.status === 401 && (await r.clone().json().then((j: unknown) => (j as { verlopen?: unknown } | null)?.verlopen === true, () => false));
+      opslag.removeItem(TOKEN_SLEUTEL);
+    } else if (r.ok && auth && r.headers.get('x-waarom-token') === 'vernieuwen') {
+      void vernieuw(auth.replace(/^Bearer /, ''));
+    }
     return r;
   };
-  const kindBeurten: string[] = [];
+  const nietGekoppeld = () => new NietGekoppeld(verlopen ? 'token-verlopen' : 'geen');
+  // De context van het lopende gesprek staat alleen in het geheugen. Er is op de tablet geen geschiedenisscherm en
+  // niets in IndexedDB; komt dat er (review-r2), dan mag een beurt met `verborgen: true` daar nooit heen.
+  let gesprekId = nieuwGesprekId();
+  let volgnummer = 0; // van de volgende vraag; daarna +2 per beurt (vraag en antwoord)
+  let laatsteActiviteit = Date.now();
+  let context: Beurt[] = [];
+  const kort = (b: Beurt[]): Beurt[] => {
+    const uit = b.slice(-MAX_BEURTEN);
+    let totaal = uit.reduce((som, x) => som + x.tekst.length, 0);
+    while (uit.length > 0 && totaal > MAX_TEKENS) totaal -= uit.shift()!.tekst.length;
+    return uit;
+  };
 
   const token = () => opslag.getItem(TOKEN_SLEUTEL);
   const kop = (extra: Record<string, string> = {}): Record<string, string> => {
@@ -66,9 +122,9 @@ export function maakServerApi(o: ServerApiOpties = {}): KindApi & { spraak: WebS
   const json = (body: unknown) => ({ headers: kop({ 'content-type': 'application/json' }), body: JSON.stringify(body) });
 
   async function profiel(): Promise<KindProfiel> {
-    if (!token()) throw new NietGekoppeld();
+    if (!token()) throw nietGekoppeld();
     const res = await doeFetch(`${basis}/profiel`, { headers: kop() });
-    if (res.status === 401 || res.status === 403) throw new NietGekoppeld();
+    if (res.status === 401 || res.status === 403) throw nietGekoppeld();
     if (!res.ok) throw new Error(`profiel: HTTP ${res.status}`);
     const p = (await res.json()) as KindProfiel;
     // een oudere server stuurt deze velden niet mee: veilige standaard (privé, niets te melden)
@@ -76,15 +132,28 @@ export function maakServerApi(o: ServerApiOpties = {}): KindApi & { spraak: WebS
   }
 
   async function vraag(tekst: string): Promise<VraagUitkomst> {
+    if (Date.now() - laatsteActiviteit > GESPREK_PAUZE_MS) {
+      gesprekId = nieuwGesprekId();
+      volgnummer = 0;
+      context = [];
+    }
+    laatsteActiviteit = Date.now();
+    const mijnNummer = volgnummer;
+    volgnummer += 2;
+    const verstuurd = kort(context);
+    context = kort([...context, { rol: 'kind', tekst, volgnummer: mijnNummer }]);
     let res: Response;
     try {
-      res = await doeFetch(`${basis}/vraag`, { method: 'POST', ...json({ tekst, gesprek: kindBeurten.map((t) => ({ rol: 'kind', tekst: t })) }) });
+      res = await doeFetch(`${basis}/vraag`, { method: 'POST', ...json({ tekst, gesprekId, volgnummer: mijnNummer, gesprek: verstuurd }) });
     } catch {
       return storing();
     }
-    kindBeurten.push(tekst);
-    kindBeurten.splice(0, Math.max(0, kindBeurten.length - KIND_BEURTEN));
     if (!res.ok || !res.body) return storing();
+    /** Wat het kind zag; de server tekent precies die tekst. */
+    const bewaarBeurt = (waarom: string, beurt: unknown) => {
+      const b = leesBeurt(beurt);
+      if (b) context = kort([...context, { rol: 'waarom', tekst: b.tekst ?? waarom, volgnummer: b.volgnummer, verborgen: b.verborgen, handtekening: b.handtekening }]);
+    };
 
     const stroom = regels(res.body);
     let eerste: Regel | undefined;
@@ -95,9 +164,21 @@ export function maakServerApi(o: ServerApiOpties = {}): KindApi & { spraak: WebS
       return storing();
     }
     if (!eerste) return storing();
-    if (eerste['soort'] === 'crisis') return { soort: 'crisis', tekst: typeof eerste['tekst'] === 'string' ? eerste['tekst'] : '' };
+    /** Crisis en vaste teksten: de laatste regel geeft ook hier de beurt (verborgen, met handtekening). */
+    const leesEinde = async (tekstKind: string) => {
+      try {
+        for await (const r of stroom) if (r['einde'] === true) bewaarBeurt(tekstKind, r['beurt']);
+      } catch {
+        /* stil: dan telt deze beurt niet mee als context */
+      }
+    };
+    if (eerste['soort'] === 'crisis') {
+      const t = typeof eerste['tekst'] === 'string' ? eerste['tekst'] : '';
+      void leesEinde(t);
+      return { soort: 'crisis', tekst: t };
+    }
     if (eerste['soort'] === 'vast') {
-      void stroom.return(undefined);
+      void leesEinde(typeof eerste['tekst'] === 'string' ? eerste['tekst'] : '');
       return {
         soort: 'vast',
         reden: eerste['reden'] as Extract<VraagUitkomst, { soort: 'vast' }>['reden'],
@@ -116,11 +197,15 @@ export function maakServerApi(o: ServerApiOpties = {}): KindApi & { spraak: WebS
     // Een meta die niemand afwacht mag geen "unhandled rejection" geven.
     meta.catch(() => undefined);
 
+    const gezien: string[] = [];
     async function* zinnen(): AsyncGenerator<string> {
       try {
         for await (const r of stroom) {
-          if (typeof r['zin'] === 'string') yield r['zin'];
-          else if (r['meta'] && typeof r['meta'] === 'object') metaKlaar(r['meta'] as AntwoordMeta);
+          if (typeof r['zin'] === 'string') {
+            gezien.push(r['zin']);
+            yield r['zin'];
+          } else if (r['meta'] && typeof r['meta'] === 'object') metaKlaar(r['meta'] as AntwoordMeta);
+          else if (r['einde'] === true) bewaarBeurt(gezien.join(' '), r['beurt']);
         }
       } finally {
         metaMis(new Error('geen meta'));

@@ -627,7 +627,7 @@ export function kindRoutes({
               ? verzegelMelding(pk, meldingBoxInhoud({ categorie: r.melding.categorie, ernst: r.melding.ernst, tekst: r.melding.tekst, gesprekstip: r.melding.gesprekstip }))
               : null;
           const categorie = opslag.modus === 'partner' ? VERZEGELD : r.melding.categorie;
-          const meldingId = g.meldingen.voegToe({ kindId: kind.id, categorie, ernst: r.melding.ernst, gesprekId: uitDb?.gesprekId ?? null, samenvatting });
+          const meldingId = g.meldingen.voegToe({ kindId: kind.id, categorie, ernst: r.melding.ernst, gesprekId: uitDb?.gesprekId ?? null, samenvatting, zorgsignaal: r.melding.categorie === 'zorgsignaal' });
           // Hoog: meteen push (en e-mail als terugval); los van het antwoord aan het kind.
           bezorger?.nieuweMelding(g.gezinId, meldingId).catch(() => logger.fout('bezorgen melding mislukt', {}));
         }

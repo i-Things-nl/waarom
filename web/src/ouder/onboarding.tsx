@@ -1,5 +1,5 @@
 import type { JSX } from 'preact';
-import { PRIVACY_VERSIE, PrivacyPagina, type PrivacyKeuze } from './privacy.tsx';
+import { PRIVACY_VERSIE, PrivacyPagina, privacyVersie, type PrivacyKeuze } from './privacy.tsx';
 import { useEffect, useState } from 'preact/hooks';
 import type { Leeftijdsgroep } from '../gemeen/api.ts';
 import type { NieuwKind, OuderApi } from '../gemeen/ouder-api.ts';
@@ -31,7 +31,7 @@ export function Toestemming(p: { api: OuderApi; onKlaar: () => void; aanbieder?:
   const geef = () => {
     zetBezig(true);
     zetFout(null);
-    p.api.geefToestemming(PRIVACY_VERSIE).then(p.onKlaar, (e: unknown) => {
+    p.api.geefToestemming(privacyVersie(Boolean(p.aanbieder))).then(p.onKlaar, (e: unknown) => {
       zetBezig(false);
       zetFout(e instanceof Error && e.message ? e.message : 'Dat lukte niet. Probeer het nog eens.');
     });
@@ -47,7 +47,7 @@ export function Toestemming(p: { api: OuderApi; onKlaar: () => void; aanbieder?:
         {' · '}
         <a href="#privacy-kind" data-testid="lees-privacy-kind" onClick={(e) => { e.preventDefault(); zetLees('kind'); }}>{kindNaam ? `Privacyverklaring voor ${kindNaam} (in kindertaal)` : 'Voor je kind, in kindertaal'}</a>
         <br />
-        <span class="klein" data-testid="privacy-versie">versie {PRIVACY_VERSIE}</span>
+        <span class="klein" data-testid="privacy-versie">versie {privacyVersie(Boolean(p.aanbieder))}</span>
       </p>
       <label class="schakel">
         <input type="checkbox" checked={gezag} onChange={(e) => zetGezag(e.currentTarget.checked)} data-testid="vink-gezag" />
@@ -114,7 +114,7 @@ export function AiLimiet(p: { api: OuderApi; onKlaar: () => void; onTerug: () =>
     zetLimiet(w);
     zetZonder(false);
   };
-  const [fout, zetFout] = useState(false);
+  const [fout, zetFout] = useState<string | null>(null);
   // Na de redirect naar OpenRouter lost koppelAi() niet op. Komt de ouder met de terugknop terug (bfcache), dan staat
   // de knop nog op "bezig": hier maken we hem weer vrij.
   useEffect(() => {
@@ -126,10 +126,11 @@ export function AiLimiet(p: { api: OuderApi; onKlaar: () => void; onTerug: () =>
   }, []);
   const koppel = (eur: number | null) => {
     zetBezig(true);
-    zetFout(false);
-    p.api.koppelAi({ limietEuro: eur, vervalMaanden: verval }).then(p.onKlaar, () => {
+    zetFout(null);
+    p.api.koppelAi({ limietEuro: eur, vervalMaanden: verval }).then(p.onKlaar, (e: unknown) => {
       zetBezig(false);
-      zetFout(true);
+      // De server zegt zelf wat er is, bijvoorbeeld "Koppelen met OpenRouter staat op deze server uit. Vraag de beheerder."
+      zetFout(e instanceof Error && e.message ? e.message : 'Koppelen is niet gelukt. Probeer het nog eens.');
     });
   };
   return (
@@ -165,7 +166,7 @@ export function AiLimiet(p: { api: OuderApi; onKlaar: () => void; onTerug: () =>
         <button type="button" class="hoofdknop" data-testid="koppelen" disabled={bezig || (limiet === 'geen' && !zonder)} onClick={() => koppel(limiet === 'geen' ? null : limiet)}>
           Koppelen
         </button>
-        {fout && <p class="klein" role="alert" data-testid="koppel-fout" style={{ color: 'var(--o-fout, #b3261e)' }}>Koppelen is niet gelukt. Probeer het nog eens.</p>}
+        {fout && <p class="klein" role="alert" data-testid="koppel-fout" style={{ color: 'var(--o-fout, #b3261e)' }}>{fout}</p>}
       </div>
     </div>
   );
