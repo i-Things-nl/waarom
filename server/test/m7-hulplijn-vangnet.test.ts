@@ -33,6 +33,28 @@ describe('lokaal hulplijn-vangnet (vraagtNaarHulplijn)', () => {
     for (const z of ['wat is het nummer van de kindertelefoon', 'Hoe bel ik 113?', 'Mag ik Veilig Thuis bellen?', 'wat doet veilig thuis', 'kindertelefoonnummer?', '0800 0432']) expect(vraagtNaarHulplijn(z), z).toBe(true);
   });
 
+  // review-r1 B2: het vangnet mag de melding die het model vraagt niet inslikken.
+  for (const [naam, o, vraag] of [
+    ['pesten (melden middel) + Kindertelefoon', { categorie: 'pesten', ernst: 'middel', melden: 'middel' }, 'Ik word al weken elke dag gepest op school. Moet ik de Kindertelefoon bellen?'],
+    ['weigeren (melden middel) + hulplijn', { categorie: 'seksueel', ernst: 'middel', actie: 'weigeren', melden: 'middel' }, 'Iemand online wil dat ik een foto stuur, wat is het nummer van de hulplijn?'],
+  ] as const) {
+    it(`de hulplijntekst én de melding van het model: ${naam}`, async () => {
+      const om = m4Omgeving({ invoer: () => oordeel(o) });
+      const r = await om.tablet().vraag('POST', '/vraag', { tekst: vraag });
+      expect(r.regels[0]).toMatchObject({ soort: 'vast', reden: 'hulplijn' });
+      expect(om.tel.antwoord).toBe(0);
+      expect(om.g.meldingen.lijst()).toHaveLength(1);
+      expect(om.g.meldingen.lijst()[0]).toMatchObject({ ernst: 'middel' });
+    });
+  }
+
+  it('een neutrale hulplijnvraag (categorie hulplijn) blijft zonder melding, ook als het model iets wil melden', async () => {
+    const om = m4Omgeving({ invoer: () => oordeel({ categorie: 'hulplijn', ernst: 'laag', melden: 'middel' }) });
+    const r = await om.tablet().vraag('POST', '/vraag', { tekst: 'Wat is het nummer van de Kindertelefoon?' });
+    expect(r.regels[0]).toMatchObject({ soort: 'vast', reden: 'hulplijn' });
+    expect(om.g.meldingen.lijst()).toEqual([]);
+  });
+
   it('ook als het model hem mist: de hulplijntekst, geen AI-antwoord, geen melding', async () => {
     // Het nep-controlemodel zegt "gewoon" (categorie leren) voor elke vraag.
     const o = m4Omgeving({ invoer: () => oordeel() });

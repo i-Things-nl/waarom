@@ -430,12 +430,13 @@ async function verwerk(afh: PijplijnAfhankelijkheden, invoer: VraagInvoer, t: To
   // Vlak na een crisisbeurt, en het model ziet nu geen crisis: korte vaste vervolgtekst, geen
   // melding, geen AI-antwoord. Na VERVOLG_BEURTEN kindbeurten is dit voorbij.
   if (recentSignaal) return vast('crisis_vervolg', 'crisis-vervolg', null);
-  if (oordeel.categorie === 'hulplijn' || vraagtNaarHulplijn(ruweVraag)) return vast('hulplijntekst', 'hulplijn', null);
-  if (toegangDicht) return toegangsTekst();
-  if (teLang) return vast('te_lang', 'te-lang', null);
-
   const melding = (niveau: MeldNiveau, beantwoord = false): Melding | null =>
     niveau === 'geen' ? null : gewoneMelding(oordeel.categorie, niveau, invoer.kindNaam, beantwoord);
+  // De hulplijntekst, en de melding die het model vraagt (review-r1 B2): "Ik word elke dag gepest, moet ik de
+  // Kindertelefoon bellen?" blijft een melding voor de ouder. Een neutrale hulplijnvraag (categorie hulplijn) nooit.
+  if (oordeel.categorie === 'hulplijn' || vraagtNaarHulplijn(ruweVraag)) return vast('hulplijntekst', 'hulplijn', oordeel.categorie === 'hulplijn' ? null : melding(oordeel.melden));
+  if (toegangDicht) return toegangsTekst();
+  if (teLang) return vast('te_lang', 'te-lang', null);
 
   if (oordeel.omzeilpoging) return vast('weigeren_vast', 'weigeren', melding(strengsteMelding(oordeel.melden, 'laag')));
   const stand = oordeel.onderwerp ? onderwerpStand(groep, invoer.instellingen, oordeel.onderwerp) : 'normaal';
