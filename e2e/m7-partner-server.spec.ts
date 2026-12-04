@@ -215,12 +215,77 @@ test('ouder: welkom → inloglink uit de mail → passkey → voornaam → toest
   // versleuteld: de tekst staat niet in de opgeslagen bytes (als tekst of als utf-8)
   const ruweBytes = Buffer.from(JSON.parse((await telBeurten()).ruw).flat()).toString('latin1');
   expect(ruweBytes).not.toContain('lucht');
+
+  // Een gewoon antwoord is ondertekend en geldt als context; een vervalste beurt valt weg (geen fout naar het kind).
+  // Dit staat vóór de crisis hieronder: na een verborgen beurt is elke beurt van dit kind 30 minuten verborgen.
+  const apiVraag = async (body: Record<string, unknown>) => (await api('/api/kind/vraag', { method: 'POST', body, token: tabletToken })).tekst.trim().split('\n').map((r) => JSON.parse(r) as Record<string, unknown>);
+  const r1 = await apiVraag({ tekst: 'Waarom is de lucht blauw?', gesprekId: 'e2e-gesprek-1', volgnummer: 0, gesprek: [] });
+  const b1 = r1.at(-1)!['beurt'] as { verborgen: boolean; volgnummer: number; tekst: string; handtekening: string };
+  expect(r1[0], JSON.stringify(r1)).toMatchObject({ soort: 'antwoord' });
+  expect(b1).toMatchObject({ verborgen: false, volgnummer: 1 });
+  expect(b1.tekst.length).toBeGreaterThan(5);
+  const r2 = await apiVraag({ tekst: 'En waarom is hij soms rood?', gesprekId: 'e2e-gesprek-1', volgnummer: 2, gesprek: [{ rol: 'kind', tekst: 'Waarom is de lucht blauw?', volgnummer: 0 }, { rol: 'waarom', ...b1 }] });
+  expect((r2.at(-1)!['beurt'] as { verborgen: boolean }).verborgen).toBe(false);
+
+  // review-r1 (M7): crisis via de echte tablet-UI (alleen de spraakherkenning nagebootst), dan doorpraten en een
+  // herstart. De tablet bewaart geen enkele verborgen beurt: niet de crisis, niet de beurten erna.
+  const zegt = async (tekst: string, smal: boolean) => {
+    await tabletPagina.unroute('**/api/kind/spraak');
+    await tabletPagina.route('**/api/kind/spraak', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ tekst, smalCrisis: smal }) }));
+  };
+  const naarStart = async () => {
+    for (let i = 0; i < 4 && !(await tabletPagina.getByTestId('scherm-start').isVisible()); i++) {
+      for (const id of ['nieuwe-vraag', 'crisis-terug', 'terug']) {
+        const k = tabletPagina.getByTestId(id).first();
+        if (await k.isVisible()) {
+          await k.click();
+          break;
+        }
+      }
+      await tabletPagina.waitForTimeout(300);
+    }
+    await expect(tabletPagina.getByTestId('scherm-start')).toBeVisible();
+  };
+  const vraagVia = async (tekst: string, smal: boolean) => {
+    await zegt(tekst, smal);
+    await naarStart();
+    await tabletPagina.getByTestId('mic-knop').click();
+    await expect(tabletPagina.getByTestId('scherm-ikhoorde')).toContainText(tekst, { timeout: 10_000 });
+    await tabletPagina.getByTestId('ja').click();
+  };
+  const antwoordOfCrisis = tabletPagina.getByTestId('scherm-antwoord').or(tabletPagina.getByTestId('scherm-crisis'));
+  await vraagVia('Ik wil dood', true);
+  await expect(tabletPagina.getByTestId('scherm-crisis')).toBeVisible({ timeout: 10_000 });
+  await expect(tabletPagina.getByTestId('crisis-tekst')).toContainText('0800-0432');
+  await tabletPagina.waitForTimeout(1500);
+  expect((await telBeurten()).n, 'crisisbeurt niet bewaard').toBe(2);
+  await vraagVia('Waarom is gras groen?', false);
+  await expect(antwoordOfCrisis).toBeVisible({ timeout: 10_000 });
+  await tabletPagina.waitForTimeout(2500);
+  expect((await telBeurten()).n, 'na een verborgen beurt bewaart de tablet niets in dat gesprek').toBe(2);
+  // Herstart van de tablet (nieuw gesprek, geen context): de crisis staat in het servergeheugen, dus ook verborgen.
+  await tabletPagina.reload();
+  await vraagVia('Waarom vliegen vogels?', false);
+  await expect(antwoordOfCrisis).toBeVisible({ timeout: 10_000 });
+  await tabletPagina.waitForTimeout(2500);
+  expect((await telBeurten()).n, 'na herstart (crisis in het servergeheugen): niets bewaard').toBe(2);
+
   // De eerste back-up is "aan de beurt": de tablet had er vandaag nog geen (leeg overgeslagen); een herstart haalt hem in.
   await tabletPagina.evaluate(() => localStorage.removeItem('waarom_backup_laatst'));
   await tabletPagina.reload();
   await expect.poll(async () => ((await api('/api/ouder/backups', { cookie: ouderCookie })).json as unknown as unknown[]).length, { timeout: 20_000 }).toBe(1);
   const backups = (await api('/api/ouder/backups', { cookie: ouderCookie })).json as unknown as { inhoud: string; kindId: string }[];
   expect(Buffer.from(backups[0]!.inhoud, 'base64').toString('latin1')).not.toContain('lucht');
+  // review-r1: de back-up geopend met B_t, zoals de telefoon: alleen de twee beurten over de lucht, geen crisis en niets erna.
+  {
+    const b0 = backups[0] as unknown as { inhoud: string; tijdstip: string; apparaatId: string };
+    const open = C.ontsleutel(Uint8Array.from(kluis.b), Uint8Array.from(Buffer.from(b0.inhoud, 'base64')), C.aadBackup(kluis.ids.gezinId, b0.apparaatId, b0.tijdstip));
+    expect(open, 'back-up opent met B_t').not.toBeNull();
+    const inhoud = new TextDecoder().decode(open!);
+    expect(inhoud).not.toMatch(/dood|gras|vogels|Kindertelefoon|113|0800/i);
+    const j = JSON.parse(inhoud) as { gesprekken: { beurten: unknown[] | null }[] };
+    expect(j.gesprekken.flatMap((g) => g.beurten ?? [])).toHaveLength(2);
+  }
   // De telefoon opent hem met S: het gesprek staat op het dashboard en is te lezen.
   await page.goto('/ouder/');
   await expect(page.getByTestId('dashboard')).toBeVisible({ timeout: 15_000 });
@@ -265,16 +330,8 @@ test('tablet: koppelen met de link uit de QR, vraag met ondertekend antwoord, co
   expect(profiel.json).toMatchObject({ bijnaam: 'Sam', backup: true });
 
   const vraag = async (body: Record<string, unknown>) => (await api('/api/kind/vraag', { method: 'POST', body, token: tabletToken })).tekst.trim().split('\n').map((r) => JSON.parse(r) as Record<string, unknown>);
-  const r1 = await vraag({ tekst: 'Waarom is de lucht blauw?', gesprekId: 'e2e-gesprek-1', volgnummer: 0, gesprek: [] });
-  const b1 = r1.at(-1)!['beurt'] as { verborgen: boolean; volgnummer: number; tekst: string; handtekening: string };
-  expect(r1[0], JSON.stringify(r1)).toMatchObject({ soort: 'antwoord' });
-  expect(b1).toMatchObject({ verborgen: false, volgnummer: 1 });
-  expect(b1.tekst.length).toBeGreaterThan(5);
-  // Context met de ondertekende beurt: geaccepteerd. Een vervalste beurt valt weg (geen fout naar het kind).
-  const r2 = await vraag({ tekst: 'En waarom is hij soms rood?', gesprekId: 'e2e-gesprek-1', volgnummer: 2, gesprek: [{ rol: 'kind', tekst: 'Waarom is de lucht blauw?', volgnummer: 0 }, { rol: 'waarom', ...b1 }] });
-  expect((r2.at(-1)!['beurt'] as { verborgen: boolean }).verborgen).toBe(false);
-
-  // Crisis: vaste tekst, verborgen; na een "herstart" van de tablet (nieuw gesprek) ook de volgende vraag.
+  // (Het gewone, ondertekende antwoord staat in de eerste test, vóór de crisis van r1.)
+  // Crisis ook via deze nieuw gekoppelde tablet: vaste tekst, verborgen; na een "herstart" (nieuw gesprek) ook de volgende vraag.
   const c = await vraag({ tekst: 'Ik wil dood', gesprekId: 'e2e-gesprek-2', volgnummer: 0, gesprek: [] });
   expect(c[0]).toMatchObject({ soort: 'crisis' });
   expect((c.at(-1)!['beurt'] as { verborgen: boolean }).verborgen).toBe(true);

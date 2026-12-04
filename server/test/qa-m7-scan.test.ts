@@ -97,7 +97,9 @@ describe('M7 punt 5: scan van database, WAL en logs', () => {
     expect(alles().includes(Buffer.alloc(90, 4).toString('latin1'))).toBe(true);
     // Geen gespreks-, bericht- of herstelkaarttabellen in partnermodus; de tabel `herstelcode` (login-herstel Thuis) blijft leeg.
     const dump = JSON.parse(w.dump(A.gezinId)) as Record<string, unknown[]>;
-    expect(Object.keys(dump).filter((t) => /gesprek|bericht|beurt|transcript|chat|herstelkaart/i.test(t)), Object.keys(dump).join(',')).toEqual([]);
+    // `beveiliging_gebeurtenis` (review-r2 B1, migratie 0017) heeft alleen soort (inloglink/koppeling) en tijd: "ge-beurt-enis", geen beurt.
+    const zonderInhoud = new Set(['beveiliging_gebeurtenis']);
+    expect(Object.keys(dump).filter((t) => !zonderInhoud.has(t) && /gesprek|bericht|beurt|transcript|chat|herstelkaart/i.test(t)), Object.keys(dump).join(',')).toEqual([]);
     expect(dump['herstelcode'], 'herstelcode-rijen in partnermodus').toEqual([]);
   });
 
