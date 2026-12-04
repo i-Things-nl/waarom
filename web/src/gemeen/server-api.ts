@@ -26,9 +26,11 @@ const nieuwGesprekId = (): string => {
   return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 };
 
-const leesBeurt = (x: unknown): { verborgen: boolean; volgnummer: number; handtekening: string } | null => {
-  const b = x as { verborgen?: unknown; volgnummer?: unknown; handtekening?: unknown } | null;
-  return b && typeof b.verborgen === 'boolean' && typeof b.volgnummer === 'number' && typeof b.handtekening === 'string' ? { verborgen: b.verborgen, volgnummer: b.volgnummer, handtekening: b.handtekening } : null;
+const leesBeurt = (x: unknown): { tekst?: string; verborgen: boolean; volgnummer: number; handtekening: string } | null => {
+  const b = x as { tekst?: unknown; verborgen?: unknown; volgnummer?: unknown; handtekening?: unknown } | null;
+  return b && typeof b.verborgen === 'boolean' && typeof b.volgnummer === 'number' && typeof b.handtekening === 'string'
+    ? { ...(typeof b.tekst === 'string' ? { tekst: b.tekst } : {}), verborgen: b.verborgen, volgnummer: b.volgnummer, handtekening: b.handtekening }
+    : null;
 };
 
 export interface ServerApiOpties {
@@ -150,7 +152,7 @@ export function maakServerApi(o: ServerApiOpties = {}): KindApi & { spraak: WebS
     /** Wat het kind zag; de server tekent precies die tekst. */
     const bewaarBeurt = (waarom: string, beurt: unknown) => {
       const b = leesBeurt(beurt);
-      if (b) context = kort([...context, { rol: 'waarom', tekst: waarom, volgnummer: b.volgnummer, verborgen: b.verborgen, handtekening: b.handtekening }]);
+      if (b) context = kort([...context, { rol: 'waarom', tekst: b.tekst ?? waarom, volgnummer: b.volgnummer, verborgen: b.verborgen, handtekening: b.handtekening }]);
     };
 
     const stroom = regels(res.body);

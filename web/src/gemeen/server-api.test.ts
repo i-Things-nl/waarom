@@ -76,7 +76,7 @@ describe('server-api: apparaattoken', () => {
           { zin: 'De lucht is blauw.' },
           { zin: 'Dat komt door het licht.' },
           { meta: {} },
-          { einde: true, gebruikt: 1, totaal: 5, beurt: { verborgen: n === 2, volgnummer: n + 1, handtekening: `h${n}` } },
+          { einde: true, gebruikt: 1, totaal: 5, beurt: { tekst: 'De lucht is blauw. Dat komt door het licht!', verborgen: n === 2, volgnummer: n + 1, handtekening: `h${n}` } },
         ]);
       },
     });
@@ -89,7 +89,7 @@ describe('server-api: apparaattoken', () => {
     expect(bodies[1]).toMatchObject({ volgnummer: 2, gesprekId: bodies[0]?.['gesprekId'] });
     expect(bodies[1]?.['gesprek']).toEqual([
       { rol: 'kind', tekst: 'Waarom is de lucht blauw?', volgnummer: 0 },
-      { rol: 'waarom', tekst: 'De lucht is blauw. Dat komt door het licht.', volgnummer: 1, verborgen: false, handtekening: 'h0' },
+      { rol: 'waarom', tekst: 'De lucht is blauw. Dat komt door het licht!', volgnummer: 1, verborgen: false, handtekening: 'h0' },
     ]);
   });
 });
