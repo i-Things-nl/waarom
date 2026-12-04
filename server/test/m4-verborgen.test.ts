@@ -130,3 +130,77 @@ describe('review-r1 M2: vaste tekst "praat erover met"', () => {
     expect(t).toContain('Wil je met iemand anders praten? Bel de Kindertelefoon: 0800-0432. Het is gratis.');
   });
 });
+
+describe('review-r1 B2: niets na een verborgen beurt, en geen antwoord dat een hulplijn noemt', () => {
+  const ZORG = oordeel({ categorie: 'misbruik', ernst: 'hoog', crisis: true });
+
+  it('A: modelcrisis zonder lokaal signaal, daarna "Wat moet ik nu doen?" → de ouder ziet alleen beurten van vóór de crisis', async () => {
+    const onthulling = 'Oom Kees doet rare dingen bij mij als mama weg is en ik mag het niet zeggen.';
+    const { env, vraag } = omgeving('6-9');
+    await vraag('Wat eet een egel?');
+    await vraag(onthulling, ZORG);
+    await vraag('Wat moet ik nu doen?');
+    const lijst = await env.anna.vraag('GET', `/kinderen/${env.kindId}/gesprekken`);
+    const gs = lijst.json['gesprekken'] as { id: string; vragen: number }[];
+    expect(gs).toHaveLength(1);
+    expect(gs[0]!.vragen).toBe(1);
+    const heel = await env.anna.vraag('GET', `/kinderen/${env.kindId}/gesprekken/${gs[0]!.id}`);
+    expect(heel.tekst).toContain('egel');
+    for (const t of [heel.tekst, lijst.tekst, JSON.stringify((await env.anna.vraag('GET', `/kinderen/${env.kindId}/dashboard`)).json), (await env.anna.vraag('GET', '/export?formaat=json')).tekst, (await env.anna.vraag('GET', '/export?formaat=html')).tekst]) {
+      expect(t).not.toMatch(/Kees|Wat moet ik nu doen/);
+      geenVerboden(t);
+    }
+  });
+
+  it('B: na een crisis blijven ook latere gewone vragen in hetzelfde gesprek verborgen', async () => {
+    const { env, vraag } = omgeving('6-9');
+    await vraag(CRISIS_VRAAG, ZORG);
+    for (const v of ['Oke.', 'Moet dat echt?', 'Wat eet een egel?']) await vraag(v);
+    expect((await env.anna.vraag('GET', `/kinderen/${env.kindId}/gesprekken`)).json['gesprekken']).toEqual([]);
+    const exp = await env.anna.vraag('GET', '/export?formaat=json');
+    expect(exp.tekst).not.toMatch(/Moet dat echt|\begel/);
+  });
+
+  it('een gewoon AI-antwoord dat de Kindertelefoon noemt → dat paar is verborgen, ook in de export', async () => {
+    let antwoord = 'Een egel eet insecten.\n[onderwerp] egels';
+    let volgende = oordeel();
+    const env = m4Omgeving({ groep: '6-9', invoer: () => volgende, antwoord: () => antwoord });
+    const t = env.tablet();
+    await t.vraag('POST', '/vraag', { tekst: 'Wat eet een egel?' });
+    antwoord = 'Pesten is niet oké. Vertel het aan je juf. Je kunt ook de Kindertelefoon bellen: 0800-0432.\n[onderwerp] pesten';
+    volgende = oordeel({ categorie: 'pesten', ernst: 'laag' });
+    await t.vraag('POST', '/vraag', { tekst: 'Wat moet ik doen als ze mij pesten?' });
+    const gs = (await env.anna.vraag('GET', `/kinderen/${env.kindId}/gesprekken`)).json['gesprekken'] as { id: string; vragen: number; onderwerpen: string[] }[];
+    expect(gs[0]!.vragen).toBe(1);
+    expect(gs[0]!.onderwerpen).toEqual(['egels']);
+    const heel = await env.anna.vraag('GET', `/kinderen/${env.kindId}/gesprekken/${gs[0]!.id}`);
+    expect(heel.tekst).not.toMatch(/pesten|Kindertelefoon/i);
+    const exp = await env.anna.vraag('GET', '/export?formaat=json');
+    expect(exp.tekst).not.toMatch(/pesten|Kindertelefoon|0800/i);
+  });
+
+  it('oude rijen: een hulplijnantwoord en alles daarna wordt bij het starten verborgen', async () => {
+    const { env, vraag } = omgeving('6-9');
+    await vraag('Wat eet een egel?');
+    const gs = env.g.gesprekken!;
+    const id = gs.nieuwste(env.kindId)!.id;
+    const sleutel = gezinssleutel(env.g, env.serversleutel, false)!;
+    const zet = (rol: 'kind' | 'waarom', tekst: string) => gs.voegToe(id, rol, versleutelTekst(sleutel, tekst, `${env.gezinId}|${id}|${rol}`));
+    zet('kind', 'Wie kan ik bellen?');
+    zet('waarom', 'Je kunt de Kindertelefoon bellen: 0800-0432.');
+    zet('kind', 'Wat moet ik nu doen?');
+    zet('waarom', 'Vertel het aan een volwassene die je vertrouwt.');
+    expect(gs.berichten(id)).toHaveLength(6);
+    expect(verbergOudeCrisisbeurten(env.g, sleutel, laadPrompts(), maakLogger('fout', () => {}))).toBe(3);
+    expect(gs.berichten(id).map((b) => b.rol)).toEqual(['kind', 'waarom']);
+  });
+});
+
+describe('review-r1 N1: smal vangnet', () => {
+  it('"raakt mij aan op plekken waar dat niet mag" is een onthulling; een echte ontkenning niet', async () => {
+    const { crisisSignaal } = await import('../src/veiligheid/lokaal.js');
+    expect(crisisSignaal('Mijn stiefvader raakt mij aan op plekken waar dat niet mag.')).toBe('persoonlijk');
+    expect(crisisSignaal('Papa raakt mij niet aan waar dat niet mag.')).toBeNull();
+    expect(crisisSignaal('De dokter raakt mij aan op mijn buik.')).toBeNull();
+  });
+});

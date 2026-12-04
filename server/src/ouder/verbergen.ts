@@ -8,6 +8,7 @@ import type { Prompts } from '../ai/prompts.js';
 import { ontsleutelTekst } from '../kluis.js';
 import type { Logger } from '../logger.js';
 import type { GezinOpslag } from '../opslag/types.js';
+import { noemtHulplijn } from './hulplijn.js';
 import { vasteTekst } from '../veiligheid/pijplijn.js';
 
 const IDS = ['crisis', 'crisis-3-6', 'crisis-vervolg', 'hulplijn'] as const;
@@ -33,11 +34,13 @@ export function verbergOudeCrisisbeurten(g: GezinOpslag, sleutel: Uint8Array, pr
     } catch {
       continue;
     }
-    if (vast.has(tekst)) {
+    if (vast.has(tekst) || noemtHulplijn(tekst)) {
       gs.verbergPaar(b.id);
       aantal++;
     }
   }
-  if (aantal > 0) logger.info('oude crisis- en hulplijnbeurten verborgen voor ouders', { aantal });
-  return aantal;
+  // Review-r1 B2: alles daarna in hetzelfde gesprek ook (het antwoordmodel had de onthulling als context).
+  const daarna = gs.verbergNaEersteVerborgen();
+  if (aantal + daarna > 0) logger.info('oude crisis- en hulplijnbeurten verborgen voor ouders', { aantal, daarna });
+  return aantal + daarna;
 }

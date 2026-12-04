@@ -19,6 +19,7 @@
  *   4. `{einde, gebruikt, totaal}`.
  * Na TOTALE_DEADLINE_MS stopt de stroom met de storingstekst, ook als de pijplijn nog loopt.
  */
+import { noemtHulplijn } from '../ouder/hulplijn.js';
 import { randomBytes } from 'node:crypto';
 import { Hono, type Context } from 'hono';
 import { AiFout } from '../ai/types.js';
@@ -454,9 +455,12 @@ export function kindRoutes({
     const getoond: string[] = [];
     let opgeslagen = false;
     // `verborgen`: crisis- en hulplijnbeurten, nooit zichtbaar voor ouders (review-r1 B1).
-    const bewaarBeurt = (antwoord: string, verborgen = false) => {
+    // Review-r1 B2: ook verborgen (a) alles na een verborgen beurt in hetzelfde gesprek (het antwoordmodel
+    // had de onthulling als context) en (b) elk antwoord dat een hulplijn noemt.
+    const bewaarBeurt = (antwoord: string, verborgenGedrag = false) => {
       if (opgeslagen || !uitDb || !sleutel || !g.gesprekken) return;
       opgeslagen = true;
+      const verborgen = verborgenGedrag || noemtHulplijn(antwoord) || g.gesprekken.heeftVerborgen(uitDb.gesprekId);
       g.gesprekken.voegToe(uitDb.gesprekId, 'kind', versleutelTekst(sleutel, tekst, `${g.gezinId}|${uitDb.gesprekId}|kind`), verborgen);
       g.gesprekken.voegToe(uitDb.gesprekId, 'waarom', versleutelTekst(sleutel, antwoord, `${g.gezinId}|${uitDb.gesprekId}|waarom`), verborgen);
     };
