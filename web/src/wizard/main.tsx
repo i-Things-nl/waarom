@@ -6,7 +6,7 @@ import { WizardApp, type WizardScherm } from './WizardApp.tsx';
 
 // Tot de echte server (M5) er is: nep-API's, gestuurd met queryparameters:
 //   ?stap=https|passkey|herstel-uitleg|toestemming|ai-uitleg|kind|backup|klaar  begin midden in de wizard
-//   ?funnel=ok|fout|herstelt|wacht|login|blok     ?passkey=niet|annuleer     ?terugzet=kapot     ?backup=fout
+//   ?funnel=ok|fout|herstelt|wacht|login|blok|goedkeuren|https-uit     ?passkey=niet|annuleer     ?terugzet=kapot     ?backup=fout
 //   ?pauze=0   geen vertraging        ?alleenbackup=1   alleen de back-uppagina (instellingen na de installatie)
 const q = new URLSearchParams(location.search);
 const STAPPEN: WizardScherm[] = ['https', 'passkey', 'herstel-uitleg', 'toestemming', 'ai-uitleg', 'kind', 'backup', 'klaar'];
@@ -14,7 +14,7 @@ const stap = STAPPEN.find((s) => s === q.get('stap'));
 
 const w: Partial<NepWizardOpties> = {};
 const funnel = q.get('funnel');
-if (funnel === 'ok' || funnel === 'fout' || funnel === 'herstelt' || funnel === 'wacht' || funnel === 'login' || funnel === 'blok') w.funnel = funnel;
+if (funnel === 'ok' || funnel === 'fout' || funnel === 'herstelt' || funnel === 'wacht' || funnel === 'login' || funnel === 'blok' || funnel === 'goedkeuren' || funnel === 'https-uit') w.funnel = funnel;
 const passkey = q.get('passkey');
 if (passkey === 'niet' || passkey === 'annuleer') w.passkey = passkey;
 if (q.get('terugzet') === 'kapot') w.terugzet = 'kapot';

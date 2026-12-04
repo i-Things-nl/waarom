@@ -3,6 +3,8 @@ import { NIET_VERSTUURD } from './meldingen.tsx';
 import { useEffect, useState } from 'preact/hooks';
 import { KoppelBlok } from './koppelblok.tsx';
 import type { Dashboard as DashboardData, Gezin, KindKort, OuderApi } from '../gemeen/ouder-api.ts';
+import { BACKUP_FOUT } from '../gemeen/wizard-regels.ts';
+import type { BackupFout } from '../gemeen/wizard-api.ts';
 import { isLeeftijd, kindZietInzage, leeftijdTekst, tijdTekst } from '../gemeen/ouder-regels.ts';
 
 /** wat de server als leermodus meegeeft, in gewone taal */
@@ -68,6 +70,8 @@ export function Dashboard(p: {
   const rol = p.gezin.ikBen.rol;
   // Verzorger: alleen tijden en het vragenbudget van vandaag. De server levert hem ook geen inhoud.
   const alleenBudget = rol === 'verzorger';
+  const backup = p.gezin.backup;
+  const backupProbleem = backup?.status === 'mislukt' || backup?.status === 'uitgebleven' ? backup : null;
 
   return (
     <main class="pagina" data-testid="dashboard" data-kind={kind.id}>
@@ -76,6 +80,18 @@ export function Dashboard(p: {
           <Waarschuwing />
           <span><strong>Waarom staat stil:</strong> de koppeling met de AI werkt niet. Je kinderen kunnen nu geen vragen stellen.</span>
           {rol === 'beheerder' && <button type="button" onClick={p.onAi}>Koppeling herstellen</button>}
+        </div>
+      )}
+      {!alleenBudget && backupProbleem && (
+        <div class="banner rood" role="alert" data-testid="banner-backup">
+          <Waarschuwing />
+          <span>
+            <strong>{backupProbleem.status === 'mislukt' ? 'De laatste back-up is mislukt.' : 'Er is al meer dan een dag geen back-up gemaakt.'}</strong>{' '}
+            {backupProbleem.status === 'mislukt' ? (BACKUP_FOUT[backupProbleem.fout as BackupFout] ?? 'Kijk bij Back-up beheren wat er mis is.') : 'Staat de computer aan, en zit de USB-stick of NAS-map er nog?'}{' '}
+            {backupProbleem.laatsteOk ? `Laatste geslaagde back-up: ${tijdTekst(backupProbleem.laatsteOk)}.` : 'Er is nog geen back-up gelukt.'} Zolang dat zo blijft, kun je je gegevens niet terugzetten.
+            {rol !== 'beheerder' && ' Vraag de beheerder het te herstellen.'}
+          </span>
+          {rol === 'beheerder' && <a class="knop" style={{ textDecoration: 'none' }} href="/wizard/?alleenbackup=1" data-testid="banner-backup-open">Back-up beheren</a>}
         </div>
       )}
       {!alleenBudget && ai === 'laag-tegoed' && (

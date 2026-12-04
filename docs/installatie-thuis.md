@@ -179,7 +179,9 @@ Je gegevens staan in Docker-volumes en blijven staan. Maak vooraf een back-up (I
 | De wizard gaf eerst wel antwoord en nu niet meer | Kijk of alles draait: `sh deploy/controleer-thuis.sh na-start`. Herstart een container steeds opnieuw, kijk dan in het log (`docker compose -p waarom logs tailscale`). |
 | De wizard opent niet op `:8080` | Zit je in hetzelfde wifi? Draait alles? `docker compose -p waarom ps` (alle drie "running" of "exited (0)" voor *voorbereiden*). |
 | "Tailscale is niet ingelogd" | Tik op "Inloggen bij Tailscale" en kom terug; tik "Opnieuw". |
-| "Funnel staat niet aan" | Zie stap 1: HTTPS Certificates en de Funnel-regel in Access controls. |
+| "Het veilige adres staat in Tailscale nog niet aan" | Zie stap 1: zet bij DNS *MagicDNS* en *HTTPS Certificates* aan. |
+| "Funnel staat niet aan" | Zie stap 1: de Funnel-regel in Access controls. |
+| "Tailscale wacht op goedkeuring van deze computer" | Open login.tailscale.com, pagina *Machines*, en kies bij deze computer *Approve*. Dat staat alleen aan als je netwerk dat eist. |
 | "Het certificaat wordt gemaakt" | Wacht een paar minuten en tik "Opnieuw". |
 | "Niet bereikbaar" na 10 minuten | Kijk in het log: `docker compose -p waarom logs server` (er staan geen gesprekken in). |
 | Installatiecode klopt niet | Typ hem over van het scherm in je wifi (`http://<computer>:8080`); hoofdletters en het streepje maken niet uit. Na 10 pogingen: een kwartier wachten. |

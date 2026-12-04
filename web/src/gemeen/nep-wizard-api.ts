@@ -17,7 +17,7 @@ export interface NepWizardOpties {
    * ok: werkt meteen · fout: blijft "niet bereikbaar" · herstelt: eerst niet bereikbaar, daarna ok ·
    * wacht: eerst "certificaat wacht" · login: eerst "niet ingelogd bij Tailscale" · blok: Funnel niet toegestaan
    */
-  funnel: 'ok' | 'fout' | 'herstelt' | 'wacht' | 'login' | 'blok';
+  funnel: 'ok' | 'fout' | 'herstelt' | 'wacht' | 'login' | 'blok' | 'goedkeuren' | 'https-uit';
   passkey: 'ok' | 'niet' | 'annuleer';
   /** backup: 'fout' laat de back-up op verzoek mislukken; terugzet: 'kapot' geeft een beschadigde back-up */
   backup: 'ok' | 'fout';
@@ -67,6 +67,10 @@ export function maakNepWizardApi(opties: Partial<NepWizardOpties> = {}): NepWiza
         return { status: 'werkt', adres: NEP_ADRES };
       case 'fout':
         return { status: 'fout', fout: 'niet-bereikbaar' };
+      case 'goedkeuren':
+        return pogingen === 1 ? { status: 'fout', fout: 'apparaat-goedkeuren' } : { status: 'werkt', adres: NEP_ADRES };
+      case 'https-uit':
+        return { status: 'fout', fout: 'https-niet-toegestaan' };
       case 'blok':
         return { status: 'fout', fout: 'funnel-niet-toegestaan' };
       case 'herstelt':
