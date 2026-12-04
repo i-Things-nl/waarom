@@ -27,6 +27,7 @@ export const VASTE_TEKSTEN = [
   'storing',
   'afronding',
   'apparaat-ingetrokken',
+  'geen-toestemming',
   'opnieuw',
   'te-lang',
   'crisis-vervolg',

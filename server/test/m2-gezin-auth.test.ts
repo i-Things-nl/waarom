@@ -3,6 +3,7 @@
  * token-hergebruik en -verloop, ander gezin, verzorger vraagt inhoud, geblokkeerd gezin, CSRF.
  * Passkeys via een software-authenticator (echte WebAuthn-controle door SimpleWebAuthn).
  */
+import { TOESTEMMING_VERSIES } from '../src/routes/ouder-onboarding.js';
 import { describe, expect, it } from 'vitest';
 import { maakNepAdapter, soortVerzoek } from '../src/ai/nep-adapter.js';
 import { AiFout } from '../src/ai/types.js';
@@ -573,7 +574,9 @@ describe('M2-nawerk r2 en QA', () => {
         x.zetCookie(`waarom_sessie=${token}`);
         return x;
       })();
-      const { token } = await kindMetTablet(env, b);
+      const { token, kindId } = await kindMetTablet(env, b);
+      // M7 punt 7: in Partner krijgt een kind pas AI met toestemming van een ouder.
+      if (modus === 'partner') expect((await b.vraag('PUT', `/api/ouder/kinderen/${kindId}/toestemming`, { versie: TOESTEMMING_VERSIES.at(-1) })).status).toBe(200);
       const verzoeken: string[] = [];
       const res = await env.app.request('/api/kind/vraag', {
         method: 'POST',

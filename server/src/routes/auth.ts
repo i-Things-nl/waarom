@@ -22,9 +22,9 @@ import type { Logger } from '../logger.js';
 import { type GezinId, type GezinOpslag, type Opslag, type OuderId, type Rol } from '../opslag/types.js';
 import { csrf, leesJson, leesSessie, startSessie, vereisOuder, wisSessieCookie, type AuthVariabelen } from '../auth/sessie.js';
 import { randomBytes } from 'node:crypto';
-import { hashHerstelcode, hashToken, isTokenVorm, kloptHerstelcode, nieuweHerstelcode, normaliseerInstallatiecode } from '../auth/tokens.js';
+import { hashHerstelcode, hashToken, isTokenVorm, isTrageHerstelhash, kloptHerstelcode, nieuweHerstelcode, normaliseerInstallatiecode } from '../auth/tokens.js';
 import { maakClientAdres, type ClientAdres } from '../auth/client.js';
-import { maakClientRem, maakUitdagingen } from '../auth/uitdagingen.js';
+import { maakClientRem, maakRemmer, maakUitdagingen } from '../auth/uitdagingen.js';
 
 export interface AuthAfhankelijkheden {
   readonly opslag: Opslag;
@@ -65,7 +65,10 @@ export function authRoutes({ opslag, logger, origin, nu, installatiecode, client
   // enige herstelweg laten dichtzetten.
   const t = () => nu().getTime();
   const KWARTIER = 15 * 60_000;
-  const herstelRem = maakClientRem({ max: 10, vensterMs: KWARTIER }, { max: 100, vensterMs: KWARTIER }, t);
+  // Review-r2 O2: per client 10 per kwartier. Het globale plafond (dat iedereen via Funnel kon vullen)
+  // geldt alleen nog als het gezin een oude Argon2-hash heeft; nieuwe hashes zijn SHA-256 en kosten niets.
+  const herstelRem = maakClientRem({ max: 10, vensterMs: KWARTIER }, null, t);
+  const argon2Rem = maakRemmer(100, KWARTIER, t);
   // Review-r2 nit (M5): geen globaal plafond voor de installatiecode. Via Funnel kan iedereen op internet
   // het vullen en zo de ouder buitensluiten; per client 10 per kwartier tegen 40 bits is ruim genoeg, en
   // de code vervalt bij de eerste beheerder (een SHA-256-vergelijking, geen Argon2: geen CPU te sparen).
@@ -228,7 +231,9 @@ export function authRoutes({ opslag, logger, origin, nu, installatiecode, client
     const gezinId = opslag.gezinnen.enige();
     if (!gezinId) return c.json({ fout: 'Deze herstelcode klopt niet.' }, 401);
     const g = opslag.voorGezin(gezinId);
-    const treffer = g.ouders.herstelcodes().find((h) => kloptHerstelcode(code, h.hash));
+    const codes = g.ouders.herstelcodes();
+    if (codes.some((h) => isTrageHerstelhash(h.hash)) && !argon2Rem.probeer('*')) return c.json({ fout: 'Te veel pogingen. Probeer het over een kwartier opnieuw.' }, 429);
+    const treffer = codes.find((h) => kloptHerstelcode(code, h.hash));
     if (!treffer) return c.json({ fout: 'Deze herstelcode klopt niet.' }, 401);
     // De code blijft geldig tot er een nieuwe passkey is (review-r2 M1): een mislukte of verlopen
     // herstelsessie sluit de ouder zo niet buiten. Verbruiken gebeurt atomair in passkey/voltooi.

@@ -59,7 +59,9 @@ export type Toegang =
   | { readonly soort: 'budget_op' }
   | { readonly soort: 'maandbudget_op' }
   | { readonly soort: 'koppeling_kwijt' }
-  | { readonly soort: 'apparaat_ingetrokken' };
+  | { readonly soort: 'apparaat_ingetrokken' }
+  /** M7 punt 7 (Partner): geen (of ingetrokken) toestemming van een ouder voor dit kind. */
+  | { readonly soort: 'geen_toestemming' };
 
 export interface AntwoordModel {
   readonly adapter: AiAdapter;
@@ -342,6 +344,8 @@ async function verwerk(afh: PijplijnAfhankelijkheden, invoer: VraagInvoer, t: To
         return vast('toegang', 'koppeling-kwijt', null);
       case 'apparaat_ingetrokken':
         return vast('toegang', 'apparaat-ingetrokken', null);
+      case 'geen_toestemming':
+        return vast('toegang', 'geen-toestemming', null);
       case 'ok':
         throw new Error('toegangsTekst bij open toegang');
     }
