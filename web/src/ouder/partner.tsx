@@ -98,14 +98,20 @@ export function CheckMail(p: { auth: PartnerAuthApi; email: string; wachtS: numb
   );
 }
 
-export function LinkFout(p: { fout: 'verlopen' | 'gebruikt'; onNieuw: () => void }): JSX.Element {
+export function LinkFout(p: { fout: 'verlopen' | 'gebruikt' | 'geblokkeerd'; onNieuw: () => void }): JSX.Element {
   return (
     <div class="telefoon" data-testid="scherm-link-fout">
-      <h1>Deze link werkt niet meer</h1>
-      <p class="uitleg" data-testid="link-fout-tekst">{p.fout === 'gebruikt' ? 'Deze link is al gebruikt. Vraag een nieuwe aan.' : 'Deze link werkt niet meer. Vraag een nieuwe aan.'}</p>
-      <div style={{ marginTop: 'auto' }}>
-        <button type="button" class="hoofdknop" data-testid="nieuwe-link" onClick={p.onNieuw}>Nieuwe link vragen</button>
-      </div>
+      <h1>{p.fout === 'geblokkeerd' ? 'Je kunt nu niet inloggen' : 'Deze link werkt niet meer'}</h1>
+      <p class="uitleg" data-testid="link-fout-tekst">
+        {p.fout === 'geblokkeerd'
+          ? 'Dit gezin is geblokkeerd. Een nieuwe link helpt niet: neem contact op met je bibliotheek of gemeente.'
+          : p.fout === 'gebruikt' ? 'Deze link is al gebruikt. Vraag een nieuwe aan.' : 'Deze link werkt niet meer. Vraag een nieuwe aan.'}
+      </p>
+      {p.fout !== 'geblokkeerd' && (
+        <div style={{ marginTop: 'auto' }}>
+          <button type="button" class="hoofdknop" data-testid="nieuwe-link" onClick={p.onNieuw}>Nieuwe link vragen</button>
+        </div>
+      )}
     </div>
   );
 }

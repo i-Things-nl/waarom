@@ -188,7 +188,7 @@ export function maakNepBeheerApi(opties: Partial<NepBeheerOpties> = {}): BeheerA
     async bewaarHuisstijl(h) {
       if (!h.naam.trim()) return { ok: false, uitleg: 'Vul een naam in.' };
       if (h.logo && h.logo.length > 200_000 * 1.37) return { ok: false, uitleg: 'Het logo is te groot: maximaal 200 kB.' };
-      if (h.logo && !/^data:image\/(png|svg\+xml);/.test(h.logo)) return { ok: false, uitleg: 'Het logo moet een SVG of PNG zijn.' };
+      if (h.logo && !/^data:image\/(png|jpeg|webp);/.test(h.logo)) return { ok: false, uitleg: 'Het logo moet een PNG, JPEG of WebP zijn.' };
       huisstijl = { ...h };
       return { ok: true };
     },

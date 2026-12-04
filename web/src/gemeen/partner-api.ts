@@ -15,7 +15,8 @@ export interface Sessie {
 }
 
 export type VraagLinkUitkomst = { ok: true } | { ok: false; fout: 'te-vaak'; opnieuwOverS: number };
-export type LinkUitkomst = { ok: true; nieuw: boolean } | { ok: false; fout: 'verlopen' | 'gebruikt' };
+/** `geblokkeerd`: de beheerder van de partner heeft dit gezin geblokkeerd (server: 403) */
+export type LinkUitkomst = { ok: true; nieuw: boolean } | { ok: false; fout: 'verlopen' | 'gebruikt' | 'geblokkeerd' };
 
 /**
  * Inloggen met passkey, terugval magic link. Geen wachtwoorden. Het antwoord op `vraagLink` is altijd
@@ -42,7 +43,8 @@ export interface BeheerOverzicht {
   /** aantal vragen in totaal, geen bedragen per gezin */
   vragenDezeMaand: number;
   schijf: 'ok' | 'bijna-vol';
-  backup: 'ok' | 'mislukt';
+  /** 'onbekend': in Partner maakt de hoster de database-back-up; Waarom weet de stand niet */
+  backup: 'ok' | 'mislukt' | 'onbekend';
   versie: string;
 }
 
@@ -74,7 +76,7 @@ export interface BeheerKoppelingen {
 
 export interface Huisstijl {
   naam: string;
-  /** data-URL van het logo of null */
+  /** data-URL van het logo (PNG, JPEG of WebP; geen SVG) of null */
   logo: string | null;
   domein: string;
 }

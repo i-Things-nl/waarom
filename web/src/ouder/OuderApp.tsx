@@ -16,7 +16,7 @@ type Scherm =
   | { s: 'welkom' }
   | { s: 'email'; modus: 'beginnen' | 'inloggen' }
   | { s: 'check-mail'; email: string }
-  | { s: 'link-fout'; fout: 'verlopen' | 'gebruikt' }
+  | { s: 'link-fout'; fout: 'verlopen' | 'gebruikt' | 'geblokkeerd' }
   | { s: 'ingelogd' }
   | { s: 'voornaam' }
   | { s: 'toestemming' }

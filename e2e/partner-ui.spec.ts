@@ -367,15 +367,17 @@ test.describe('beheer', () => {
   test('huisstijl: naam en logo, te groot of verkeerd type wordt geweigerd', async ({ page }) => {
     await page.goto('/beheer/?pauze=0#huisstijl');
     await page.getByTestId('huisstijl-naam').fill('Bibliotheek Noord');
-    const klein = '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>';
-    await page.getByTestId('huisstijl-logo').setInputFiles({ name: 'logo.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(klein) });
+    const klein = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+    await page.getByTestId('huisstijl-logo').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: klein });
     await expect(page.getByTestId('logo-voorbeeld')).toBeVisible();
     await page.getByTestId('bewaar-huisstijl').click();
     await expect(page.getByTestId('huisstijl-bewaard')).toBeVisible();
     await page.getByTestId('huisstijl-logo').setInputFiles({ name: 'groot.png', mimeType: 'image/png', buffer: Buffer.alloc(201_000) });
     await expect(page.getByTestId('huisstijl-fout')).toContainText('maximaal 200 kB');
     await page.getByTestId('huisstijl-logo').setInputFiles({ name: 'x.gif', mimeType: 'image/gif', buffer: Buffer.alloc(100) });
-    await expect(page.getByTestId('huisstijl-fout')).toContainText('SVG of PNG');
+    await expect(page.getByTestId('huisstijl-fout')).toContainText('PNG, JPEG of WebP');
+    await page.getByTestId('huisstijl-logo').setInputFiles({ name: 'x.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>') });
+    await expect(page.getByTestId('huisstijl-fout')).toContainText('PNG, JPEG of WebP');
     await expect(page.getByTestId('huisstijl-domein')).toHaveText('waarom.voorbeeld.nl');
   });
 
