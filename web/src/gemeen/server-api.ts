@@ -7,9 +7,13 @@
 // - Audio alleen in het geheugen: de opname gaat als body mee en wordt daarna losgelaten.
 import type { AntwoordMeta, KindApi, KindProfiel, KoppelUitkomst, VraagUitkomst } from './api.ts';
 import { NietGekoppeld } from './api.ts';
+import type { Kluis, KluisOpslag, TabletIds } from './tablet-kluis.ts';
 import type { WebSpraakBronnen } from './web-spraak.ts';
 
 const TOKEN_SLEUTEL = 'waarom_apparaat';
+/** De relaiscode R uit de koppel-QR, tot de tablet zijn sleutels heeft opgehaald (5 minuten op de server, wij iets langer). */
+const RELAIS_SLEUTEL = 'waarom_relais';
+const RELAIS_GELDIG_MS = 6 * 60_000;
 /** Partner (M7 punt 4): hooguit zoveel beurten en tekens gaan mee als context; Thuis negeert ze en leest het gesprek uit de eigen database. */
 const MAX_BEURTEN = 10;
 const MAX_TEKENS = 4000;
@@ -37,6 +41,10 @@ export interface ServerApiOpties {
   basis?: string;
   opslag?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
   fetch?: typeof fetch;
+  /** Partner (M7 punt 4B): waar de tablet zijn sleutels en lokale beurten bewaart. Standaard IndexedDB, als de browser dat heeft. */
+  kluis?: KluisOpslag;
+  /** hoe vaak de tablet na het koppelen naar zijn relais vraagt */
+  relaisPeilMs?: number;
 }
 
 type Regel = Record<string, unknown>;
@@ -114,6 +122,71 @@ export function maakServerApi(o: ServerApiOpties = {}): KindApi & { spraak: WebS
     return uit;
   };
 
+  // --- Partner: de kluis met G_t, B_t en de lokale beurten (alleen als /profiel de id's meegeeft) --------------
+  let ids: TabletIds | null = null;
+  let kluisBelofte: Promise<Kluis | null> | null = null;
+  const kluis = (): Promise<Kluis | null> => {
+    kluisBelofte ??= (async () => {
+      const gekozen = o.kluis ?? (typeof indexedDB === 'undefined' ? null : (await import('./tablet-kluis.ts')).maakIndexedDbKluis());
+      if (!gekozen) return null;
+      return (await import('./tablet-kluis.ts')).maakKluis(gekozen);
+    })().catch(() => null);
+    return kluisBelofte;
+  };
+  /** Gesprekken waarin een verborgen beurt was: daarna bewaart de tablet daar niets meer. */
+  const gesloten = new Set<string>();
+  const leesIds = (p: Record<string, unknown>): TabletIds | null =>
+    typeof p['gezinId'] === 'string' && typeof p['kindId'] === 'string' && typeof p['apparaatId'] === 'string' ? { gezinId: p['gezinId'], kindId: p['kindId'], apparaatId: p['apparaatId'] } : null;
+  const leesRelaisWacht = (): { r: string; tot: number } | null => {
+    try {
+      const w = JSON.parse(opslag.getItem(RELAIS_SLEUTEL) ?? 'null') as { r?: unknown; tot?: unknown } | null;
+      return w && typeof w.r === 'string' && typeof w.tot === 'number' ? { r: w.r, tot: w.tot } : null;
+    } catch {
+      return null;
+    }
+  };
+  let relaisBezig = false;
+  /** Na het koppelen: vraag het relais van de telefoon tot het er is (404 = nog niet) of de code verloopt. Blokkeert niets. */
+  async function haalRelais(t: TabletIds): Promise<void> {
+    if (relaisBezig) return;
+    relaisBezig = true;
+    try {
+      const k = await kluis();
+      if (!k) return;
+      const eigen = await k.sleutels();
+      if (eigen && (eigen.ids.apparaatId !== t.apparaatId || eigen.ids.kindId !== t.kindId || eigen.ids.gezinId !== t.gezinId)) await k.wisAlles();
+      else if (eigen) {
+        opslag.removeItem(RELAIS_SLEUTEL);
+        return;
+      }
+      const C = await import('./partner-crypto.ts');
+      for (;;) {
+        const w = leesRelaisWacht();
+        if (!w || Date.now() > w.tot) {
+          opslag.removeItem(RELAIS_SLEUTEL);
+          return;
+        }
+        const res = await doeFetch(`${basis}/relais`, { method: 'POST', ...json({ id: C.relaisSleutels(w.r).id }) }).catch(() => null);
+        if (res?.ok) {
+          const c = ((await res.json().catch(() => ({}))) as { c?: unknown }).c;
+          opslag.removeItem(RELAIS_SLEUTEL);
+          if (typeof c === 'string' && (await k.ontvangRelais(t, w.r, C.vanBase64(c)))) {
+            // Safari wist anders na 7 dagen zonder gebruik; vraag blijvende opslag (mag stil mislukken).
+            void Promise.resolve(typeof navigator !== 'undefined' ? navigator.storage?.persist?.() : undefined).catch(() => undefined);
+          }
+          return;
+        }
+        if (res && res.status !== 404 && res.status < 500) {
+          opslag.removeItem(RELAIS_SLEUTEL);
+          return;
+        }
+        await new Promise((ok) => setTimeout(ok, o.relaisPeilMs ?? 3000));
+      }
+    } finally {
+      relaisBezig = false;
+    }
+  }
+
   const token = () => opslag.getItem(TOKEN_SLEUTEL);
   const kop = (extra: Record<string, string> = {}): Record<string, string> => {
     const t = token();
@@ -127,6 +200,12 @@ export function maakServerApi(o: ServerApiOpties = {}): KindApi & { spraak: WebS
     if (res.status === 401 || res.status === 403) throw nietGekoppeld();
     if (!res.ok) throw new Error(`profiel: HTTP ${res.status}`);
     const p = (await res.json()) as KindProfiel;
+    ids = leesIds(p as unknown as Record<string, unknown>);
+    if (ids && leesRelaisWacht()) void haalRelais(ids).catch(() => undefined);
+    else if (ids) void kluis().then(async (k) => {
+      const eigen = await k?.sleutels();
+      if (k && eigen && (eigen.ids.apparaatId !== ids?.apparaatId || eigen.ids.kindId !== ids?.kindId)) await k.wisAlles();
+    }).catch(() => undefined);
     // een oudere server stuurt deze velden niet mee: veilige standaard (privé, niets te melden)
     return { ...p, laatsteGesprekGedeeld: p.laatsteGesprekGedeeld ?? false, bekekenDoorOuder: p.bekekenDoorOuder ?? null };
   }
@@ -150,9 +229,28 @@ export function maakServerApi(o: ServerApiOpties = {}): KindApi & { spraak: WebS
     }
     if (!res.ok || !res.body) return storing();
     /** Wat het kind zag; de server tekent precies die tekst. */
+    const gesprekVan = gesprekId;
+    const vraagTijd = new Date().toISOString();
     const bewaarBeurt = (waarom: string, beurt: unknown) => {
       const b = leesBeurt(beurt);
       if (b) context = kort([...context, { rol: 'waarom', tekst: b.tekst ?? waarom, volgnummer: b.volgnummer, verborgen: b.verborgen, handtekening: b.handtekening }]);
+      // Lokaal bewaren (Partner, alleen met sleutels): alleen een beurt die de server zichtbaar noemt (r1-E1).
+      const t = ids;
+      if (t) {
+        void Promise.all([kluis(), import('./tablet-kluis.ts')])
+          .then(([k, m]) =>
+            k
+              ? m.bewaarGesprekBeurt(k, gesloten, {
+                  kindId: t.kindId,
+                  gesprekId: gesprekVan,
+                  vraag: { volgnummer: mijnNummer, tekst, tijd: vraagTijd },
+                  antwoord: { volgnummer: b?.volgnummer ?? mijnNummer + 1, tekst: b?.tekst ?? waarom, tijd: new Date().toISOString() },
+                  beurt: beurt && typeof beurt === 'object' ? (beurt as { verborgen?: unknown }) : null,
+                })
+              : undefined,
+          )
+          .catch(() => undefined);
+      }
     };
 
     const stroom = regels(res.body);
@@ -214,13 +312,17 @@ export function maakServerApi(o: ServerApiOpties = {}): KindApi & { spraak: WebS
     return { soort: 'antwoord', zinnen: zinnen(), meta };
   }
 
-  async function koppel(code: string): Promise<KoppelUitkomst> {
+  async function koppel(code: string, relais?: string): Promise<KoppelUitkomst> {
     try {
       const res = await doeFetch(`${basis}/koppel`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }) });
       if (res.ok) {
         const { apparaattoken } = (await res.json()) as { apparaattoken?: string };
         if (!apparaattoken) return { ok: false, reden: 'storing' };
         opslag.setItem(TOKEN_SLEUTEL, apparaattoken);
+        // Een nieuwe koppeling is een nieuwe tablet: sleutels en beurten van een eerdere koppeling horen er niet meer bij.
+        if (typeof indexedDB !== 'undefined' || o.kluis) void kluis().then((k) => k?.wisAlles()).catch(() => undefined);
+        if (relais && /^[0-9A-HJKMNP-TV-Z]{20}$/.test(relais)) opslag.setItem(RELAIS_SLEUTEL, JSON.stringify({ r: relais, tot: Date.now() + RELAIS_GELDIG_MS }));
+        else opslag.removeItem(RELAIS_SLEUTEL);
         return { ok: true };
       }
       if (res.status === 410) return { ok: false, reden: 'verlopen' };
@@ -257,7 +359,12 @@ export function maakServerApi(o: ServerApiOpties = {}): KindApi & { spraak: WebS
     koppel,
     bewaarThema: (t) => verwacht(doeFetch(`${basis}/thema`, { method: 'PUT', ...json(t) }), 'thema'),
     markeerIntroGezien: () => verwacht(doeFetch(`${basis}/intro`, { method: 'POST', ...json({}) }), 'intro'),
-    wisGesprekken: () => verwacht(doeFetch(`${basis}/gesprekken`, { method: 'DELETE', headers: kop() }), 'wissen'),
+    wisGesprekken: async () => {
+      // Eerst lokaal: "Wis mijn gesprekken" geldt ook voor wat op de tablet staat, ook als de server niet antwoordt.
+      gesloten.clear();
+      await (await kluis().catch(() => null))?.wisBeurten().catch(() => undefined);
+      await verwacht(doeFetch(`${basis}/gesprekken`, { method: 'DELETE', headers: kop() }), 'wissen');
+    },
     deelLaatsteGesprek: (gedeeld) => verwacht(doeFetch(`${basis}/delen`, { method: 'PUT', ...json({ gedeeld }) }), 'delen'),
     bevestigBekeken: () => verwacht(doeFetch(`${basis}/bekeken`, { method: 'POST', ...json({}) }), 'bekeken'),
     spraak,

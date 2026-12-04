@@ -1,7 +1,7 @@
 // Nep voor de partnermodus: inloggen (passkey/magic link), OpenRouter OAuth en het beheerscherm.
 // Alles in het geheugen; geen netwerk, geen echte e-mail. De "mailbox" is alleen voor tests.
 
-import type {
+import type { SleutelApi, 
   AuditRegel,
   BeheerApi,
   BeheerGezin,
@@ -228,6 +228,53 @@ export function maakNepBeheerApi(opties: Partial<NepBeheerOpties> = {}): BeheerA
       await new Promise((r) => setTimeout(r, o.pauzeMs ?? 0));
       verstuurd = { aantal: actief(), op: tijd() };
       return { ok: true, ...verstuurd };
+    },
+  };
+}
+
+/** De kaart van de nep: vaste groepen, geldige tekens (geen I, L, O, U). */
+export const NEP_KAART = ['A1B2', 'C3D4', 'E5F6', 'G7H8', 'J9K0', 'M1N2', 'P3Q4', 'R5S6'];
+
+export interface NepSleutelOpties {
+  /** S staat al op deze telefoon */
+  opTelefoon?: boolean;
+  /** het gezin heeft al een pk bij de server */
+  opServer?: boolean;
+}
+
+/** Sleutelbeheer zonder echte crypto (voor de UI-tests). De echte versie staat in partner-sleutel.ts. */
+export function maakNepSleutelApi(o: NepSleutelOpties = {}): SleutelApi {
+  let opTelefoon = o.opTelefoon ?? false;
+  let opServer = o.opServer ?? opTelefoon;
+  const norm = (t: string) => t.toUpperCase().replace(/[\s-]/g, '').replace(/[IL]/g, '1').replace(/O/g, '0');
+  return {
+    async stand() {
+      return { opTelefoon, opServer };
+    },
+    async nieuweKaart() {
+      return { groepen: [...NEP_KAART] };
+    },
+    async bewaarNieuweS() {
+      opTelefoon = true;
+      opServer = true;
+    },
+    async voerKaartIn(kaart) {
+      const t = norm(kaart);
+      if (t.length !== 32 || /[^0-9A-HJKMNP-TV-Z]/.test(t)) return 'ongeldig';
+      if (!opServer) return 'geen-sleutel';
+      if (t !== NEP_KAART.join('')) return 'andere-kaart';
+      opTelefoon = true;
+      return 'ok';
+    },
+    nieuweRelaiscode: () => 'ABCDEFGHJKMNPQRSTVWX',
+    async zetTabletRelais(a) {
+      return opTelefoon && a.gezinId ? 'ok' : 'geen-sleutel';
+    },
+    async bestaandeKaart() {
+      return opTelefoon ? [...NEP_KAART] : null;
+    },
+    async vraagBlijvendeOpslag() {
+      return true;
     },
   };
 }

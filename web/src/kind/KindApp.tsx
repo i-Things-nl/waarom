@@ -6,7 +6,6 @@ import type { KindApi, VraagUitkomst } from '../gemeen/api.ts';
 import type { Opname, Spraak } from '../gemeen/spraak.ts';
 import { Decoratie } from './decoratie.tsx';
 import { Bovenbalk, MicKnop } from './onderdelen.tsx';
-import { OuderPoort } from './ouderpoort.tsx';
 import { Afgerond, Antwoord, Crisis, IkHoorde, Intro, Kleuren, Koppelen, Ouders, Samen, Vast, Werelden } from './schermen.tsx';
 import { BEGINSTAAT, verwerk } from './staat.ts';
 import { T } from './teksten.ts';
@@ -16,18 +15,14 @@ import './kind.css';
 export interface KindAppProps {
   api: KindApi;
   spraak: Spraak;
-  /** Partnermodus (M7): het Ouders-scherm heeft de ingang naar de ouderpoort voor de sleutelverdracht */
-  metOuderPoort?: boolean;
 }
 
 /**
  * Kind-app: één pagina. Alle schermwissels lopen via de staat (staat.ts); er is geen router,
  * geen hash en geen history-gebruik (iOS vraagt anders opnieuw om microfoontoestemming).
  */
-export function KindApp({ api, spraak, metOuderPoort }: KindAppProps): JSX.Element {
+export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
   const [s, dispatch] = useReducer(verwerk, BEGINSTAAT);
-  // De ouderpoort is een vervolg op het Ouders-scherm, geen eigen route (één pagina, geen hash).
-  const [poort, zetPoort] = useState(false);
   // De lopende start: een snelle tweede tik wacht erop, zodat er nooit een opname achterblijft.
   const opname = useRef<Promise<Opname | null> | null>(null);
   const afgebroken = useRef(false);
@@ -70,10 +65,13 @@ export function KindApp({ api, spraak, metOuderPoort }: KindAppProps): JSX.Eleme
         (profiel) => !weg && dispatch({ t: 'profiel', profiel }),
         (e: unknown) => !weg && dispatch(e instanceof NietGekoppeld ? { t: 'nietGekoppeld', reden: e.reden } : { t: 'vast', reden: 'storing' }),
       );
-    const code = /^#koppel=(.+)$/.exec(location.hash)?.[1];
+    // `#koppel=<code>` of, in Partner, `#koppel=<code>&relais=<R>` (R is de code voor de sleutels van de tablet)
+    const hash = new URLSearchParams(location.hash.slice(1));
+    const code = hash.get('koppel');
+    const relais = hash.get('relais') ?? undefined;
     if (code) {
       history.replaceState(null, '', location.pathname + location.search);
-      void api.koppel(decodeURIComponent(code)).then(
+      void api.koppel(code, relais).then(
         (r) => (r.ok ? laad() : !weg && dispatch({ t: 'nietGekoppeld', reden: r.reden })),
         () => !weg && dispatch({ t: 'nietGekoppeld', reden: 'storing' }),
       );
@@ -342,12 +340,11 @@ export function KindApp({ api, spraak, metOuderPoort }: KindAppProps): JSX.Eleme
         />
       )}
 
-      {s.scherm === 'ouders' && !poort && (
+      {s.scherm === 'ouders' && (
         <Ouders
           leeftijd={s.leeftijd}
           ouders={ouders}
           onTerug={() => dispatch({ t: 'terug' })}
-          {...(metOuderPoort ? { onOuderPoort: () => zetPoort(true) } : {})}
           onLeesVoor={() => void spraak.leesVoor(`Wat zien ${ouders}?`, { langzaam: false })}
           gedeeld={s.gedeeld}
           onDeel={async (aan) => {
@@ -361,7 +358,6 @@ export function KindApp({ api, spraak, metOuderPoort }: KindAppProps): JSX.Eleme
           }}
         />
       )}
-      {s.scherm === 'ouders' && poort && <OuderPoort onTerug={() => zetPoort(false)} />}
 
       {s.scherm === 'afgerond' && (
         <Afgerond

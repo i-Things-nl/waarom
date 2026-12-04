@@ -26,6 +26,8 @@ export interface OuderPersoon {
 }
 
 export interface Gezin {
+  /** Partner: het gezin-id (nodig voor de AAD van het relais). Thuis levert dit niet. */
+  gezinId?: string;
   naam: string;
   ikBen: OuderPersoon;
   ouders: OuderPersoon[];
@@ -43,10 +45,6 @@ export interface Gezin {
   backup?: { status: 'ok' | 'mislukt' | 'uitgebleven' | 'uit'; laatsteOk: string | null; fout: string | null } | null;
   /** M7 (Partner): huidige versie van de privacyverklaring; wijkt die af van toestemmingVersie, dan vraagt het dashboard om opnieuw te bevestigen */
   privacyVersieNu?: string;
-  /** M7 (Partner): de gezinssleutel staat op de telefoon van deze ouder (via QR van de tablet) */
-  sleutelOpTelefoon?: boolean;
-  /** M7 (Partner): de ouder heeft een optionele sleutelback-up (sealed box) gemaakt; niet de M5-back-up hierboven */
-  sleutelBackup?: boolean;
   /** onderwerp van de eerste zorgmelding die bovenaan moet staan (alleen kindId + id; geen inhoud) */
   meldingen: { id: string; kindId: string; kindBijnaam: string; tijd: string; ernst: Ernst; titel: string | null; nietVerstuurd?: boolean }[];
 }
@@ -210,11 +208,6 @@ export interface OuderApi {
   zetNaam(naam: string): Promise<void>;
   toestemmingKind(kindId: string, versie: string): Promise<void>;
   trekToestemmingIn(kindId: string): Promise<void>;
-  /** Gezinssleutel (BOUWPLAN M7 punt 4): ontstaat op de tablet, komt via QR bij de ouder, nooit via de server. */
-  poortcode(): Promise<{ code: string; verlooptOpMs: number }>;
-  koppelTelefoon(invoer: string): Promise<{ ok: boolean }>;
-  /** optionele back-up: sealed box die de server niet kan openen */
-  maakBackup(): Promise<{ bestand: string }>;
   gezin(): Promise<Gezin>;
   /** voorlopig: toestemming vastleggen met de versie van de privacyverklaring */
   geefToestemming(versie: string): Promise<void>;
@@ -223,7 +216,8 @@ export interface OuderApi {
   maakKind(kind: NieuwKind): Promise<KindKort>;
   /** eenmalige code voor de QR (5 minuten); de nep levert een tekst, de echte server een echte QR-inhoud */
   koppelCode(kindId: string): Promise<{ code: string; verlooptOpMs: number }>;
-  wachtOpTablet(kindId: string): Promise<{ apparaat: string }>;
+  /** `apparaatId` (Partner): het id van de net gekoppelde tablet, voor zijn relais met sleutels */
+  wachtOpTablet(kindId: string): Promise<{ apparaat: string; apparaatId?: string }>;
   dashboard(kindId: string): Promise<Dashboard>;
   /** weigert of geeft `totaal: null` als er geen daglimiet is */
   geefExtraVraag(kindId: string): Promise<{ gebruikt: number; totaal: number | null }>;

@@ -14,7 +14,6 @@ import type {
   Sessie,
   Rol,
 } from './ouder-api.ts';
-import { POORTCODE, TABLET_CODE, normaliseer } from './nep-sleutel.ts';
 import { MAX_AFSPRAKEN, MAX_OVER_KIND } from './ouder-api.ts';
 import { zichtbaarheid } from './ouder-regels.ts';
 
@@ -116,7 +115,7 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
       : {}),
     // M7 (Partner): alleen in de partner-nep; de Thuis-server levert deze velden niet
     ...(o.modus === 'partner'
-      ? { privacyVersieNu: o.privacy === 'nieuw' ? '2027-01-15' : '2026-12-01', sleutelOpTelefoon: bestaand, sleutelBackup: false }
+      ? { privacyVersieNu: o.privacy === 'nieuw' ? '2027-01-15' : '2026-12-01', gezinId: 'nep-gezin' }
       : {}),
     // verzorger krijgt geen meldingen (geen inhoud, ook geen onderwerp)
     meldingen: bestaand && o.rol !== 'verzorger'
@@ -226,19 +225,6 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
     async trekToestemmingIn(kindId) {
       { const t = kind(kindId).toestemming; if (t) t.ingetrokken = true; }
     },
-    async poortcode() {
-      return { code: POORTCODE, verlooptOpMs: Date.now() + 5 * 60_000 };
-    },
-    async koppelTelefoon(invoer) {
-      // QR-tekst of de code eronder; scannen zelf kan een nep niet
-      const ok = normaliseer(invoer) === normaliseer(TABLET_CODE);
-      if (ok) gezin.sleutelOpTelefoon = true;
-      return { ok };
-    },
-    async maakBackup() {
-      gezin.sleutelBackup = true;
-      return { bestand: 'waarom-back-up.versleuteld' };
-    },
     async gezin() {
       const g = structuredClone(gezin);
       if (o.limiet === 'geen') g.kinderen = g.kinderen.map((k) => ({ ...k, leeftijd: null }));
@@ -275,7 +261,7 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
     },
     async wachtOpTablet(_kindId) {
       await new Promise((r) => setTimeout(r, 400));
-      return { apparaat: 'iPad woonkamer' };
+      return { apparaat: 'iPad woonkamer', apparaatId: 'nep-tablet' };
     },
     async dashboard(kindId): Promise<Dashboard> {
       const d = await dashboardVol(kindId);

@@ -59,8 +59,6 @@ const KOPPEL_MAX_MS = 5 * 60_000;
 
 type Json = Record<string, unknown>;
 
-const nietInThuis = (): Promise<never> => Promise.reject(new Error('Dit hoort bij de partnermodus en is in Waarom Thuis niet beschikbaar.'));
-
 export function maakServerOuderApi(o: ServerOuderOpties = {}): OuderApi & OuderServerExtra {
   const doeFetch = o.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
   const ga = o.ga ?? ((url: string) => location.assign(url));
@@ -117,13 +115,10 @@ export function maakServerOuderApi(o: ServerOuderOpties = {}): OuderApi & OuderS
     gezin: () => json<Gezin>('GET', '/gezin'),
     geefToestemming: (versie) => leeg('PUT', '/toestemming', { versie }),
     // Alleen in de partnermodus (M7); de partner-server en zijn routes komen later. Tot dan eerlijk weigeren.
-    zetNaam: () => nietInThuis(),
+    zetNaam: (naam) => leeg('PUT', '/partner/naam', { naam }, '/api'),
     // Alleen in Partner (de server kent deze routes in Thuis niet: 404)
     toestemmingKind: (kindId, versie) => leeg('PUT', `/kinderen/${encodeURIComponent(kindId)}/toestemming`, { versie }),
     trekToestemmingIn: (kindId) => leeg('DELETE', `/kinderen/${encodeURIComponent(kindId)}/toestemming`),
-    poortcode: () => nietInThuis(),
-    koppelTelefoon: () => nietInThuis(),
-    maakBackup: () => nietInThuis(),
     // M5-wizard: de server-routes volgen (dev-build); tot dan geeft dit een nette fout
     herstelkaart: () => json<Herstelkaart>('GET', '/herstelkaart'),
     bevestigHerstelkaart: () => leeg('POST', '/herstelkaart/bevestig', {}),
@@ -148,8 +143,8 @@ export function maakServerOuderApi(o: ServerOuderOpties = {}): OuderApi & OuderS
       if (!sinds) throw new Error('Maak eerst een koppelcode.');
       const eind = Date.now() + KOPPEL_MAX_MS;
       while (Date.now() < eind) {
-        const r = await json<{ apparaat: string | null }>('GET', `/kinderen/${encodeURIComponent(kindId)}/koppelstatus?sinds=${encodeURIComponent(sinds)}`);
-        if (r.apparaat) return { apparaat: r.apparaat };
+        const r = await json<{ apparaat: string | null; apparaatId?: string | null }>('GET', `/kinderen/${encodeURIComponent(kindId)}/koppelstatus?sinds=${encodeURIComponent(sinds)}`);
+        if (r.apparaat) return { apparaat: r.apparaat, ...(r.apparaatId ? { apparaatId: r.apparaatId } : {}) };
         await new Promise((ok) => setTimeout(ok, KOPPEL_POLL_MS));
       }
       throw new Error('De code is verlopen. Maak een nieuwe code.');

@@ -1,9 +1,0 @@
-.ouderpoort { max-width: 520px; margin: 0 auto; padding: 32px 24px; display: flex; flex-direction: column; gap: 16px; font-family: system-ui, sans-serif; color: #1c1c1a; }
-.ouderpoort h1 { margin: 0; font-size: 28px; }
-.ouderpoort input { height: 56px; font-size: 22px; padding: 0 14px; border: 1px solid #9a988f; border-radius: 12px; }
-.ouderpoort button { height: 64px; font-size: 20px; border-radius: 14px; border: none; background: #3358d4; color: #fff; font-weight: 600; }
-.ouderpoort .fout { color: #8a1c0f; margin: 0; }
-.ouderpoort .qr { width: 280px; height: 280px; align-self: center; }
-.ouderpoort .code { align-self: center; font-family: ui-monospace, monospace; font-size: 22px; letter-spacing: 0.06em; }
-
-.ouderpoort .poort-terug { align-self: flex-start; height: 56px; padding: 0 22px; background: #fff; color: #1c1c1a; border: 2px solid #1c1c1a; }

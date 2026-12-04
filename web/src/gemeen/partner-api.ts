@@ -15,6 +15,33 @@ export interface PartnerInfo {
   logo: string | null;
 }
 
+/**
+ * Het gezinsgeheim S op deze telefoon (M7 punt 4A). S komt nooit bij de server; die krijgt alleen pk.
+ * Een verzorger krijgt S nooit.
+ */
+export interface SleutelApi {
+  /** `opTelefoon`: S staat op dit toestel en past bij de pk van de server. `opServer`: het gezin heeft al een pk. */
+  stand(): Promise<{ opTelefoon: boolean; opServer: boolean }>;
+  /** Maakt een nieuw gezinsgeheim, nog alleen in het geheugen, en geeft de kaart (8 groepen van 4). */
+  nieuweKaart(): Promise<{ groepen: string[] }>;
+  /** De ouder heeft de kaart bewaard en gecontroleerd: S bewaren op dit toestel en pk bij de server zetten (eenmalig). */
+  bewaarNieuweS(): Promise<void>;
+  /** Tweede telefoon: de kaart intypen. 'andere-kaart': past niet bij dit gezin; 'geen-sleutel': het gezin heeft nog geen kaart. */
+  voerKaartIn(kaart: string): Promise<'ok' | 'ongeldig' | 'andere-kaart' | 'geen-sleutel'>;
+  /** Nieuwe tablet (deel B): een nieuwe relaiscode R. Hij gaat mee in de koppel-QR (`&relais=R`) en niet naar de server. */
+  nieuweRelaiscode(): string;
+  /**
+   * De tablet is gekoppeld: zet zijn sleutels (G_t en B_t, uit S) versleuteld in het relais.
+   * 'verlopen': de server wil dit relais niet (te veel open, of de code is niet meer geldig); maak een nieuwe code.
+   * 'geen-sleutel': S staat niet op deze telefoon of het gezin-id ontbreekt.
+   */
+  zetTabletRelais(a: { gezinId: string | undefined; kindId: string; apparaatId: string; relaiscode: string }): Promise<'ok' | 'verlopen' | 'geen-sleutel'>;
+  /** De kaart van de S die al op deze telefoon staat (om opnieuw te tonen of af te drukken); null als er geen is. */
+  bestaandeKaart(): Promise<string[] | null>;
+  /** Vraagt de browser om blijvende opslag (Safari wist anders na 7 dagen). */
+  vraagBlijvendeOpslag(): Promise<boolean>;
+}
+
 export interface Sessie {
   ingelogd: boolean;
   passkey: boolean;
