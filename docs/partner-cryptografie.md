@@ -10,8 +10,8 @@ Doel: de partnerserver bewaart geen leesbare gesprekken, en wat hij bewaart kan 
 |---|---|---|---|---|
 | **Gezinsgeheim S** | 160 bits (de herstelkaart: 8 groepen van 4 Crockford-tekens) | Op de **telefoon van de beheerder**, bij het aanmaken van het gezin | Telefoons van ouders (IndexedDB), en op papier. **Nooit op een tablet.** | Nooit |
 | Hoofdsleutel M | `crypto_generichash(32, "waarom-gezin-v1" ‖ S)` | Afgeleid | Alleen in het geheugen van de telefoon | Nooit |
-| Gezinssleutelpaar (pk, sk) | X25519, `crypto_box_seed_keypair(kdf(M, 1, "waarompk"))` | Afgeleid | sk alleen op telefoons; **pk op de server, write-once** | pk |
-| **Tabletsleutels G_t, B_t** | `G_t = kdf(M, "waaromgt", tabletId‖kindId)`, `B_t = kdf(M, "waaromba", tabletId)` | De telefoon leidt af | Alleen G_t en B_t op tablet t | Nooit |
+| Gezinssleutelpaar (pk, sk) | X25519, `crypto_box_seed_keypair(kdf(M, "waarompk", ""))` | Afgeleid | sk alleen op telefoons; **pk op de server, write-once** | pk |
+| **Tabletsleutels G_t, B_t** | `G_t = kdf(M, "waaromgt", tabletId‖kindId)` (beide UUID, 16 bytes binair: vaste lengte), `B_t = kdf(M, "waaromba", tabletId)` | De telefoon leidt af | Alleen G_t en B_t op tablet t | Nooit |
 | Relaissleutel R | 100 bits, eenmalig (20 Crockford-tekens) | Op de telefoon die iets afgeeft | Alleen in de QR / het `#fragment`, 5 minuten | Alleen `id` en de ciphertekst |
 | Beurtsleutel | `HKDF(serversleutel, "waarom-beurt-v1")` | Server | Alleen server | Ja (eigen sleutel) |
 | AI-sleutel ouder | OpenRouter-sleutel, versleuteld met `HKDF(serversleutel, "waarom-ai-sleutel-v1")` | OAuth PKCE vanaf de telefoon | Server, aparte kolom | Alleen bij een aanroep ontsleuteld |
@@ -39,7 +39,12 @@ handleiding.)
   - **Nieuwe tablet:** de koppellink in de QR krijgt R in het `#fragment`. De tablet koppelt (apparaattoken,
     zoals Thuis), haalt c op en krijgt {G_t, B_t}. Het fragment gaat niet naar de server en wordt na lezen uit
     de adresbalk gehaald.
+  - **Kind erbij op een bestaande tablet:** de telefoon maakt een nieuw relais met alleen G_t voor dat kind
+    (zelfde grens van 256 bytes); de tablet haalt het op met zijn apparaattoken.
   - **Tweede telefoon:** idem met S als inhoud, of de ouder typt de herstelkaart in.
+  - **S nooit naar een verzorger (review-r2):** een relais met S maken of ophalen, en de kaart als S invoeren, kan
+    alleen met de rol beheerder of ouder; de server weigert een verzorger (403, getest). Wordt iemand verzorger,
+    dan wist zijn telefoon S bij de volgende keer dat de app de rol ziet.
   - Elke telefoon controleert na ontvangst `pk(S) == pk van de server`. Dat vangt een verkeerde of verminkte S;
     het beschermt niet tegen de server zelf (die levert ook de code van de controle).
 - **De poortcode (tablet → telefoon) vervalt.** Een tablet toont nooit een sleutel; het kind ziet er niets van.
@@ -48,6 +53,9 @@ handleiding.)
 
 - De tablet bewaart gesprekken alleen lokaal, per beurt versleuteld met G_t
   (AAD `"waarom-beurt-lokaal-v1|"+kindId+"|"+gesprekId+"|"+volgnummer`).
+- **Verborgen geldt voor het paar (review-r2):** de tablet schrijft een kindbeurt pas weg nadat het antwoord
+  `verborgen: false` zegt. Is het antwoord verborgen, dan blijven vraag én antwoord alleen in het geheugen (anders
+  staat "ik wil dood" in IndexedDB en bij 3–8 in de back-up). Dit zit ook in de C3-test.
 - Bij een vraag stuurt de tablet de vraag plus de laatste beurten (hooguit 10 beurten / 4.000 tekens) leesbaar
   mee via HTTPS. Elke Waarom-beurt heeft `HMAC(beurtsleutel, gezinId‖kindId‖gesprekId‖volgnummer‖tekst)`.
   De server controleert: één gesprekId, strikt oplopende volgnummers, elke Waarom-beurt geldig (constant-time
