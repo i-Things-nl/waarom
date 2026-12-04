@@ -102,6 +102,17 @@ describe('M7 punt 4: relais', () => {
     expect((await o.anna.vraag('POST', '/relais/ophalen', { id: b })).status).toBe(200);
   });
 
+  it('profiel geeft in Partner de ids voor de lokale sleutels (gezin, kind, tablet); in Thuis niet', async () => {
+    const { o, apparaatId } = opzet();
+    const p = (await o.tablet().vraag('GET', '/profiel')).json;
+    expect(p).toMatchObject({ gezinId: o.gezinId, kindId: o.kindId, apparaatId: apparaatId() });
+    expect((await o.anna.vraag('GET', '/gezin')).json['gezinId']).toBe(o.gezinId);
+    const thuis = m4Omgeving({ modus: 'thuis' });
+    const pt = (await thuis.tablet().vraag('GET', '/profiel')).json;
+    for (const sleutel of ['gezinId', 'kindId', 'apparaatId', 'backup']) expect(pt, sleutel).not.toHaveProperty(sleutel);
+    expect((await thuis.anna.vraag('GET', '/gezin')).json).not.toHaveProperty('gezinId');
+  });
+
   it('5 minuten, hooguit 256 bytes, één open per doel (een nieuw relais vervangt het vorige)', async () => {
     const { o } = opzet();
     expect((await o.anna.vraag('POST', '/relais', { id: relaisId(), c: cijfer(257), doel: 'telefoon' })).status).toBe(400);
