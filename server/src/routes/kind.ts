@@ -20,13 +20,15 @@
  * Na TOTALE_DEADLINE_MS stopt de stroom met de storingstekst, ook als de pijplijn nog loopt.
  */
 import { noemtHulplijn } from '../ouder/hulplijn.js';
-import { randomBytes } from 'node:crypto';
+import { hkdfSync, randomBytes } from 'node:crypto';
 import { Hono, type Context } from 'hono';
 import { AiFout } from '../ai/types.js';
 import { maakNepAdapter } from '../ai/nep-adapter.js';
 import type { Prompts } from '../ai/prompts.js';
 import { audioFormaat, MAX_AUDIO_BYTES, type Spraakherkenning } from '../ai/stt.js';
 import { heeftToestemming } from '../partner/toestemming.js';
+import { beurtHandtekening, maakCrisisGeheugen } from '../partner/crisis.js';
+import { herstelNiveau, leesPartnerGesprek } from '../partner/gesprek.js';
 import { APPARAAT_VORIGE_MS, leesJson, vereisApparaat, VERNIEUW_HEADER, type AuthVariabelen } from '../auth/sessie.js';
 import { hashToken, isTokenVorm, nieuwToken } from '../auth/tokens.js';
 import { maakClientAdres, type ClientAdres } from '../auth/client.js';
@@ -177,6 +179,9 @@ export function kindRoutes({
   // Review-r2 L4: een ingetrokken of geblokkeerde tablet krijgt nog steeds de crisistekst, maar
   // kan de familie niet met meldingen bestoken.
   const meldRemIngetrokken = maakRemmer(2, 24 * 60 * 60_000, t);
+  // M7 punt 4 (Partner): crisistoestand per kind in het geheugen, en de sleutel voor beurt-handtekeningen.
+  const crisisGeheugen = maakCrisisGeheugen();
+  const beurtSleutel = new Uint8Array(hkdfSync('sha256', serversleutel, new Uint8Array(0), 'waarom-beurt-v1', 32));
 
   app.use('*', async (c, next) => {
     if (c.req.method === 'POST' && c.req.path !== '/api/kind/spraak' && !/^application\/json\b/i.test(c.req.header('content-type') ?? '')) {
@@ -429,15 +434,12 @@ export function kindRoutes({
     const sleutel = opslag.modus === 'thuis' ? sleutelVan(g) : undefined;
     const uitDb = sleutel ? gesprekUitDb(g, kind.id, sleutel) : undefined;
     let gesprek: GesprekBeurt[] = uitDb?.beurten ?? [];
-    if (opslag.modus === 'partner' && Array.isArray(body?.['gesprek'])) {
-      gesprek = (body['gesprek'] as unknown[])
-        .filter((b): b is { rol: 'kind'; tekst: string } => {
-          const x = b as Record<string, unknown> | null;
-          return !!x && x['rol'] === 'kind' && typeof x['tekst'] === 'string';
-        })
-        .slice(-4)
-        .map((b) => ({ rol: b.rol, tekst: b.tekst.slice(0, 8000) }));
-    }
+    // Partner (M7 punt 4): de tablet stuurt het gesprek mee; Waarom-beurten alleen met een geldige handtekening.
+    const partnerGesprek = opslag.modus === 'partner' ? leesPartnerGesprek(body, beurtSleutel, k.gezinId, kind.id) : null;
+    if (partnerGesprek) gesprek = partnerGesprek.beurten;
+    const crisis = partnerGesprek
+      ? crisisGeheugen.begin(`${k.gezinId}|${kind.id}`, partnerGesprek.gesprekId ?? 'geen', t(), crisisSignaal(tekst) === 'persoonlijk', () => herstelNiveau(g, kind.id, nu()))
+      : null;
 
     let toegang: Toegang;
     let gereserveerd = false;
@@ -481,9 +483,11 @@ export function kindRoutes({
       },
     });
 
+    // Partner: de beurt die de tablet mag bewaren (of juist niet), met handtekening; staat in de laatste regel.
+    let partnerBeurt: { verborgen: boolean; volgnummer?: number; handtekening?: string } | null = null;
     const telling = () => {
       const vandaag = g.verbruik.dag(kind.id, moment.dag);
-      return { einde: true, gebruikt: vandaag.aantalVragen, totaal: regel.vragenPerDag + vandaag.extraVragen };
+      return { einde: true, gebruikt: vandaag.aantalVragen, totaal: regel.vragenPerDag + vandaag.extraVragen, ...(partnerBeurt ? { beurt: partnerBeurt } : {}) };
     };
 
     // Review-r1 K4: wat het kind zag = wat bewaard is, ook na de deadline.
@@ -493,6 +497,18 @@ export function kindRoutes({
     // Review-r1 B2: ook verborgen (a) alles na een verborgen beurt in hetzelfde gesprek (het antwoordmodel
     // had de onthulling als context) en (b) elk antwoord dat een hulplijn noemt.
     const bewaarBeurt = (antwoord: string, verborgenGedrag = false) => {
+      if (partnerGesprek && crisis && !partnerBeurt) {
+        // De server beslist `verborgen` (review-r1 C1), niet de tablet: crisis, vervolg, hulplijn, een
+        // antwoord dat een hulplijn noemt, en alles zolang het kind besmet is.
+        const verborgen = verborgenGedrag || noemtHulplijn(antwoord) || crisis.besmet || partnerGesprek.besmet;
+        crisisGeheugen.einde(`${k.gezinId}|${kind.id}`, t(), { gemeld: null, verborgen });
+        const id = partnerGesprek.gesprekId;
+        const volgnummer = partnerGesprek.volgnummer;
+        partnerBeurt =
+          id !== null && volgnummer !== null
+            ? { verborgen, volgnummer: volgnummer + 1, handtekening: beurtHandtekening(beurtSleutel, { gezinId: k.gezinId, kindId: kind.id, gesprekId: id, volgnummer: volgnummer + 1, verborgen, tekst: antwoord }) }
+            : { verborgen };
+      }
       if (opgeslagen || !uitDb || !sleutel || !g.gesprekken) return;
       opgeslagen = true;
       const verborgen = verborgenGedrag || noemtHulplijn(antwoord) || g.gesprekken.heeftVerborgen(uitDb.gesprekId);
@@ -519,6 +535,7 @@ export function kindRoutes({
           kindNaam: kind.bijnaam,
           ...(ouders ? { ouders } : {}),
           ...(uitDb ? { alGemeld: uitDb.alGemeld } : {}),
+          ...(crisis ? { alGemeld: crisis.alGemeld, vervolg: crisis.vervolg } : {}),
           instellingen: laag,
           vraag: tekst,
           gesprek,
@@ -558,6 +575,7 @@ export function kindRoutes({
         const onderwerp = r.meta?.onderwerp?.trim().slice(0, 60);
         if (onderwerp) g.gesprekken.zetOnderwerp(uitDb.gesprekId, Buffer.from(versleutelTekst(sleutel, onderwerp, `${g.gezinId}|${uitDb.gesprekId}|onderwerp`)).toString('base64'));
       }
+      if (r.melding && crisis && (r.melding.categorie === 'zorgsignaal')) crisisGeheugen.einde(`${k.gezinId}|${kind.id}`, t(), { gemeld: r.melding.ernst === 'hoog' ? 'hoog' : 'middel', verborgen: false });
       if (r.melding) {
         const mag = !k.geweigerd || meldRemIngetrokken.probeer(k.apparaatId);
         if (mag) {
