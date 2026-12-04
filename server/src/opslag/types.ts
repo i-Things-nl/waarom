@@ -133,6 +133,8 @@ export interface ApparaatRij {
   readonly kindId: KindId;
   readonly apparaatId: ApparaatId;
   readonly ingetrokkenOp: string | null;
+  /** Review-r2 O3: wanneer het huidige token is uitgegeven. */
+  readonly tokenOp: string;
 }
 
 export class OpslagFout extends Error {
@@ -432,7 +434,13 @@ export interface Toegang {
   gebruikKoppelcode(codeHash: string, nu: string, apparaatTokenHash: string, naam: string): ApparaatRij | 'geblokkeerd' | undefined;
   koppelStatus(gezinId: GezinId, kindId: KindId, sinds: string): { apparaatId: ApparaatId; naam: string } | undefined;
 
-  apparaat(tokenHash: string): ApparaatRij | undefined;
+  /** Op het huidige token, of op het vorige zolang dat na een vernieuwing nog geldt (`nu` < vorige_tot). */
+  apparaat(tokenHash: string, nu?: string): ApparaatRij | undefined;
+  /**
+   * Review-r2 O3: nieuw token. Met het huidige token: dat wordt het vorige (geldig tot `vorigeTot`). Met het
+   * vorige (het antwoord van een eerdere vernieuwing ging verloren): alleen het huidige wordt vervangen.
+   */
+  vernieuwApparaatToken(apparaatId: ApparaatId, oudeHash: string, nieuweHash: string, nu: string, vorigeTot: string): boolean;
   zieApparaat(apparaatId: ApparaatId, nu: string): void;
   /** Nachtelijke taak (review-r2 L1): verlopen sessies, uitnodigingen en koppelcodes weg. */
   ruimVerlopenOp(nu: string): number;

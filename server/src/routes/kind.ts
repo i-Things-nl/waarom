@@ -26,7 +26,7 @@ import { AiFout } from '../ai/types.js';
 import { maakNepAdapter } from '../ai/nep-adapter.js';
 import type { Prompts } from '../ai/prompts.js';
 import { audioFormaat, MAX_AUDIO_BYTES, type Spraakherkenning } from '../ai/stt.js';
-import { leesJson, vereisApparaat, type AuthVariabelen } from '../auth/sessie.js';
+import { APPARAAT_VORIGE_MS, leesJson, vereisApparaat, VERNIEUW_HEADER, type AuthVariabelen } from '../auth/sessie.js';
 import { hashToken, isTokenVorm, nieuwToken } from '../auth/tokens.js';
 import { maakClientAdres, type ClientAdres } from '../auth/client.js';
 import { maakClientRem, maakRemmer } from '../auth/uitdagingen.js';
@@ -199,7 +199,23 @@ export function kindRoutes({
     return c.json({ apparaattoken });
   });
 
-  for (const pad of ['/profiel', '/thema', '/intro', '/vraag', '/spraak', '/zin', '/gesprekken', '/delen', '/bekeken']) app.use(pad, vereisApparaat(opslag, nu));
+  for (const pad of ['/profiel', '/thema', '/intro', '/vraag', '/spraak', '/zin', '/gesprekken', '/delen', '/bekeken', '/token']) app.use(pad, vereisApparaat(opslag, nu));
+
+  /**
+   * Review-r2 O3: nieuw apparaattoken. De app roept dit aan als een antwoord de header `x-waarom-token:
+   * vernieuwen` heeft, en bewaart het nieuwe token. Het oude blijft nog 7 dagen geldig.
+   */
+  app.post('/token', (c) => {
+    const k = c.get('kind');
+    if (k.geweigerd === 'apparaat_ingetrokken') return c.json({ fout: 'Deze tablet is niet meer gekoppeld.' }, 403);
+    const oud = (c.req.header('authorization') ?? '').slice(7).trim();
+    const nieuw = nieuwToken();
+    const t0 = nu();
+    const gelukt = opslag.toegang.vernieuwApparaatToken(k.apparaatId, hashToken(oud), hashToken(nieuw), t0.toISOString(), new Date(t0.getTime() + APPARAAT_VORIGE_MS).toISOString());
+    if (!gelukt) return c.json({ fout: 'Deze tablet is niet meer gekoppeld.' }, 403);
+    c.header(VERNIEUW_HEADER, undefined);
+    return c.json({ apparaattoken: nieuw });
+  });
 
   type KindCtx = Context<{ Variables: AuthVariabelen }>;
   /** Het kind van deze tablet, of een 403 (ingetrokken, geblokkeerd of kind verwijderd). */
