@@ -170,3 +170,20 @@ describe('review-r2 B1: nieuwe AI-koppeling', () => {
     expect((await env.anna.vraag('PUT', '/inloglink', { aan: false })).status).toBe(404);
   });
 });
+
+describe('review-r1 M1 en B1 (server)', () => {
+  it('Partner: delen (9+) geeft 200 en bewaart niets; 6-8 krijgt 409; profiel zegt ouderLeesMelding false', async () => {
+    const env = m4Omgeving({ modus: 'partner', groep: '9-12' });
+    const t = env.tablet();
+    expect((await t.vraag('PUT', '/delen', { gedeeld: true })).status).toBe(200);
+    expect((await t.vraag('PUT', '/delen', { gedeeld: false })).json).toEqual({ gedeeld: false });
+    expect((await t.vraag('GET', '/profiel')).json['ouderLeesMelding']).toBe(false);
+    const jong = m4Omgeving({ modus: 'partner', groep: '6-9' });
+    expect((await jong.tablet().vraag('PUT', '/delen', { gedeeld: true })).status).toBe(409);
+  });
+
+  it('Thuis: ouderLeesMelding true', async () => {
+    const env = m4Omgeving({ modus: 'thuis', groep: '6-9' });
+    expect((await env.tablet().vraag('GET', '/profiel')).json['ouderLeesMelding']).toBe(true);
+  });
+});
