@@ -2,6 +2,7 @@
 // Alles via fetch over TCP. Onafhankelijk van de bouwer. Vereist `npm run build` en Piper in docs/spikes/d-piper/.cache.
 import { execSync, spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -9,36 +10,55 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { NepAuthenticator } from './nep-authenticator.js';
 
 const DOCKER = process.env['QA_DOCKER'] === '1';
-const POORT = DOCKER ? 18094 : 18093;
-const ORIGIN = `http://localhost:${POORT}`;
-const API = `http://127.0.0.1:${POORT}`;
+// Docker: vaste poort van de override. Anders een vrije poort per run (geen botsing met andere testbestanden of runs).
+const vrijePoort = () =>
+  new Promise<number>((ok, fout) => {
+    const s = createServer();
+    s.once('error', fout);
+    s.listen(0, '127.0.0.1', () => {
+      const { port } = s.address() as { port: number };
+      s.close(() => ok(port));
+    });
+  });
+let POORT = 18094;
+let ORIGIN = `http://localhost:${POORT}`;
+let API = `http://127.0.0.1:${POORT}`;
 const REPO = resolve(import.meta.dirname, '../..');
 const PIPER = ['/home/jsum/Waarom/docs/spikes/d-piper/.cache', join(REPO, 'docs/spikes/d-piper/.cache')].find((p) => existsSync(join(p, 'piper')));
+// Eigen datamap en eigen TMPDIR voor de server: de /tmp-scan kijkt alleen naar wat DEZE server aanmaakt.
 const data = mkdtempSync(join(tmpdir(), 'qa-m3-'));
-const tmpVoor = new Set(readdirSync(tmpdir()));
-let proces: ChildProcess;
+const eigenTmp = mkdtempSync(join(tmpdir(), 'qa-m3-tmp-'));
+let proces: ChildProcess | undefined;
+let uitgang: string | null = null;
 const logs: string[] = [];
 
+/** Gereed = onze eigen server leeft, de gezondheidsroute geeft 200 en (niet in Docker) de installatiecode staat in onze datamap. */
 async function wacht() {
-  for (let i = 0; i < 100; i++) {
+  const tot = Date.now() + 60_000;
+  while (Date.now() < tot) {
+    if (uitgang) throw new Error(`server is gestopt (${uitgang}):\n${logs.join('')}`);
     try {
-      if ((await fetch(`${API}/api/gezondheid`)).ok) return;
+      if ((await fetch(`${API}/api/gezondheid`)).ok && (DOCKER || existsSync(join(data, 'installatiecode')))) return;
     } catch { /* nog niet */ }
     await new Promise((r) => setTimeout(r, 100));
   }
-  throw new Error('server start niet: ' + logs.join('\n'));
+  throw new Error(`server niet gereed binnen 60 s:\n${logs.join('')}`);
 }
 
 beforeAll(async () => {
   if (DOCKER) { await wacht(); return; }
+  POORT = await vrijePoort();
+  ORIGIN = `http://localhost:${POORT}`;
+  API = `http://127.0.0.1:${POORT}`;
   proces = spawn('node', ['server/dist/index.js'], {
     cwd: REPO,
-    env: { ...process.env, WAAROM_MODUS: 'thuis', WAAROM_POORT: String(POORT), WAAROM_HOST: '127.0.0.1', WAAROM_DATA_MAP: data, WAAROM_LOGNIVEAU: 'debug', WAAROM_NEP_AI: '1', ...(PIPER ? { WAAROM_PIPER_MAP: PIPER } : {}) },
+    env: { ...process.env, TMPDIR: eigenTmp, WAAROM_MODUS: 'thuis', WAAROM_POORT: String(POORT), WAAROM_HOST: '127.0.0.1', WAAROM_DATA_MAP: data, WAAROM_LOGNIVEAU: 'debug', WAAROM_NEP_AI: '1', ...(PIPER ? { WAAROM_PIPER_MAP: PIPER } : {}) },
   });
+  proces.once('exit', (code, sig) => { uitgang = `code ${code ?? '-'} signaal ${sig ?? '-'}`; });
   proces.stdout?.on('data', (d: Buffer) => logs.push(d.toString()));
   proces.stderr?.on('data', (d: Buffer) => logs.push(d.toString()));
   await wacht();
-}, 30_000);
+}, 90_000);
 afterAll(() => proces?.kill());
 
 let cookie = '';
@@ -238,13 +258,15 @@ describe('QA M3 echte server', { timeout: 60_000 }, () => {
       }
     };
     loop(data);
-    const nieuwTmp = readdirSync(tmpdir()).filter((f) => !tmpVoor.has(f) && f !== data.split('/').pop());
+    // Alles wat de server in zijn eigen TMPDIR achterlaat (Piper e.d.) telt; andere testbestanden raken dit niet.
+    const nieuwTmp = readdirSync(eigenTmp);
     const log = logs.join('');
     const geheimen = { marker, installatiecode, herstel, herstelzs: herstel.replace(/-/g, ''), koppelCode, token };
     const logTreffers = Object.entries(geheimen).filter(([, w]) => log.includes(w)).map(([n]) => n);
     console.log('QA08 treffers in datamap:', JSON.stringify(treffers), '| nieuwe items in tmpdir:', JSON.stringify(nieuwTmp), '| log-treffers:', JSON.stringify(logTreffers), '| logregels', logs.join('').split('\n').length);
     const dbbestanden = readdirSync(data).map((f) => `${f} ${statSync(join(data, f)).mode.toString(8).slice(-3)}`);
     console.log('QA08 datamap:', dbbestanden.join(', '));
+    expect(nieuwTmp).toEqual([]);
     expect(treffers).toEqual([]);
     expect(logTreffers).toEqual([]);
     // log-inhoud: alles wat niet 'verzoek' is
