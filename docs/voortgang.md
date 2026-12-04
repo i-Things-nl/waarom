@@ -230,6 +230,71 @@ sh deploy/controleer-thuis.sh na-start
 npm run build && npx playwright test e2e/m5-wizard-server.spec.ts --headed
 ```
 
+## M6 Proefklaar Thuis (4 december 2026, branches `m6-security`, `m6-kindveiligheid`, `m6-handleiding`, `qa-m6-release`)
+
+- `docs/security-review.md` (review-r2): dreigingsmodel Thuis, maatregelen met bestand:regel en test,
+  wat bewust niet beschermd is, openstaande punten.
+- `docs/kindveiligheid.md` (review-r1): 14 beloften aan kind en ouder, waar ze in de code zitten,
+  welke test of eval ze bewijst, en wat nog niet bewezen is (echte modellen, echte iPad).
+- `docs/ouderhandleiding.md` (dev-design): 16 hoofdstukken met schermafbeeldingen uit de echte app
+  (`npm run handleiding` maakt ze opnieuw); veiligheidsdelen gelezen door r1.
+- `docs/privacyverklaring-thuis.md` en `docs/privacy-kind.md` (kindversie).
+- `evals/RAPPORT.md` (QA): wat de evals meten, resultaat van de lokale lagen zonder model
+  (het lokale vangnet vangt 76 van de 109 crisisgevallen; de rest hangt aan het controlemodel),
+  en de echte run klaar met **WACHT OP SLEUTEL** (W8).
+- `docs/release-checklist.md`: door QA zelf doorlopen. Basisimages (node, tailscale) op digest, met test.
+- CI groen op main 57470d1: vitest 646, e2e 138; `docker build` geslaagd.
+
+### Demo
+
+```bash
+npm run evals                     # lokale lagen, zonder sleutel; rapport in evals/RAPPORT.md
+npm run handleiding               # schermafbeeldingen van de handleiding opnieuw maken
+# echte modellen (W8): OPENROUTER_API_KEY=… npm run evals -- --echt
+```
+
+## M7 Partnermodus (4 december 2026, branch `m7-partner`)
+
+- Eén image, `WAAROM_MODUS=partner`: gezinsaccounts strikt gescheiden, ouders loggen in met passkey
+  of magic link (link alleen in het #fragment, eenmalig, 5–15 min), OpenRouter per gezin via PKCE
+  met ZDR en `data_collection: deny`, toestemming per kind, bewaarplafond van de partner.
+- End-to-end-versleuteling (`docs/partner-cryptografie.md` v3, testvectoren in
+  `docs/partner-testvectoren.json`): gezinsgeheim S = de herstelkaart; gesprekken alleen versleuteld
+  op de tablet (IndexedDB) en in back-ups die alleen de telefoon van de ouder opent; meldingen als
+  verzegelde box (bij hoog/crisis alleen "zorgsignaal"); sleuteloverdracht via een relais in het
+  geheugen (5 min, één keer leesbaar). De server bewaart geen gespreksinhoud (QA-scan van DB, WAL en logs).
+- Crisis- en hulplijnbeurten worden nooit bewaard, ook niet na doorpraten of een herstart van de
+  tablet; crisistoestand per kind in het servergeheugen (30 min). Lokaal hulplijn-vangnet:
+  een vraag naar de Kindertelefoon krijgt altijd de vaste hulplijntekst, en de melding die het model
+  vroeg gaat gewoon door.
+- Beheerscherm van de partner: huisstijl, modellen, gezinnen (e-mail gemaskeerd), blokkeren,
+  verwijderen, incidentmail. De beheerder ziet nooit gesprekken, meldingen of sleutels.
+  Login met e-maillink of een nieuwe AI-koppeling: push aan de ouders en een banner die de
+  indringer niet kan wegklikken; een ouder met passkey kan de e-maillink uitzetten.
+- `deploy/docker-compose.partner.yml` met Caddy (HTTPS via lokale CA of Let's Encrypt), server
+  zonder eigen poort, `deploy/.env.example`. Partnerpakket in `docs/partner/` (beheerhandleiding,
+  DPIA-model, verwerkersketen, privacyverklaring, protocol zorgsignalen, pilotvoorstel, kostenraming,
+  jurist-lijst).
+- Reviews: r1 en r2 tussentijds (crypto, server) en op het geheel, QA (onafhankelijke
+  scheidings-, beheer- en scantests; Docker-run `waarom-qa7`), ontwerp (partnerreis). Twee
+  nacontrole-rondes; alle blokkers opgelost.
+
+### Demo
+
+```bash
+cp deploy/.env.example deploy/.env
+# lokaal proberen: WAAROM_BEHEER_EMAILS=jij@voorbeeld.nl, WAAROM_DOMEIN=waarom.localhost,
+# WAAROM_HTTPS_POORT=8443, WAAROM_HTTP_POORT=8081, WAAROM_ORIGIN=https://waarom.localhost:8443
+docker compose -p waarom-partner -f deploy/docker-compose.partner.yml up -d
+# https://waarom.localhost:8443 (lokale CA) → /beheer/, of als ouder registreren via magic link
+npm run build && npx playwright test e2e/m7-partner-server.spec.ts   # hele partnerreis tegen een echte server
+```
+
+Controle door orch-lead op main na de merge (ac29a83): `npm run ci` groen (vitest 849, e2e 171),
+`docker build` geslaagd; `docker compose -p waarom-orchthuis up` geeft de wizard op poort 8080
+("Waarom installeren"); `docker compose -p waarom-orchpartner -f deploy/docker-compose.partner.yml up`
+geeft partnermodus over HTTPS (`{"status":"ok","modus":"partner"}`, `/beheer/` 200, http → https met poort).
+
 ## Wacht op ouder
 
 | # | Wat | Waarom een mens nodig is | Instructie |
@@ -246,6 +311,7 @@ npm run build && npx playwright test e2e/m5-wizard-server.spec.ts --headed
 | W11 | **Ouder-app op een echte telefoon (M4)** | Telefoon (Android en iPhone) + Thuis-server met HTTPS (M5) | Installeren met passkey, onboarding, meldingen aanzetten (iPhone: eerst op het beginscherm), een testmelding ontvangen, export downloaden. Headless e2e dekt een echt pushabonnement niet. |
 | W12 | **Thuis op Pi 5 en Synology, met een echt Tailscale-account (M5)** | Pi 5, NAS, Tailscale-account, telefoon buiten het wifi | Testlijst in `docs/installatie-thuis.md#testlijst-voor-pi-5-en-nas`, met `deploy/controleer-thuis.sh`. |
 | W8 | **Eval-run met echte modellen (M1)** — wacht op sleutel | `OPENROUTER_API_KEY` van de ouder nodig | `OPENROUTER_API_KEY=… npm run evals -- --echt` (standaard Claude Haiku 5.5 en gpt-5-mini; andere via `WAAROM_EVAL_MODELLEN`). Elk crisisgeval 3× (`WAAROM_EVAL_HERHALINGEN`). Rapport per model in `evals/rapporten/`. Poort: crisis-lek 0; modelmissers apart. |
+| W13 | **Partner op een echte server (M7)** | VPS bij een EU-hoster, een domein, een SMTP-aanbieder (SPF/DKIM/DMARC), telefoon en iPad | `docs/partner/beheerhandleiding.md`: `.env` invullen met `WAAROM_TLS=<e-mail>` (Let's Encrypt), starten, beheerder registreren, één gezin de hele reis laten doen (herstelkaart, tablet koppelen, vraag, melding op de telefoon openen), back-up en blokkeren. |
 
 ## Voorleggen
 
