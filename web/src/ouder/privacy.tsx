@@ -36,7 +36,9 @@ export function vulPartnerVelden(tekst: string, naam: string, g?: PrivacyGegeven
   t = vul(t, 'e-mailadres / telefoon', g?.contact);
   t = vul(t, 'links', g?.links);
   t = vul(t, 'contact bibliotheek', g?.contactBibliotheek);
-  return t;
+  // Redactionele noten voor de partner ([Beschrijf …], [Doorgifte …], [naam, land]) lees je als ouder niet als tekst.
+  // Lege velden (adres, contact, …) en [naam stichting] blijven zichtbaar: die ontbreken echt.
+  return t.replace(/`\[(?!naam stichting\]|adres\]|contact\]|links\]|contact bibliotheek\]|e-mailadres \/ telefoon\])[^\]`]+\]`/g, '*(Dit vult de partner nog in.)*');
 }
 
 /** Deel A is voor ouders, Deel B voor kinderen. */

@@ -60,4 +60,36 @@ describe('server-api: apparaattoken', () => {
     await new Promise((ok) => setTimeout(ok, 10));
     expect(o.getItem('waarom_apparaat')).toBe('oud');
   });
+  it('Partner: gesprekId en volgnummers (0, daarna +2), en een Waarom-beurt gaat ongewijzigd terug', async () => {
+    const o = opslag({ waarom_apparaat: 'tok' });
+    const bodies: Record<string, unknown>[] = [];
+    const ndjson = (regels: unknown[]) => new Response(regels.map((r) => JSON.stringify(r)).join('\n') + '\n', { status: 200 });
+    const api = maakServerApi({
+      opslag: o as unknown as Storage,
+      fetch: async (url, init) => {
+        if (!String(url).endsWith('/vraag')) return new Response('{}');
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        bodies.push(body);
+        const n = body['volgnummer'] as number;
+        return ndjson([
+          { soort: 'antwoord' },
+          { zin: 'De lucht is blauw.' },
+          { zin: 'Dat komt door het licht.' },
+          { meta: {} },
+          { einde: true, gebruikt: 1, totaal: 5, beurt: { verborgen: n === 2, volgnummer: n + 1, handtekening: `h${n}` } },
+        ]);
+      },
+    });
+    for (const t of ['Waarom is de lucht blauw?', 'En de zee?']) {
+      const u = await api.vraag(t);
+      if (u.soort === 'antwoord') for await (const z of u.zinnen) void z;
+    }
+    expect(bodies[0]).toMatchObject({ tekst: 'Waarom is de lucht blauw?', volgnummer: 0, gesprek: [] });
+    expect(String(bodies[0]?.['gesprekId'])).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
+    expect(bodies[1]).toMatchObject({ volgnummer: 2, gesprekId: bodies[0]?.['gesprekId'] });
+    expect(bodies[1]?.['gesprek']).toEqual([
+      { rol: 'kind', tekst: 'Waarom is de lucht blauw?', volgnummer: 0 },
+      { rol: 'waarom', tekst: 'De lucht is blauw. Dat komt door het licht.', volgnummer: 1, verborgen: false, handtekening: 'h0' },
+    ]);
+  });
 });

@@ -28,6 +28,15 @@ describe('partner-verklaring', () => {
     expect(half).toContain('`[contact]`');
     expect(half).not.toContain('`[links]`');
   });
+  it('redactionele noten worden een rustige regel, lege velden blijven zichtbaar', () => {
+    const t = 'Controle: `[Beschrijf of en hoe medewerkers meekijken.]` en `[naam, land]`; adres `[adres]`; stichting `[naam stichting]`.';
+    const uit = vulPartnerVelden(t, 'X', { adres: '', contact: '', links: '', contactBibliotheek: '' });
+    expect(uit).not.toContain('Beschrijf');
+    expect(uit).not.toContain('naam, land');
+    expect(uit.match(/Dit vult de partner nog in/g)).toHaveLength(2);
+    expect(uit).toContain('`[adres]`');
+    expect(uit).toContain('`[naam stichting]`');
+  });
   it('Deel A voor ouders, Deel B voor kinderen', () => {
     const t = '# Titel\n# Deel A: voor ouders\nA\n# Deel B: voor kinderen\nB';
     expect(partnerDeel(t, 'ouders')).toContain('A');
