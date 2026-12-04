@@ -24,6 +24,7 @@ import { systeemMelding } from '../meldingen/systeem.js';
 import { dashboardRoutes, kindKort, openMeldingen } from './ouder-dashboard.js';
 import { gezinslaagRoutes, type GezinslaagAfhankelijkheden } from './ouder-gezinslaag.js';
 import { csrf, leesJson, vereisOuder, vereisRol, type AuthVariabelen } from '../auth/sessie.js';
+import { BEVEILIGING_DAGEN } from '../opslag/partner-sqlite.js';
 import { hashToken, nieuwToken } from '../auth/tokens.js';
 import { lokaalMoment, strengste } from '../budget/regels.js';
 import { STEMMEN } from '../spraak/piper.js';
@@ -127,6 +128,42 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4, backup, wisBacku
   const log = (c: C, wat: string, kindId?: KindId, voorVerzorger = false) => gezin(c).wijzigingen.log(wat, { ouderId: c.get('ouder').ouderId, ...(kindId ? { kindId } : {}) }, { voorVerzorger });
   const persoon = (o: { id: OuderId; weergavenaam: string; rol: Rol }) => ({ id: o.id, naam: o.weergavenaam, rol: o.rol });
 
+  /**
+   * Review-r2 B1 (Partner). `beveiliging`: logins met een e-maillink en nieuwe AI-koppelingen van de laatste
+   * 30 dagen die deze ouder nog niet zag (voor de banner "Was jij dit?"); niet voor de verzorger, die kan er
+   * niets aan doen. `inloglink`: staat inloggen met een e-maillink aan, en mag deze ouder het uitzetten (alleen
+   * met een passkey, anders sluit hij zichzelf buiten).
+   */
+  const partnerBeveiliging = (c: C, rol: Rol | undefined) => {
+    const p = opslag.partner;
+    const { gezinId, ouderId } = c.get('ouder');
+    if (!p) return {};
+    const sinds = new Date(nu().getTime() - BEVEILIGING_DAGEN * 86_400_000).toISOString();
+    return {
+      beveiliging: rol === 'verzorger' ? [] : p.beveiligingOngezien(gezinId, ouderId, sinds),
+      inloglink: { aan: !p.inloglinkUit(ouderId), magUit: gezin(c).ouders.passkeys(ouderId).length > 0 },
+    };
+  };
+
+  if (opslag.partner) {
+    const p = opslag.partner;
+    /** De banner is gezien ("Ja, dat was ik", of na het intrekken). */
+    app.post('/beveiliging/gezien', (c) => {
+      p.zetBeveiligingGezien(c.get('ouder').ouderId, nu().toISOString());
+      return c.json({ ok: true });
+    });
+    /** Inloggen met een e-maillink aan of uit, per ouder; uit kan alleen met een passkey. */
+    app.put('/inloglink', async (c) => {
+      const aan = (await leesJson(c))?.['aan'];
+      if (typeof aan !== 'boolean') return fout(c, 400, 'Ongeldige keuze.');
+      const { ouderId } = c.get('ouder');
+      if (!aan && gezin(c).ouders.passkeys(ouderId).length === 0) return fout(c, 409, 'Maak eerst een passkey. Anders kun je niet meer inloggen.');
+      p.zetInloglinkUit(ouderId, !aan);
+      log(c, aan ? 'Inloggen met een e-maillink aangezet' : 'Inloggen met een e-maillink uitgezet');
+      return c.json({ ok: true });
+    });
+  }
+
   app.get('/gezin', (c) => {
     const g = gezin(c);
     const ik = g.ouders.haal(c.get('ouder').ouderId);
@@ -142,7 +179,7 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4, backup, wisBacku
         return { ...kort, toestemming: { versie: t?.versie ?? null, ingetrokken: Boolean(t?.ingetrokkenOp) } };
       }),
       // Partner: gezinId voor de AAD van het relais (waarom-relais-v1|gezin|doel); de ouder kent zijn gezin al.
-      ...(opslag.modus === 'partner' ? { privacyVersieNu: privacyVersieNu(), gezinId: c.get('ouder').gezinId } : {}),
+      ...(opslag.modus === 'partner' ? { privacyVersieNu: privacyVersieNu(), gezinId: c.get('ouder').gezinId, ...partnerBeveiliging(c, ik?.rol) } : {}),
       ai: aiStatus(g, nu()),
       toestemmingVersie: typeof g.gezinInstellingen.haal()['toestemmingVersie'] === 'string' ? g.gezinInstellingen.haal()['toestemmingVersie'] : null,
       // M5: de wizard wacht in stap 3 tot de ouder zijn herstelkaart heeft bewaard.

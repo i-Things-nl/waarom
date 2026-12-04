@@ -29,6 +29,12 @@ export interface Mailer {
   stuur(aan: string, onderwerp: string, tekst: string): Promise<void>;
 }
 
+/** Review-r2 B1: vaste teksten zonder inhoud (ook geen naam of tijdstip). */
+export const BEVEILIGING_TEKST = {
+  inloglink: 'Er is ingelogd in Waarom met een e-maillink. Was jij dit niet? Open Waarom.',
+  koppeling: 'De AI-koppeling van Waarom is gewijzigd. Was jij dit niet? Open Waarom.',
+} as const;
+
 /** `null` = Partner (M7 punt 4): een vaste tekst zonder naam; push en mail gaan via diensten van derden. */
 export const pushTekst = (bijnaam: string | null) => (bijnaam === null ? 'Er is iets om naar te kijken in Waarom.' : `Er is iets om naar te kijken bij ${bijnaam}.`);
 export const mailOnderwerp = (bijnaam: string | null) => (bijnaam === null ? 'Er is iets om naar te kijken in Waarom' : `Er is iets om naar te kijken bij ${bijnaam}`);
@@ -51,6 +57,11 @@ export interface Bezorger {
   nieuweMelding(gezinId: GezinId, meldingId: string): Promise<void>;
   /** Dag- (middel) of weekoverzicht (laag) voor alle gezinnen. */
   overzicht(soort: 'dag' | 'week'): Promise<number>;
+  /**
+   * Review-r2 B1: een login met een e-maillink of een nieuwe AI-koppeling. Alleen push (nooit e-mail: wie de SMTP
+   * beheert, kan die lezen of tegenhouden), naar beheerders en ouders, vaste tekst zonder inhoud.
+   */
+  beveiliging(gezinId: GezinId, soort: 'inloglink' | 'koppeling'): Promise<void>;
   /** Systeemmelding zonder kind (tegoed laag): push + e-mail naar beheerders en ouders. */
   systeem(gezinId: GezinId, tekst: string): Promise<void>;
   /**
@@ -171,6 +182,12 @@ export function maakBezorger({ opslag, logger, origin, nu, push, mail, pushDiens
         const p = await pushNaar(g, o.id, { titel: 'Waarom', tekst, url: '/ouder/' }, false);
         if (p.gelukt === 0) await mailNaar(o.email, 'Waarom', `${tekst} ${basis()}/ouder/`);
       }
+    },
+
+    async beveiliging(gezinId, soort) {
+      const g = opslag.voorGezin(gezinId);
+      const tekst = BEVEILIGING_TEKST[soort];
+      for (const o of ontvangers(g)) await pushNaar(g, o.id, { titel: 'Waarom', tekst, url: '/ouder/' }, true);
     },
 
     async test(gezinId, ouderId) {

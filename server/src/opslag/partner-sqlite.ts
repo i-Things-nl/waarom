@@ -30,6 +30,8 @@ export interface GezinOverzichtRij {
   readonly email: string | null;
 }
 
+export type BeveiligingSoort = 'inloglink' | 'koppeling';
+
 export interface PartnerOpslag {
   /** Ouder met dit e-mailadres (hoofdletters maken niet uit), over alle gezinnen. */
   ouderMetEmail(email: string): { gezinId: GezinId; ouderId: OuderId } | undefined;
@@ -37,6 +39,15 @@ export interface PartnerOpslag {
   /** Moet deze ouder nog een voornaam kiezen (aangemeld met een magic link)? */
   naamNodig(ouderId: OuderId): boolean;
   zetNaamNodig(ouderId: OuderId, nodig: boolean): void;
+
+  /** Review-r2 B1 (d): heeft deze ouder inloggen met een e-maillink uitgezet? */
+  inloglinkUit(ouderId: OuderId): boolean;
+  zetInloglinkUit(ouderId: OuderId, uit: boolean): void;
+  /** Review-r2 B1 (a, b): een login met een e-maillink of een nieuwe AI-koppeling in dit gezin. */
+  beveiligingNieuw(gezinId: GezinId, soort: BeveiligingSoort, tijd: string): void;
+  /** Gebeurtenissen na `sinds` die deze ouder nog niet als gezien markeerde, nieuwste eerst (hooguit 20). */
+  beveiligingOngezien(gezinId: GezinId, ouderId: OuderId, sinds: string): { soort: BeveiligingSoort; tijd: string }[];
+  zetBeveiligingGezien(ouderId: OuderId, tijd: string): void;
 
   maakInloglink(tokenHash: string, email: string, doel: LinkDoel, verlooptOp: string): void;
   /** Eenmalig en atomair. `undefined` bij onbekend of ander doel. */
@@ -75,6 +86,9 @@ export interface PartnerOpslag {
   verwijderBackup(gezinId: GezinId, apparaatId: string): void;
 }
 
+/** Zo lang toont het ouderdashboard een login met een e-maillink of een nieuwe koppeling. */
+export const BEVEILIGING_DAGEN = 30;
+
 export function normaliseerEmail(email: string): string {
   return email.trim().toLowerCase();
 }
@@ -99,6 +113,27 @@ export function maakPartnerOpslag(db: DatabaseSync, tijd: () => string): Partner
     },
     zetNaamNodig(ouderId, nodig) {
       db.prepare('UPDATE ouder SET naam_nodig = ? WHERE id = ?').run(nodig ? 1 : 0, ouderId);
+    },
+
+    inloglinkUit(ouderId) {
+      return Number(db.prepare('SELECT inloglink_uit FROM ouder WHERE id = ?').get(ouderId)?.['inloglink_uit'] ?? 0) === 1;
+    },
+    zetInloglinkUit(ouderId, uit) {
+      db.prepare('UPDATE ouder SET inloglink_uit = ? WHERE id = ?').run(uit ? 1 : 0, ouderId);
+    },
+    beveiligingNieuw(gezinId, soort, tijdstip) {
+      db.prepare('INSERT INTO beveiliging_gebeurtenis (gezin_id, soort, tijd) VALUES (?, ?, ?)').run(gezinId, soort, tijdstip);
+    },
+    beveiligingOngezien(gezinId, ouderId, sinds) {
+      const gezien = db.prepare('SELECT beveiliging_gezien_op FROM ouder WHERE id = ? AND gezin_id = ?').get(ouderId, gezinId)?.['beveiliging_gezien_op'];
+      const vanaf = typeof gezien === 'string' && gezien > sinds ? gezien : sinds;
+      return db
+        .prepare('SELECT soort, tijd FROM beveiliging_gebeurtenis WHERE gezin_id = ? AND tijd > ? ORDER BY tijd DESC, id DESC LIMIT 20')
+        .all(gezinId, vanaf)
+        .map((r) => ({ soort: String(r['soort']) as BeveiligingSoort, tijd: String(r['tijd']) }));
+    },
+    zetBeveiligingGezien(ouderId, tijdstip) {
+      db.prepare('UPDATE ouder SET beveiliging_gezien_op = ? WHERE id = ?').run(tijdstip, ouderId);
     },
 
     maakInloglink(tokenHash, email, doel, verlooptOp) {
@@ -236,7 +271,10 @@ export function maakPartnerOpslag(db: DatabaseSync, tijd: () => string): Partner
     ruimOp(nu) {
       const a = Number(db.prepare('DELETE FROM inloglink WHERE verloopt_op <= ?').run(nu).changes);
       const b = Number(db.prepare('DELETE FROM beheer_sessie WHERE verloopt_op <= ?').run(nu).changes);
-      return a + b;
+      // Beveiligingsgebeurtenissen: 30 dagen (daarna toont de banner ze toch niet meer).
+      const grens = new Date(new Date(nu).getTime() - BEVEILIGING_DAGEN * 86_400_000).toISOString();
+      const c = Number(db.prepare('DELETE FROM beveiliging_gebeurtenis WHERE tijd <= ?').run(grens).changes);
+      return a + b + c;
     },
   };
 }

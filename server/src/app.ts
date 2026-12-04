@@ -26,6 +26,7 @@ import { kindRoutes, MAX_BACKUP_BYTES, type KindAfhankelijkheden } from './route
 import { ouderRoutes } from './routes/ouder.js';
 import { maakClientAdres, type ClientAdres } from './auth/client.js';
 import type { GezinOpslag, OuderId } from './opslag/types.js';
+import type { BeveiligingSoort } from './opslag/partner-sqlite.js';
 import { backupGezondheid, leesStand, wisAlleBackups } from './backup/backup.js';
 import { wizardRoutes } from './routes/wizard.js';
 import { partnerRoutes } from './routes/partner.js';
@@ -245,8 +246,17 @@ export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts
   const bezorger = gegevenBezorger ?? maakBezorger({ opslag, logger, origin, nu, pushDiensten });
   // M7: instellingen van de partner (ook nodig voor de ouderroutes: welke koppeling mag).
   const partnerInstellingen = config.modus === 'partner' && opslag.partner ? maakPartnerInstellingen(opslag.partner, sleutel) : undefined;
+  // Review-r2 B1 (Partner): elke login met een e-maillink en elke nieuwe AI-koppeling ziet het hele gezin
+  // (gebeurtenis voor de banner, en push; nooit via SMTP, want die kan de partnerbeheerder lezen).
+  const partnerOpslag = config.modus === 'partner' ? opslag.partner : undefined;
+  const meldBeveiliging = partnerOpslag
+    ? (gezinId: GezinId, soort: BeveiligingSoort) => {
+        partnerOpslag.beveiligingNieuw(gezinId, soort, nu().toISOString());
+        void bezorger.beveiliging(gezinId, soort).catch(() => logger.waarschuwing('beveiligingspush mislukt', {}));
+      }
+    : undefined;
   const backupNu = thuis ? () => backupGezondheid(leesStand(thuis.dataMap), nu()) : undefined;
-  app.route('/api/ouder', ouderRoutes({ opslag, origin, tijdzone, nu, ...(relais ? { relais } : {}), ...(backupNu && thuis ? { backup: backupNu, wisBackups: () => wisAlleBackups(thuis.dataMap) } : {}), m4: { prompts: p, logger, serversleutel: sleutel, bezorger, pushDiensten, ...(partnerInstellingen ? { openRouterToegestaan: () => partnerInstellingen.koppelingen().openrouter } : {}), ...(ai ? { ai } : {}), ...(openRouterFetch ? { openRouterFetch } : {}), ...(aiSleutel ? { aiSleutel } : {}), ...(stemmen ? { stemmen } : {}) } }));
+  app.route('/api/ouder', ouderRoutes({ opslag, origin, tijdzone, nu, ...(relais ? { relais } : {}), ...(backupNu && thuis ? { backup: backupNu, wisBackups: () => wisAlleBackups(thuis.dataMap) } : {}), m4: { prompts: p, logger, serversleutel: sleutel, bezorger, pushDiensten, ...(partnerInstellingen ? { openRouterToegestaan: () => partnerInstellingen.koppelingen().openrouter } : {}), ...(meldBeveiliging ? { meldBeveiliging } : {}), ...(ai ? { ai } : {}), ...(openRouterFetch ? { openRouterFetch } : {}), ...(aiSleutel ? { aiSleutel } : {}), ...(stemmen ? { stemmen } : {}) } }));
   app.route('/api/kind', kindRoutes({ ...(relais ? { relais } : {}), opslag, logger, prompts: p, tijdzone, nu, clientAdres: client, serversleutel: sleutel, bezorger, ...(ai ? { ai } : {}), ...(stemmen ? { stemmen } : {}), ...(deadlineMs ? { deadlineMs } : config.tijdslimieten ? { deadlineMs: config.tijdslimieten.totaalMs } : {}), ...(config.tijdslimieten ? { tijdslimieten: config.tijdslimieten } : {}) }));
 
   // M7: partnermodus. Inloggen met een magic link (ouders en beheer) en het beheerscherm.
@@ -262,7 +272,7 @@ export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts
       minuten: () => instellingen.bewaartermijnen().magicLinkMinuten,
       afzender: () => instellingen.huisstijl().naam,
     });
-    app.route('/api/partner', partnerRoutes({ opslag, partner: opslag.partner, instellingen, links, logger, origin, nu, clientAdres: client }));
+    app.route('/api/partner', partnerRoutes({ opslag, partner: opslag.partner, instellingen, links, logger, origin, nu, clientAdres: client, ...(meldBeveiliging ? { meldBeveiliging } : {}) }));
     app.route('/api/beheer', beheerRoutes({ opslag, partner: opslag.partner, instellingen, links, mail: pm.mailer, logger, origin, nu, tijdzone, beheerders: config.beheerEmails ?? [], clientAdres: client }));
   }
 

@@ -12,7 +12,7 @@ import { csrf, leesJson, leesSessie, startSessie, vereisOuder, type AuthVariabel
 import { maakClientAdres, type ClientAdres } from '../auth/client.js';
 import { maakClientRem } from '../auth/uitdagingen.js';
 import type { Logger } from '../logger.js';
-import type { Opslag } from '../opslag/types.js';
+import type { GezinId, Opslag } from '../opslag/types.js';
 import type { PartnerOpslag } from '../opslag/partner-sqlite.js';
 import type { Inloglinks } from '../partner/inloglink.js';
 import type { PartnerInstellingen } from '../partner/instellingen.js';
@@ -29,6 +29,8 @@ export interface PartnerRouteAfhankelijkheden {
   readonly origin: string;
   readonly nu: () => Date;
   readonly clientAdres?: ClientAdres;
+  /** Review-r2 B1: een login met een e-maillink melden aan het hele gezin. */
+  readonly meldBeveiliging?: (gezinId: GezinId, soort: 'inloglink') => void;
 }
 
 export function partnerRoutes(a: PartnerRouteAfhankelijkheden): Hono<{ Variables: AuthVariabelen }> {
@@ -62,7 +64,11 @@ export function partnerRoutes(a: PartnerRouteAfhankelijkheden): Hono<{ Variables
 
   app.post('/link', async (c) => {
     const body = await leesJson(c);
-    const uit = a.links.vraag(body?.['email'], 'ouder', client(c), () => true);
+    // Review-r2 B1 (d): een ouder die inloggen met een e-maillink uitzette, krijgt geen link (zelfde antwoord).
+    const uit = a.links.vraag(body?.['email'], 'ouder', client(c), (email) => {
+      const wie = a.partner.ouderMetEmail(email);
+      return !(wie && a.partner.inloglinkUit(wie.ouderId));
+    });
     if (!uit.ok && uit.fout === 'ongeldig') return c.json({ fout: 'Dat is geen geldig e-mailadres.' }, 400);
     return c.json(uit, uit.ok ? 200 : 429);
   });
@@ -92,7 +98,10 @@ export function partnerRoutes(a: PartnerRouteAfhankelijkheden): Hono<{ Variables
       }
     }
     if (a.opslag.gezinnen.haal(wie.gezinId)?.geblokkeerdOp) return c.json({ ok: false, fout: 'geblokkeerd' }, 403);
+    // Een link van vóór het uitzetten werkt ook niet meer (dezelfde fout als een verlopen link).
+    if (!nieuw && a.partner.inloglinkUit(wie.ouderId)) return c.json({ ok: false, fout: 'verlopen' });
     startSessie(c, a.opslag, a.origin, a.nu(), wie, 'volledig');
+    if (!nieuw) a.meldBeveiliging?.(wie.gezinId, 'inloglink');
     return c.json({ ok: true, nieuw: nieuw || a.partner.naamNodig(wie.ouderId) });
   });
 
