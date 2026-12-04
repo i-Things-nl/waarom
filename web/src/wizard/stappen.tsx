@@ -166,7 +166,7 @@ export function PasskeyStap(p: { api: WizardApi; onKlaar: () => void }): JSX.Ele
         <input id="gezinsnaam" type="text" maxLength={40} autoComplete="off" placeholder="bijvoorbeeld: Familie De Vries" value={g.gezinsnaam} data-testid="gezinsnaam" onInput={(e) => zetG({ ...g, gezinsnaam: e.currentTarget.value })} />
         <span class="klein">Staat straks op je herstelkaart. Gebruik niet de naam van je kind.</span>
       </div>
-      {fout === 'code-onjuist' && <div class="waarsch" role="alert" data-testid="code-onjuist">Die code klopt niet, of er zijn te veel pogingen gedaan. Kijk nog eens op het scherm van de computer op je eigen wifi. Lukt het nog niet, wacht dan even en probeer het later opnieuw.</div>}
+      {fout === 'code-onjuist' && <div class="waarsch" role="alert" data-testid="code-onjuist">Die code klopt niet, of er zijn te veel pogingen gedaan. Je ziet de code opnieuw als je, op je eigen wifi, de wizard opent op het adres van de computer (http://…:8080). Zijn het te veel pogingen, wacht dan een kwartier.</div>}
       {fout === 'geannuleerd' && <div class="waarsch" role="alert" data-testid="passkey-geannuleerd">Je hebt het gestopt. Probeer het nog eens, als je er klaar voor bent.</div>}
       {fout === 'niet-ondersteund' && <div class="waarsch" role="alert" data-testid="passkey-niet-ondersteund">Dit apparaat of deze browser kan geen passkey maken. Probeer het op je telefoon, of kies hieronder voor de herstelcode.</div>}
       {fout && fout !== 'code-onjuist' && !kiesCode && (
@@ -174,7 +174,7 @@ export function PasskeyStap(p: { api: WizardApi; onKlaar: () => void }): JSX.Ele
       )}
       {kiesCode && (
         <div class="waarsch" role="alert" data-testid="herstelcode-waarschuwing">
-          Dan is je herstelkaart je <b>enige manier om in te loggen</b>. Verlies je de kaart, dan kom je niet meer binnen. Op het volgende scherm print je hem.
+          Dan is je herstelkaart je <b>enige manier om in te loggen</b>. Verlies je de kaart, dan kom je niet meer binnen. Let op: de volgende keer dat je inlogt met de kaart, moet je een passkey maken, op een apparaat dat dat kan. Kan geen enkel apparaat in je gezin dat, dan kom je daarna niet meer binnen. Op het volgende scherm print je de kaart.
           <div class="rij" style={{ marginTop: '10px' }}>
             <button type="button" class="knop blauw" disabled={bezig || !compleet} data-testid="herstelcode-ja" onClick={metCode}>Ja, doorgaan</button>
             <button type="button" class="knop" onClick={() => zetKiesCode(false)}>Toch een passkey</button>
@@ -243,7 +243,7 @@ export function BackupPagina(p: { api: WizardApi; wizard: boolean; onKlaar: () =
       <section class="kaart" data-testid="backup-pad">
         <b>Waar komt de back-up?</b>
         <Radios<string> label="Map voor de back-up" testid="pad" waarde={pad ?? ''} onKies={kiesPad} opties={i.kiesbarePaden.map((w) => ({ waarde: w, titel: w }))} />
-        <span class="klein">Alleen mappen die bij de installatie aan Waarom zijn gekoppeld. Een andere map kies je in het compose-bestand, zie de ouderhandleiding.</span>
+        <span class="klein">Alleen mappen die bij de installatie aan Waarom zijn gekoppeld. Een andere map kies je in het compose-bestand, zie de installatiehandleiding (docs/installatie-thuis.md), onderdeel “Back-up”.</span>
         {padUitkomst?.ok === true && <div class="goedblok" role="status" data-testid="pad-ok">Deze map werkt. Er is {String(padUitkomst.vrijGb).replace('.', ',')} GB vrij.</div>}
         {padUitkomst?.ok === false && (
           <div class={padUitkomst.fout === 'zelfde-schijf' ? 'waarsch' : 'fout'} role="alert" data-testid="pad-fout" data-fout={padUitkomst.fout}>

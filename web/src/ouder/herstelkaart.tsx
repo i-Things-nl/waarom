@@ -13,7 +13,7 @@ export function HerstelUitleg(p: { aanbieder: string; onTerug?: () => void; onVe
     <div class="telefoon" data-testid="scherm-herstel-uitleg">
       {p.onTerug && <Bovenrij onTerug={p.onTerug} tekst="Herstelkaart" />}
       <h1>Bewaar je herstelkaart goed</h1>
-      <p class="uitleg">Je gesprekken staan versleuteld. {p.aanbieder} kan ze niet lezen en dus ook niet terughalen. <b>Raak je alle apparaten kwijt, dan is alleen deze kaart je herstel.</b></p>
+      <p class="uitleg">Je gesprekken staan versleuteld. {p.aanbieder} kan ze niet lezen en dus ook niet terughalen. <b>Raak je alle apparaten kwijt, dan is alleen deze kaart je herstel.</b> De kaart is ook de sleutel van je back-ups: wie hem heeft, samen met een back-up, kan alles lezen. Bewaar hem dus ergens anders dan de USB-stick met de back-ups.</p>
       <div class="waarsch" style={{ fontSize: '20px', fontWeight: 700, textAlign: 'center' }} data-testid="kwijt-is-kwijt">Kwijt is kwijt.</div>
       <label class="schakel">
         <input type="checkbox" checked={begrepen} onChange={(e) => zetBegrepen(e.currentTarget.checked)} data-testid="vink-kwijt" />
@@ -49,7 +49,7 @@ export function HerstelKaart(p: { api: OuderApi; onKlaar: () => void }): JSX.Ele
           {k.sleutel.map((g, i) => <span key={i}>{g}</span>)}
         </div>
         <QrPlaceholder code={k.sleutel.join('')} />
-        <span class="klein">{k.datum}. Bewaar op een veilige plek. Geef hem niemand.</span>
+        <span class="klein">{k.datum}. Bewaar op een veilige plek, niet bij de back-up. Geef hem niemand.</span>
       </section>
       <div class="rij noprint">
         <button type="button" class="hoofdknop" data-testid="print" onClick={() => window.print()}>Afdrukken</button>

@@ -19,7 +19,7 @@ browser de rest.
   - of een Synology-NAS met Container Manager (DSM 7.2 of nieuwer);
   - of een andere computer met Linux, 64-bit (x86-64 of ARM64).
 - **Een gratis Tailscale-account** (tailscale.com). Daarmee krijgt Waarom een veilig adres
-  (`https://waarom.<jouw-naam>.ts.net`). Dat heb je nodig voor inloggen met je vingerafdruk,
+  (bijvoorbeeld `https://waarom.tail1234.ts.net`; het deel `tail1234` is de naam van jouw Tailscale-netwerk, dat zie je zelf). Dat heb je nodig voor inloggen met je vingerafdruk,
   meldingen op je telefoon en de app op het beginscherm.
 - **Aanbevolen:** een USB-stick of NAS-map voor de dagelijkse back-up.
 - **Een printer of pdf** voor je herstelkaart.
@@ -52,7 +52,7 @@ cd waarom
 docker compose -p waarom up -d
 ```
 
-De eerste keer bouwt Docker Waarom zelf; op een Pi 5 duurt dat 10 tot 20 minuten.
+De eerste keer bouwt Docker Waarom zelf; reken op een kwartier of meer op een Pi 5 (nog niet gemeten, zie de testlijst).
 
 ### Synology-NAS
 
@@ -70,8 +70,7 @@ Open op je telefoon of laptop, in **hetzelfde wifi**:
 http://<naam-of-IP-van-de-computer>:8080
 ```
 
-Op een Pi heet dat vaak `http://raspberrypi.local:8080`. Het IP-adres staat in je router of in de app van
-je NAS.
+Op een Pi heet dat vaak `http://raspberrypi.local:8080`. Opent dat niet (vooral op Android lukt `.local` vaak niet), gebruik dan het IP-adres, bijvoorbeeld `http://192.168.1.20:8080`. Dat staat in je router of in de app van je NAS.
 
 ## 3. De wizard
 
@@ -89,7 +88,7 @@ staat het adres in een openbaar register van certificaten. De code staat alleen 
 eigen wifi. Zo kan alleen iemand in je huis de eerste beheerder worden.
 
 **Na de wizard** opent `http://<computer>:8080` niets meer behalve een doorverwijzing naar het veilige
-adres. Alles gaat dan via `https://waarom.<jouw-naam>.ts.net`.
+adres. Alles gaat dan via `https://waarom.<jouw-netwerknaam>.ts.net`.
 
 **Geef het adres nooit de naam van je kind.** De computer heet in Tailscale `waarom`; zo blijft het.
 
