@@ -70,6 +70,8 @@ describe.skipIf(!compose)('M5 docker-compose.yml', () => {
     expect(tailscale?.devices ?? []).toEqual([]);
     expect((tailscale?.volumes ?? []).find((v) => v.target === '/config')?.read_only).toBe(true);
     expect((tailscale?.ports ?? []).map((p) => p.target)).toEqual([8080]);
+    // Review-r2 B1(b): alleen IPv4, zodat het bronadres klopt (geen docker-proxy voor IPv6).
+    expect((tailscale?.ports ?? []).map((p) => p.host_ip)).toEqual(['0.0.0.0']);
     expect((tailscale as Record<string, unknown> | undefined)?.['hostname']).toBe('waarom');
   });
 

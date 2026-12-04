@@ -39,7 +39,13 @@ export function maakHerstelkaarten(db: DatabaseSync, gezinId: GezinId, tijd: () 
       db.prepare('UPDATE herstelkaart SET bevestigd = 1, code_blob = NULL WHERE gezin_id = ? AND ouder_id = ?').run(gezinId, ouderId);
     },
     wikkels() {
-      return (db.prepare('SELECT wikkel, zout FROM herstelkaart WHERE gezin_id = ?').all(gezinId) as { wikkel: Uint8Array; zout: Uint8Array }[]).map((r) => ({ wikkel: r.wikkel, zout: r.zout }));
+      // Review-r2 L1: alleen wie in de app ook alles mag zien (beheerder, ouder) krijgt een sleutel tot de
+      // back-up; een verzorger nooit, ook niet na een rolwijziging (de rol van nu telt, per back-up).
+      return (
+        db
+          .prepare("SELECT h.wikkel, h.zout FROM herstelkaart h JOIN ouder o ON o.id = h.ouder_id AND o.gezin_id = h.gezin_id WHERE h.gezin_id = ? AND o.rol IN ('beheerder', 'ouder')")
+          .all(gezinId) as { wikkel: Uint8Array; zout: Uint8Array }[]
+      ).map((r) => ({ wikkel: r.wikkel, zout: r.zout }));
     },
   };
 }

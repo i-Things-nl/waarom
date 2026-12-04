@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import type { Logger } from '../logger.js';
 import type { Tailscale } from './tailscale.js';
 
-export type FunnelFout = 'tailscale-niet-ingelogd' | 'funnel-niet-toegestaan' | 'niet-bereikbaar' | 'certificaat-wacht';
+export type FunnelFout = 'tailscale-niet-ingelogd' | 'apparaat-goedkeuren' | 'https-niet-toegestaan' | 'funnel-niet-toegestaan' | 'niet-bereikbaar' | 'certificaat-wacht';
 export type HttpsStand = { status: 'niet-gestart' } | { status: 'werkt'; adres: string } | { status: 'fout'; fout: FunnelFout; inlogUrl?: string };
 
 export interface InstallatieBestand {
@@ -130,8 +130,14 @@ export function maakHttps(a: {
       }
       if (st.staat === 'bezig') return zet({ status: 'fout', fout: 'certificaat-wacht' });
       if (st.staat === 'niet-ingelogd') return zet({ status: 'fout', fout: 'tailscale-niet-ingelogd', ...(st.inlogUrl ? { inlogUrl: st.inlogUrl } : {}) });
-      if (!st.httpsToegestaan || !st.funnelToegestaan || !st.dnsNaam) {
-        a.logger.waarschuwing('tailscale: https of funnel niet toegestaan voor dit apparaat', { https: st.httpsToegestaan, funnel: st.funnelToegestaan });
+      if (st.staat === 'goedkeuring-nodig') return zet({ status: 'fout', fout: 'apparaat-goedkeuren' });
+      // Ontwerpreview B: HTTPS-certificaten (MagicDNS) en Funnel zijn twee aparte instellingen.
+      if (!st.httpsToegestaan || !st.dnsNaam) {
+        a.logger.waarschuwing('tailscale: https-certificaten staan uit voor dit tailnet', {});
+        return zet({ status: 'fout', fout: 'https-niet-toegestaan' });
+      }
+      if (!st.funnelToegestaan) {
+        a.logger.waarschuwing('tailscale: funnel niet toegestaan voor dit apparaat', {});
         return zet({ status: 'fout', fout: 'funnel-niet-toegestaan' });
       }
       a.tailscale.zetFunnel();

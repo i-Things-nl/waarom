@@ -25,7 +25,7 @@ import { kindRoutes, type KindAfhankelijkheden } from './routes/kind.js';
 import { ouderRoutes } from './routes/ouder.js';
 import { maakClientAdres, type ClientAdres } from './auth/client.js';
 import type { GezinOpslag, OuderId } from './opslag/types.js';
-import { backupGezondheid, leesStand } from './backup/backup.js';
+import { backupGezondheid, leesStand, wisAlleBackups } from './backup/backup.js';
 import { wizardRoutes } from './routes/wizard.js';
 import { maakHerkomst, socketAdres, type SocketAdres } from './thuis/herkomst.js';
 import { bewaarHerstelkaart } from './thuis/herstelkaart.js';
@@ -140,7 +140,9 @@ export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts
       const klaar = leesInstallatie(thuis.dataMap).klaar;
       if (h === 'lan' && !klaar && (pad === '/' || pad === '/wizard' || pad.startsWith('/wizard/') || pad.startsWith('/assets/') || pad.startsWith('/api/wizard/'))) return next();
       const adres = tsHttps.adres();
-      if (h === 'lan' && adres && c.req.method === 'GET' && !pad.startsWith('/api/')) return c.redirect(`${adres}${pad === '/' ? '/ouder/' : pad}`, 302);
+      // QA-F3: de querystring gaat mee (bijv. /wizard/?alleenbackup=1).
+      const zoek = new URL(c.req.url).search;
+      if (h === 'lan' && adres && c.req.method === 'GET' && !pad.startsWith('/api/')) return c.redirect(`${adres}${pad === '/' ? '/ouder/' : pad}${zoek}`, 302);
       if (pad.startsWith('/api/')) return c.json({ fout: 'Gebruik het veilige adres van Waarom.' }, 403);
       return c.text('Open Waarom via het veilige adres (https://…ts.net).', 403);
     });
@@ -228,7 +230,7 @@ export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts
   const pushDiensten = config.pushDiensten ?? STANDAARD_PUSH_DIENSTEN;
   const bezorger = gegevenBezorger ?? maakBezorger({ opslag, logger, origin, nu, pushDiensten });
   const backupNu = thuis ? () => backupGezondheid(leesStand(thuis.dataMap), nu()) : undefined;
-  app.route('/api/ouder', ouderRoutes({ opslag, origin, tijdzone, nu, ...(backupNu ? { backup: backupNu } : {}), m4: { prompts: p, logger, serversleutel: sleutel, bezorger, pushDiensten, ...(ai ? { ai } : {}), ...(openRouterFetch ? { openRouterFetch } : {}), ...(aiSleutel ? { aiSleutel } : {}), ...(stemmen ? { stemmen } : {}) } }));
+  app.route('/api/ouder', ouderRoutes({ opslag, origin, tijdzone, nu, ...(backupNu && thuis ? { backup: backupNu, wisBackups: () => wisAlleBackups(thuis.dataMap) } : {}), m4: { prompts: p, logger, serversleutel: sleutel, bezorger, pushDiensten, ...(ai ? { ai } : {}), ...(openRouterFetch ? { openRouterFetch } : {}), ...(aiSleutel ? { aiSleutel } : {}), ...(stemmen ? { stemmen } : {}) } }));
   app.route('/api/kind', kindRoutes({ opslag, logger, prompts: p, tijdzone, nu, clientAdres: client, serversleutel: sleutel, bezorger, ...(ai ? { ai } : {}), ...(stemmen ? { stemmen } : {}), ...(deadlineMs ? { deadlineMs } : config.tijdslimieten ? { deadlineMs: config.tijdslimieten.totaalMs } : {}), ...(config.tijdslimieten ? { tijdslimieten: config.tijdslimieten } : {}) }));
 
   app.all('/api/*', (c) => c.json({ fout: 'Niet gevonden.' }, 404));

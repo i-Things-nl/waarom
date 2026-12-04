@@ -16,7 +16,7 @@ import { join } from 'node:path';
 
 export interface TailscaleStatus {
   /** niet-ingelogd: tailscaled wacht op een login · bezig: start op · draait: verbonden · onbereikbaar: geen socket of geen antwoord */
-  readonly staat: 'niet-ingelogd' | 'bezig' | 'draait' | 'onbereikbaar';
+  readonly staat: 'niet-ingelogd' | 'goedkeuring-nodig' | 'bezig' | 'draait' | 'onbereikbaar';
   /** Alleen een https-adres van Tailscale zelf. */
   readonly inlogUrl?: string;
   /** Zonder punt aan het eind, kleine letters: naam.tail1234.ts.net */
@@ -65,7 +65,9 @@ export function leesStatus(json: unknown): TailscaleStatus {
     ...(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(dns) ? { dnsNaam: dns } : {}),
   };
   if (staat === 'Running') return { staat: 'draait', ...basis };
-  if (staat === 'NeedsLogin' || staat === 'NeedsMachineAuth') {
+  // Ontwerpreview A: ingelogd, maar de beheerder van het tailnet moet deze computer nog goedkeuren.
+  if (staat === 'NeedsMachineAuth') return { staat: 'goedkeuring-nodig', httpsToegestaan: false, funnelToegestaan: false };
+  if (staat === 'NeedsLogin') {
     const url = typeof s.AuthURL === 'string' && INLOG.test(s.AuthURL) ? s.AuthURL : undefined;
     return { staat: 'niet-ingelogd', httpsToegestaan: false, funnelToegestaan: false, ...(url ? { inlogUrl: url } : {}) };
   }

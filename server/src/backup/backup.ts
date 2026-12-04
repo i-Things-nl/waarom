@@ -24,14 +24,15 @@ import { gezinssleutelBlobLeesbaar } from '../opslag/gezinssleutel.js';
 import type { Opslag } from '../opslag/types.js';
 
 const MAGIE = Buffer.from('WAAROMBK', 'ascii');
-const VERSIE = 2;
+/** v3: tijdstip in de kop en in de AAD (review-r2 nit: een oudere echte back-up kan niet als nieuwere doorgaan). */
+const VERSIE = 3;
 const CONTEXT = 'waarom-backup-v1';
 const EXTENSIE = '.waarom-backup';
 /** Minder vrije ruimte dan dit: "te-vol" (ook als de database nog klein is). */
 const MIN_VRIJ_BYTES = 200 * 1024 * 1024;
 
 export type PadFout = 'bestaat-niet' | 'niet-beschrijfbaar' | 'zelfde-schijf' | 'te-vol';
-export type BackupFout = 'pad-weg' | 'geen-ruimte' | 'niet-beschrijfbaar' | 'versleutelen-mislukt';
+export type BackupFout = 'pad-weg' | 'geen-ruimte' | 'niet-beschrijfbaar' | 'versleutelen-mislukt' | 'beschadigd';
 
 export interface BackupRun {
   readonly tijdstip: string;
@@ -141,39 +142,61 @@ function foutVan(e: unknown): BackupFout {
 export function maakBackup(a: { opslag: Opslag; dataMap: string; pad: string; serversleutel: Uint8Array; bewaar: number; nu: Date; wikkels?: readonly Wikkel[] }): BackupRun {
   const tijdstip = a.nu.toISOString();
   const tussen = join(a.dataMap, `.backup-${randomBytes(6).toString('hex')}.db`);
+  let tmp: string | null = null;
   try {
     if (!existsSync(a.pad)) return { tijdstip, ok: false, grootteMb: null, fout: 'pad-weg' };
     a.opslag.kopieNaar(tussen);
     const db = readFileSync(tussen);
     let blob: Uint8Array;
     try {
-      blob = versleutel(backupSleutel(a.serversleutel), db, CONTEXT);
+      blob = versleutel(backupSleutel(a.serversleutel), db, aad(tijdstip));
     } finally {
       db.fill(0);
     }
     const naam = `waarom-${tijdstip.replace(/[:.]/g, '-')}${EXTENSIE}`;
     const doel = join(a.pad, naam);
+    tmp = `${doel}.tmp`;
+    const inhoud = Buffer.concat([kop(a.wikkels ?? [], tijdstip), blob]);
     // Atomair: eerst een tijdelijk bestand, fsync, dan hernoemen (nooit een halve back-up).
-    const fd = openSync(`${doel}.tmp`, 'w', 0o600);
+    // QA-B3: writeSync kan minder schrijven dan gevraagd (bijna vol): door tot alles weg is.
+    const fd = openSync(tmp, 'w', 0o600);
     try {
-      writeSync(fd, kop(a.wikkels ?? []));
-      writeSync(fd, blob);
+      let weg = 0;
+      while (weg < inhoud.length) {
+        const n = writeSync(fd, inhoud, weg, inhoud.length - weg);
+        if (n <= 0) throw Object.assign(new Error('niets geschreven'), { code: 'ENOSPC' });
+        weg += n;
+      }
       fsyncSync(fd);
     } finally {
       closeSync(fd);
     }
-    renameSync(`${doel}.tmp`, doel);
+    // Pas na controle telt hij: grootte klopt en hij gaat weer open met deze sleutel.
+    if (statSync(tmp).size !== inhoud.length) return { tijdstip, ok: false, grootteMb: null, fout: 'beschadigd' };
+    try {
+      ontsleutelBackup(readFileSync(tmp), a.serversleutel).fill(0);
+    } catch {
+      return { tijdstip, ok: false, grootteMb: null, fout: 'beschadigd' };
+    }
+    renameSync(tmp, doel);
+    tmp = null;
+    // Oude back-ups pas opruimen na een gecontroleerde nieuwe.
     ruimOp(a.pad, a.bewaar);
-    return { tijdstip, ok: true, grootteMb: Math.round(((blob.length + 9) / 1024 ** 2) * 100) / 100, fout: null };
+    return { tijdstip, ok: true, grootteMb: Math.round((inhoud.length / 1024 ** 2) * 100) / 100, fout: null };
   } catch (e) {
     return { tijdstip, ok: false, grootteMb: null, fout: foutVan(e) };
   } finally {
     rmSync(tussen, { force: true });
+    // QA-B3: een mislukte poging laat geen .tmp achter (die werden nooit opgeruimd).
+    if (tmp) rmSync(tmp, { force: true });
   }
 }
 
-function kop(wikkels: readonly Wikkel[]): Buffer {
-  const delen: Buffer[] = [MAGIE, Buffer.from([VERSIE, Math.min(wikkels.length, 255)])];
+const aad = (tijdstip: string | null) => (tijdstip === null ? CONTEXT : `${CONTEXT}|${tijdstip}`);
+
+function kop(wikkels: readonly Wikkel[], tijdstip: string): Buffer {
+  const t = Buffer.from(tijdstip, 'ascii');
+  const delen: Buffer[] = [MAGIE, Buffer.from([VERSIE, t.length]), t, Buffer.from([Math.min(wikkels.length, 255)])];
   for (const w of wikkels.slice(0, 255)) {
     const lengte = Buffer.alloc(2);
     lengte.writeUInt16BE(w.wikkel.length);
@@ -183,13 +206,20 @@ function kop(wikkels: readonly Wikkel[]): Buffer {
 }
 
 /** Kop en versleutelde database uit elkaar; gooit 'beschadigd' bij een onbekende vorm. */
-function leesBestand(bestand: Uint8Array): { wikkels: Wikkel[]; blob: Buffer } {
+function leesBestand(bestand: Uint8Array): { wikkels: Wikkel[]; blob: Buffer; tijdstip: string | null } {
   const b = Buffer.from(bestand);
   if (b.length < 10 || !b.subarray(0, 8).equals(MAGIE)) throw new Error('beschadigd');
-  if (b[8] === 1) return { wikkels: [], blob: b.subarray(9) };
-  if (b[8] !== 2) throw new Error('beschadigd');
-  const aantal = b[9] ?? 0;
-  let i = 10;
+  if (b[8] === 1) return { wikkels: [], blob: b.subarray(9), tijdstip: null };
+  let i = 9;
+  let tijdstip: string | null = null;
+  if (b[8] === 3) {
+    const l = b[9] ?? 0;
+    if (10 + l + 1 > b.length) throw new Error('beschadigd');
+    tijdstip = b.subarray(10, 10 + l).toString('ascii');
+    i = 10 + l;
+  } else if (b[8] !== 2) throw new Error('beschadigd');
+  const aantal = b[i] ?? 0;
+  i += 1;
   const wikkels: Wikkel[] = [];
   for (let n = 0; n < aantal; n++) {
     if (i + 18 > b.length) throw new Error('beschadigd');
@@ -200,7 +230,7 @@ function leesBestand(bestand: Uint8Array): { wikkels: Wikkel[]; blob: Buffer } {
     wikkels.push({ zout, wikkel: b.subarray(i, i + lengte) });
     i += lengte;
   }
-  return { wikkels, blob: b.subarray(i) };
+  return { wikkels, blob: b.subarray(i), tijdstip };
 }
 
 /** De serversleutel uit een back-up met de herstelcode van een ouder, of null als die niet past. */
@@ -210,6 +240,26 @@ export function serversleutelMetHerstelcode(bestand: Uint8Array, herstelcode: st
     if (s) return s;
   }
   return null;
+}
+
+/**
+ * Review-r2 L2: bij het verwijderen van het gezin gaan ook de back-ups in het ingestelde pad weg (ook
+ * half geschreven .tmp-bestanden), en de back-upinstelling begint opnieuw. Back-ups in een pad dat
+ * eerder gekozen was, of kopieën die de ouder zelf maakte, kan de server niet zien. Geeft het aantal.
+ */
+export function wisAlleBackups(dataMap: string): number {
+  const { pad } = leesStand(dataMap);
+  let n = 0;
+  if (pad && existsSync(pad)) {
+    for (const naam of readdirSync(pad)) {
+      if (naam.startsWith('waarom-') && (naam.endsWith(EXTENSIE) || naam.endsWith(`${EXTENSIE}.tmp`))) {
+        rmSync(join(pad, naam), { force: true });
+        n++;
+      }
+    }
+  }
+  rmSync(join(dataMap, 'backup.json'), { force: true });
+  return n;
 }
 
 export function lijstBackups(pad: string): string[] {
@@ -230,7 +280,13 @@ function ruimOp(pad: string, bewaar: number): void {
 
 /** Ontsleutelt een back-upbestand naar de databasebytes. Gooit KluisFout bij een verkeerde sleutel. */
 export function ontsleutelBackup(bestand: Uint8Array, serversleutel: Uint8Array): Buffer {
-  return ontsleutel(backupSleutel(serversleutel), leesBestand(bestand).blob, CONTEXT);
+  const { blob, tijdstip } = leesBestand(bestand);
+  return ontsleutel(backupSleutel(serversleutel), blob, aad(tijdstip));
+}
+
+/** Het tijdstip uit de (v3-)kop; bij v1/v2 null. Alleen geloofwaardig na een geslaagde ontsleuteling. */
+export function backupTijdstip(bestand: Uint8Array): string | null {
+  return leesBestand(bestand).tijdstip;
 }
 
 /** Leest de nieuwste back-up terug in een tijdelijke map, zonder iets te overschrijven. */
@@ -238,8 +294,11 @@ export function testTerugzetten(a: { pad: string | null; dataMap: string; server
   const laatste = a.pad ? backups(a.pad).at(-1) : undefined;
   if (!a.pad || !laatste) return { ok: false, fout: 'geen-backup' };
   let db: Buffer;
+  let inKop: string | null;
   try {
-    db = ontsleutelBackup(readFileSync(join(a.pad, laatste)), a.serversleutel);
+    const bytes = readFileSync(join(a.pad, laatste));
+    db = ontsleutelBackup(bytes, a.serversleutel);
+    inKop = backupTijdstip(bytes);
   } catch (e) {
     return { ok: false, fout: e instanceof KluisFout ? 'verkeerde-sleutel' : 'beschadigd' };
   }
@@ -254,8 +313,11 @@ export function testTerugzetten(a: { pad: string | null; dataMap: string; server
       for (const rij of lezer.prepare('SELECT gezin_id, sleutel_versleuteld FROM gezin_sleutel').all()) {
         if (!gezinssleutelBlobLeesbaar(rij['sleutel_versleuteld'] as Uint8Array, String(rij['gezin_id']), a.serversleutel)) return { ok: false, fout: 'verkeerde-sleutel' };
       }
-      const gemaakt = laatste.slice('waarom-'.length, -EXTENSIE.length).replace(/^(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z$/, '$1T$2:$3:$4.$5Z');
-      return { ok: true, kinderen: tel('kind'), gesprekken: tel('gesprek'), gemaakt };
+      // v3: het tijdstip uit de geauthenticeerde kop (een hernoemd oud bestand verraadt zich); anders de naam.
+      const gemaakt = inKop ?? laatste.slice('waarom-'.length, -EXTENSIE.length).replace(/^(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z$/, '$1T$2:$3:$4.$5Z');
+      // Review-r1 W2: alleen gesprekken die een ouder ook ziet (met minstens één niet-verborgen beurt).
+      const gesprekken = Number(lezer.prepare('SELECT count(*) AS n FROM gesprek g WHERE EXISTS (SELECT 1 FROM bericht b WHERE b.gesprek_id = g.id AND b.verborgen = 0)').get()?.['n'] ?? 0);
+      return { ok: true, kinderen: tel('kind'), gesprekken, gemaakt };
     } finally {
       lezer.close();
     }

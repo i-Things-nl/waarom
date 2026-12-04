@@ -44,6 +44,8 @@ export interface OuderAfhankelijkheden {
   readonly m4?: OuderM4Afhankelijkheden;
   /** M5 (Thuis): hoe het met de back-up staat, voor het dashboard. */
   readonly backup?: () => BackupGezondheid;
+  /** M5 (Thuis, review-r2 L2): de back-ups wissen als het gezin verwijderd wordt. */
+  readonly wisBackups?: () => number;
 }
 
 export interface OuderM4Afhankelijkheden extends GezinslaagAfhankelijkheden, Omit<OnboardingAfhankelijkheden, 'serversleutel' | 'logger'> {
@@ -104,7 +106,7 @@ export function aiStatus(g: GezinOpslag, nu: Date): { status: 'geen' | 'actief' 
 /** Euro met 4 decimalen: een vraag kost vaak minder dan een cent. */
 const euro = (micro: number) => Math.round(micro / 100) / 10_000;
 
-export function ouderRoutes({ opslag, origin, tijdzone, nu, m4, backup }: OuderAfhankelijkheden): Hono<{ Variables: AuthVariabelen }> {
+export function ouderRoutes({ opslag, origin, tijdzone, nu, m4, backup, wisBackups }: OuderAfhankelijkheden): Hono<{ Variables: AuthVariabelen }> {
   const app = new Hono<{ Variables: AuthVariabelen }>();
   app.use('*', csrf(origin));
   app.use('*', vereisOuder(opslag, origin, nu));
@@ -337,7 +339,7 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4, backup }: OuderA
     dashboardRoutes(app, hulp, m4);
     meldingRoutes(app, hulp, m4.bezorger, m4.pushDiensten);
     onboardingRoutes(app, hulp, m4);
-    instellingenRoutes(app, hulp, m4);
+    instellingenRoutes(app, hulp, { ...m4, ...(wisBackups ? { wisBackups } : {}) });
   }
 
   app.get('/wijzigingen', (c) => {

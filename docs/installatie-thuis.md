@@ -87,6 +87,13 @@ Op een Pi heet dat vaak `http://raspberrypi.local:8080`. Opent dat niet (vooral 
 staat het adres in een openbaar register van certificaten. De code staat alleen op het scherm in je
 eigen wifi. Zo kan alleen iemand in je huis de eerste beheerder worden.
 
+**Installeer niet via een gastnetwerk, en houd gasten uit je thuisnetwerk tijdens de installatie.** Zolang er
+nog geen beheerder is, ziet elk apparaat in hetzelfde netwerk de installatiecode in de wizard. Een gastwifi
+die apart staat van je thuisnetwerk is goed; een gast in je gewone wifi niet.
+
+**Stuur poort 8080 nooit door in je router** (geen "port forwarding"). De wizard hoort alleen in je eigen
+wifi; van buiten gaat alles via het veilige adres van Tailscale.
+
 **Na de wizard** opent `http://<computer>:8080` niets meer behalve een doorverwijzing naar het veilige
 adres. Alles gaat dan via `https://waarom.<jouw-netwerknaam>.ts.net`.
 
@@ -140,7 +147,8 @@ Zonder bestandsnaam neemt het commando de nieuwste back-up; geef anders de naam
 (`waarom-2026-12-04T02-00-00-000Z.waarom-backup`). Het weigert als er al een gezin op de computer staat.
 
 Daarna:
-1. Open `http://<computer>:8080` en maak het veilige adres opnieuw (stap 1 van de wizard).
+1. Open `http://<computer>:8080` in je eigen wifi en maak het veilige adres opnieuw (stap 1 van de wizard).
+   Er is geen installatiecode nodig: je gezin staat er al, en binnenkomen kan alleen met je herstelkaart.
 2. Open het veilige adres `/ouder/` en log in met **je herstelkaart**; maak een nieuwe passkey. Je krijgt
    een nieuwe herstelkaart: print hem.
 3. Zet de back-up opnieuw aan (stap 6 van de wizard) en rond de wizard af.
@@ -168,6 +176,7 @@ Je gegevens staan in Docker-volumes en blijven staan. Maak vooraf een back-up (I
 
 | Wat je ziet | Wat je doet |
 |---|---|
+| De wizard gaf eerst wel antwoord en nu niet meer | Kijk of alles draait: `sh deploy/controleer-thuis.sh na-start`. Herstart een container steeds opnieuw, kijk dan in het log (`docker compose -p waarom logs tailscale`). |
 | De wizard opent niet op `:8080` | Zit je in hetzelfde wifi? Draait alles? `docker compose -p waarom ps` (alle drie "running" of "exited (0)" voor *voorbereiden*). |
 | "Tailscale is niet ingelogd" | Tik op "Inloggen bij Tailscale" en kom terug; tik "Opnieuw". |
 | "Funnel staat niet aan" | Zie stap 1: HTTPS Certificates en de Funnel-regel in Access controls. |

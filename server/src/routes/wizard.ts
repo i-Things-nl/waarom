@@ -104,8 +104,13 @@ export function wizardRoutes(w: WizardAfhankelijkheden): Hono<{ Variables: AuthV
     });
   });
 
+  // QA-B2: na terugzetten (gezin aanwezig, nog geen veilig adres, niet klaar) kan niemand beheerder zijn
+  // op het veilige adres, want dat bestaat nog niet. Dan mag het LAN (met de Host-regels van r2-B1) het
+  // adres maken, net als bij de eerste installatie. Dat geeft geen toegang tot gegevens: inloggen kan
+  // daarna alleen met de herstelkaart, op het veilige adres.
+  const naTerugzetten = (c: Context) => !!w.https && w.herkomst(c) === 'lan' && w.https.adres() === null && !leesInstallatie(w.dataMap).klaar;
   const https = async (c: Context) => {
-    if (heeftGezin() && !beheerder(c)) return geenToegang(c);
+    if (heeftGezin() && !beheerder(c) && !naTerugzetten(c)) return geenToegang(c);
     if (!w.https) return c.json(httpsStand());
     if (w.herkomst(c) === 'extern') return c.json({ fout: 'Niet toegestaan.' }, 403);
     return c.json(await w.https.controleer());

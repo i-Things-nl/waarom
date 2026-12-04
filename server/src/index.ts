@@ -25,6 +25,7 @@ import { planTaken } from './taken/nacht.js';
 import { backupTik, backupWacht } from './thuis/backup-taak.js';
 import { leesInstallatie, maakHttps } from './thuis/installatie.js';
 import { maakTailscale } from './thuis/tailscale.js';
+import { bewaakNetwerk } from './thuis/netwerk.js';
 import { maakStemmen } from './spraak/piper.js';
 import { maakLogger, type LogVelden } from './logger.js';
 import { openSqliteOpslag } from './opslag/index.js';
@@ -106,7 +107,11 @@ function start(): void {
         },
       })
     : undefined;
-  if (config.tailscale) logger.info('Tailscale-modus: het LAN krijgt alleen de wizard tot de installatie klaar is', {});
+  if (config.tailscale) {
+    logger.info('Tailscale-modus: het LAN krijgt alleen de wizard tot de installatie klaar is', {});
+    // QA-B1: na een herstart van de tailscale-container zit de server in een dood netwerk; dan stoppen.
+    bewaakNetwerk({ logger, stop: (code) => process.exit(code) });
+  }
   const bouw = () => maakApp({
     config: { ...config, origin },
     logger,

@@ -10,8 +10,7 @@
  * gedeelde gesprekken heel, andere alleen met onderwerpen; 6–8 heel, en het kind ziet dat.
  */
 import type { Hono } from 'hono';
-import { deleteCookie } from 'hono/cookie';
-import { cookieNaam, leesJson, type AuthVariabelen } from '../auth/sessie.js';
+import { leesJson, wisSessieCookie, type AuthVariabelen } from '../auth/sessie.js';
 import { KluisFout, ontsleutelTekst } from '../kluis.js';
 import type { Logger } from '../logger.js';
 import { gezinssleutel } from '../opslag/gezinssleutel.js';
@@ -23,6 +22,8 @@ import { magHeelGesprek, zichtbaarheid } from './ouder-dashboard.js';
 export interface InstellingenAfhankelijkheden {
   readonly serversleutel: Uint8Array;
   readonly logger: Logger;
+  /** Thuis (review-r2 L2): wist de back-ups mee met het gezin; geeft het aantal. */
+  readonly wisBackups?: () => number;
 }
 
 const GRENZEN = { gesprekkenDagen: [1, 365], meldingenDagen: [7, 730], verbruikMaanden: [1, 36] } as const;
@@ -69,8 +70,10 @@ export function instellingenRoutes(app: Hono<{ Variables: AuthVariabelen }>, h: 
     const g = h.gezin(c);
     if (typeof bevestiging !== 'string' || bevestiging.trim() !== g.gezin.naam) return c.json({ ok: false });
     h.opslag.gezinnen.verwijder(g.gezinId);
-    a.logger.info('gezin verwijderd', {});
-    deleteCookie(c, cookieNaam(h.origin), { path: '/' });
+    const backups = a.wisBackups?.() ?? 0;
+    a.logger.info('gezin verwijderd', { backups });
+    // Niet deleteCookie: met https heet het cookie __Host-…, en dan gooit Hono zonder `secure` (500 bij verwijderen).
+    wisSessieCookie(c, h.origin);
     return c.json({ ok: true });
   });
 }

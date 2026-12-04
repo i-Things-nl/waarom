@@ -646,6 +646,54 @@ foutregel in het log over `WAAROM_VERTROUWDE_PROXIES`.
   herstart lost een volle stick niet op. `uit` (overgeslagen) geeft geen melding: dat koos de beheerder
   en de wizard waarschuwde.
 
+### M5-nawerk (reviews r2, r1, QA en ontwerp, 4 december 2026)
+- **r2-B1, het LAN-slot.** 'lan' is nu: privé-socketadres **én** een Host die alleen thuis bestaat
+  (IP-adres, één label zoals `raspberrypi`, of .local/.lan/.home.arpa/.internal; `isLokaleHost`).
+  Anders 'extern': 403 zonder stand of code. Dat sluit DNS-rebinding (de Host is dan het domein van
+  de aanvaller). Van de vertrouwde proxy (tailscaled, 127.0.0.1) is een verzoek nooit 'lan': zonder
+  geldige X-Forwarded-Host/-Proto is het 'extern'. Compose publiceert alleen op IPv4
+  (`0.0.0.0:8080`): voor IPv6 zet Docker een userland-proxy ertussen waardoor elke IPv6-client als
+  172.x binnenkwam. De handleiding zegt: poort 8080 nooit doorsturen, en geen gasten in het
+  thuisnetwerk tijdens de installatie (QA-F5).
+- **QA-B1, Tailscale-herstartlus.** containerboot stopt na `TS_BOOT_TIMEOUT` (standaard 60 s) als
+  niemand inlogt; compose zet die op 8760h, de ouder logt in via de wizard en mag de tijd nemen.
+  Herstart de tailscale-container toch (update, crash), dan zat de server in een dood netwerk (alleen
+  `lo`, wizard onbereikbaar, Docker "healthy"). Nu: de server kijkt elke 5 s of er een netwerkkaart
+  is naast `lo`; twee keer niet → hij stopt met een fout en Docker start hem opnieuw in het nieuwe
+  netwerk (met echte containers nagegaan); bij herstarts door compose zelf doet `depends_on:
+  restart: true` het. controleer-thuis.sh telt herstarts en noemt HTTP 000 "niet bereikbaar".
+- **QA-B2, vast na terugzetten.** Met een gezin maar zonder veilig adres (na terugzetten) mag het LAN
+  (met de Host-regels hierboven) het veilige adres maken, net als bij de eerste installatie. **Geen
+  extra code** (afwijking van het voorstel in de nawerk-rij): "Funnel aan" is precies wat de ouder
+  wil en geeft niemand gegevens; binnenkomen kan daarna alleen met de herstelkaart op het veilige
+  adres. Een code zou niets beschermen en wel een extra stap en scherm kosten. Getest: terugzetten
+  → adres vanaf het LAN → herstelkaart → nieuwe passkey → gesprekken terug, verborgen beurten blijven
+  verborgen.
+- **QA-B3, afgekapte back-up.** Schrijven gaat in een lus tot alles weg is; daarna moet de grootte
+  kloppen en moet het bestand weer opengaan met de sleutel, vóór de rename. Anders `beschadigd` (of
+  `geen-ruimte`), geen .tmp achter, en oudere goede back-ups blijven staan (opruimen pas na een
+  gecontroleerde nieuwe). Back-upformaat v3: het tijdstip staat in de kop en in de AAD (r2-nit:
+  een oudere echte back-up kan niet als nieuwere doorgaan); v1 en v2 blijven leesbaar.
+- **r2-L1.** Alleen beheerder en ouders krijgen een wikkel in de back-up; een verzorger nooit, en de
+  rol van het moment van de back-up telt (rolwijziging naar verzorger → volgende back-up zonder).
+- **r2-L2.** "Gezin verwijderen" wist ook de back-ups in het gekozen pad en `backup.json`. Daarbij
+  gevonden: `/verwijder` gaf met https altijd een 500 (Hono's deleteCookie gooit bij een
+  `__Host-`-cookie zonder `secure`); nu via `wisSessieCookie`.
+- **r1-W1.** Eerlijk in privacy-kind.md en de privacyverklaring: wat gewist is, staat nog in de
+  back-ups tot die zijn opgeruimd (standaard 14 dagen). **Niet gebouwd:** "gewist tot" per kind dat
+  bij terugzetten oudere gesprekken weghaalt. Terugzetten neemt standaard de nieuwste back-up, die
+  gemaakt is ná het wissen, behalve als er sinds het wissen nog geen nacht voorbij is. Om ook een
+  bewust gekozen oudere back-up te dekken, moet de grens buiten die back-up bewaard worden (in de
+  nieuwste); dat is meer dan "goedkoop". Voorleggen V28.
+- **r1-W2.** De terugzettest telt alleen gesprekken die een ouder ziet.
+- **r2-nits.** "verkeerde-sleutel" blijft als code, de tekst wordt "beschadigd of een andere
+  sleutel" (ontwerp). Geen globaal plafond meer op de installatiecode (via Funnel te vullen; per
+  client 10 per kwartier tegen 40 bits). **Niet gedaan:** de onbevestigde herstelcode (code_blob)
+  laten vervallen na 7 dagen; die staat versleuteld met een subsleutel van de serversleutel, dus wie
+  hem kan lezen heeft de data al. Later.
+- **Ontwerp A/B.** Eigen fouten voor `apparaat-goedkeuren` (Tailscale NeedsMachineAuth) en
+  `https-niet-toegestaan` (MagicDNS/HTTPS Certificates uit), los van `funnel-niet-toegestaan`.
+
 ## Regels voor later (uit de review van M0, 3 december 2026)
 
 Vastgelegd na de security-review (review-r2) en QA van M0. Ze gelden vanaf de genoemde mijlpaal.
@@ -706,5 +754,6 @@ Open beslissingen die de persoon neemt. Tot dan geldt de strengere of standaardk
 | V25 | **"Was dit terecht?" van vóór M4-nawerk** (één oordeel voor het hele gezin) telt niet als oordeel van een ouder. Oude zorgsignalen staan daardoor weer open tot elke ouder ze beoordeelt (r1-M3). | weer open (strenger) |
 | V26 | **Beheerder zonder passkey** (wizard: "Verder met alleen de herstelcode"). De eerste sessie is volledig; bij een volgende login geeft de herstelcode een herstelsessie die alleen een nieuwe passkey mag maken (zoals sinds M2). Op een apparaat zonder passkey kan zo'n beheerder dus niet opnieuw inloggen. Herstelcode als blijvende login toestaan? | niet toegestaan (strenger); de beheerder maakt een passkey op een ander apparaat |
 | V27 | **Terugzetten op nieuwe hardware** gaat nu met een commando (`docs/installatie-thuis.md`), nog niet in de wizard. Een wizardstap "Terugzetten uit een back-up" (UI dev-design + route) bouwen? | commando, gedocumenteerd |
+| V28 | **Gewiste gesprekken en oudere back-ups** (r1-W1b): een "gewist tot"-grens per kind die ook bij het terugzetten van een oudere back-up wordt toegepast. Nu: eerlijk in de privacyteksten, en de standaard terugzet neemt de nieuwste back-up. Bouwen? | eerlijk gedocumenteerd, niet gebouwd |
 | V18 | **Herstelcode** alleen in Thuis; in partnermodus herstel via een andere ouder (uitnodiging) of de partner (M7). | zo gebouwd |
 | V14 | **Crisistekst zegt "een volwassene die je vertrouwt"** in plaats van "papa of mama" (ontwerp), omdat bij misbruik een ouder de dader kan zijn. | "een volwassene die je vertrouwt, bijvoorbeeld een juf, een meester of iemand thuis" |

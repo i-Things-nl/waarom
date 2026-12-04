@@ -66,7 +66,10 @@ export function authRoutes({ opslag, logger, origin, nu, installatiecode, client
   const t = () => nu().getTime();
   const KWARTIER = 15 * 60_000;
   const herstelRem = maakClientRem({ max: 10, vensterMs: KWARTIER }, { max: 100, vensterMs: KWARTIER }, t);
-  const installatieRem = maakClientRem({ max: 10, vensterMs: KWARTIER }, { max: 100, vensterMs: KWARTIER }, t);
+  // Review-r2 nit (M5): geen globaal plafond voor de installatiecode. Via Funnel kan iedereen op internet
+  // het vullen en zo de ouder buitensluiten; per client 10 per kwartier tegen 40 bits is ruim genoeg, en
+  // de code vervalt bij de eerste beheerder (een SHA-256-vergelijking, geen Argon2: geen CPU te sparen).
+  const installatieRem = maakClientRem({ max: 10, vensterMs: KWARTIER }, null, t);
   const algemeneRem = maakClientRem({ max: 60, vensterMs: 60_000 }, null, t);
   // Herstelsessie → de hash van de herstelcode die werd bewezen; die wordt pas bij een geslaagde
   // nieuwe passkey verbruikt (review-r2 M1). In het geheugen: na een herstart opnieuw herstellen.
