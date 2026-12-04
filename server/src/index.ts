@@ -118,6 +118,7 @@ function start(): void {
     opslag,
     serversleutel,
     bezorger,
+    ...(mail ? { mail } : {}),
     ...(stemmen ? { stemmen } : {}),
     ai: nep ? () => nep : (id) => productie.ai(id),
     aiSleutel: (id) => productie.sleutel(id),

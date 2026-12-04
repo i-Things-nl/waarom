@@ -7,6 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import type { Modus } from '../config.js';
 import { maakApparaten, maakKindInstellingen, maakOuders, maakRegels, maakToegang, maakVerbruik, maakWijzigingen } from './gezin-sqlite.js';
 import { maakGesprekken, maakGezinInstellingen, maakKoppelingen, maakMeldingen, maakPush } from './m4-sqlite.js';
+import { maakPartnerOpslag } from './partner-sqlite.js';
 import { maakHerstelkaarten } from './herstelkaart-sqlite.js';
 import { leesMigraties, STANDAARD_MIGRATIEMAP, voerMigratiesUit } from './migraties.js';
 import {
@@ -222,6 +223,7 @@ export function openSqliteOpslag(opties: SqliteOpties): Opslag {
     sluit() {
       db.close();
     },
+    ...(modus === 'partner' ? { partner: maakPartnerOpslag(db, tijd) } : {}),
   };
 }
 

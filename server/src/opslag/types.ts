@@ -272,6 +272,8 @@ export interface Ouders {
   voegPasskeyToe(ouderId: OuderId, passkey: Omit<Passkey, 'ouderId' | 'gezinId'>): void;
   /** E-mail voor de terugval van meldingen; null wist. Uniek over alle gezinnen. */
   zetEmail(ouderId: OuderId, email: string | null): void;
+  /** Eigen weergavenaam (1–40 tekens). */
+  zetNaam(ouderId: OuderId, naam: string): void;
   passkeys(ouderId: OuderId): Passkey[];
   /** Zet de Argon2id-hash van de herstelcode (vervangt een oude). */
   zetHerstelcode(ouderId: OuderId, hash: string): void;
@@ -447,4 +449,6 @@ export interface Opslag {
   /** Consistente kopie van de hele database naar `pad` (bestaat nog niet), voor de back-up (M5). */
   kopieNaar(pad: string): void;
   sluit(): void;
+  /** Alleen in partnermodus (M7): magic links, partnerinstellingen, beheer. */
+  readonly partner?: import('./partner-sqlite.js').PartnerOpslag;
 }

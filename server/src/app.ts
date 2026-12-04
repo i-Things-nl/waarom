@@ -27,12 +27,20 @@ import { maakClientAdres, type ClientAdres } from './auth/client.js';
 import type { GezinOpslag, OuderId } from './opslag/types.js';
 import { backupGezondheid, leesStand, wisAlleBackups } from './backup/backup.js';
 import { wizardRoutes } from './routes/wizard.js';
+import { partnerRoutes } from './routes/partner.js';
+import { beheerRoutes } from './routes/beheer.js';
+import { maakPartnerInstellingen } from './partner/instellingen.js';
+import { maakPartnerMailer } from './partner/mail.js';
+import { maakInloglinks } from './partner/inloglink.js';
+import type { Mailer } from './meldingen/bezorging.js';
 import { maakHerkomst, socketAdres, type SocketAdres } from './thuis/herkomst.js';
 import { bewaarHerstelkaart } from './thuis/herstelkaart.js';
 import { leesInstallatie, type Https } from './thuis/installatie.js';
 
 export interface AppAfhankelijkheden {
-  readonly config: Pick<Config, 'modus' | 'webMap'> & Partial<Pick<Config, 'origin' | 'tijdzone' | 'vertrouwdeProxies' | 'tijdslimieten' | 'pushDiensten'>>;
+  readonly config: Pick<Config, 'modus' | 'webMap'> & Partial<Pick<Config, 'origin' | 'tijdzone' | 'vertrouwdeProxies' | 'tijdslimieten' | 'pushDiensten' | 'beheerEmails'>>;
+  /** E-mail uit de omgeving (WAAROM_SMTP_URL); in Partner gaat de SMTP uit het beheerscherm voor. */
+  readonly mail?: Mailer;
   /** Tests: de client zelf bepalen (er is dan geen socket). */
   readonly clientAdres?: ClientAdres;
   readonly logger: Logger;
@@ -72,7 +80,7 @@ export function webappsVoorModus(modus: Config['modus']): readonly string[] {
   return modus === 'partner' ? ['kind', 'ouder', 'beheer'] : ['kind', 'ouder'];
 }
 
-export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts, ai, installatiecode, clientAdres, serversleutel, stemmen, deadlineMs, bezorger: gegevenBezorger, openRouterFetch, aiSleutel, thuis }: AppAfhankelijkheden): Hono {
+export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts, ai, installatiecode, clientAdres, serversleutel, stemmen, deadlineMs, bezorger: gegevenBezorger, openRouterFetch, aiSleutel, thuis, mail }: AppAfhankelijkheden): Hono {
   const client = clientAdres ?? maakClientAdres(config.vertrouwdeProxies ?? []);
   const origin = config.origin ?? 'http://localhost:8080';
   const tijdzone = config.tijdzone ?? 'Europe/Amsterdam';
@@ -232,6 +240,23 @@ export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts
   const backupNu = thuis ? () => backupGezondheid(leesStand(thuis.dataMap), nu()) : undefined;
   app.route('/api/ouder', ouderRoutes({ opslag, origin, tijdzone, nu, ...(backupNu && thuis ? { backup: backupNu, wisBackups: () => wisAlleBackups(thuis.dataMap) } : {}), m4: { prompts: p, logger, serversleutel: sleutel, bezorger, pushDiensten, ...(ai ? { ai } : {}), ...(openRouterFetch ? { openRouterFetch } : {}), ...(aiSleutel ? { aiSleutel } : {}), ...(stemmen ? { stemmen } : {}) } }));
   app.route('/api/kind', kindRoutes({ opslag, logger, prompts: p, tijdzone, nu, clientAdres: client, serversleutel: sleutel, bezorger, ...(ai ? { ai } : {}), ...(stemmen ? { stemmen } : {}), ...(deadlineMs ? { deadlineMs } : config.tijdslimieten ? { deadlineMs: config.tijdslimieten.totaalMs } : {}), ...(config.tijdslimieten ? { tijdslimieten: config.tijdslimieten } : {}) }));
+
+  // M7: partnermodus. Inloggen met een magic link (ouders en beheer) en het beheerscherm.
+  if (config.modus === 'partner' && opslag.partner) {
+    const instellingen = maakPartnerInstellingen(opslag.partner, sleutel);
+    const pm = maakPartnerMailer(instellingen, mail);
+    const links = maakInloglinks({
+      partner: opslag.partner,
+      mail: pm.mailer,
+      logger,
+      origin,
+      nu,
+      minuten: () => instellingen.bewaartermijnen().magicLinkMinuten,
+      afzender: () => instellingen.huisstijl().naam,
+    });
+    app.route('/api/partner', partnerRoutes({ opslag, partner: opslag.partner, instellingen, links, logger, origin, nu, clientAdres: client }));
+    app.route('/api/beheer', beheerRoutes({ opslag, partner: opslag.partner, instellingen, links, mail: pm.mailer, logger, origin, nu, tijdzone, beheerders: config.beheerEmails ?? [], clientAdres: client }));
+  }
 
   app.all('/api/*', (c) => c.json({ fout: 'Niet gevonden.' }, 404));
 

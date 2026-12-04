@@ -165,6 +165,9 @@ export function maakOuders(db: DatabaseSync, gezinId: GezinId, tijd: () => strin
         'INSERT INTO passkey (id, gezin_id, ouder_id, credential_id, publieke_sleutel, teller, transports, gemaakt_op) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
       ).run(randomUUID(), gezinId, ouderId, passkey.credentialId, passkey.publiekeSleutel, passkey.teller, JSON.stringify(passkey.transports), tijd());
     },
+    zetNaam(ouderId, naam) {
+      db.prepare('UPDATE ouder SET weergavenaam = ? WHERE id = ? AND gezin_id = ?').run(controleerNaam(naam, 40, 'Een naam'), ouderId, gezinId);
+    },
     zetEmail(ouderId, email) {
       if (email !== null && (email.length > 254 || !/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(email))) throw new OpslagFout('Dat is geen geldig e-mailadres.');
       try {
