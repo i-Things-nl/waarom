@@ -32,6 +32,12 @@ export interface Gezin {
   toestemmingVersie: string | null;
   /** de ouder heeft de herstelkaart bewaard en gecontroleerd (wizard stap 3) */
   herstelkaartBevestigd: boolean;
+  /**
+   * M5 (Thuis): hoe het met de dagelijkse back-up staat; rood tonen bij 'mislukt' of 'uitgebleven' tot er weer
+   * een geslaagde is. null in Partner en voor de verzorger; ontbreekt in oudere nep-gegevens.
+   * fout: 'pad-weg' | 'geen-ruimte' | 'niet-beschrijfbaar' | 'versleutelen-mislukt' (alleen bij 'mislukt').
+   */
+  backup?: { status: 'ok' | 'mislukt' | 'uitgebleven' | 'uit'; laatsteOk: string | null; fout: string | null } | null;
   /** onderwerp van de eerste zorgmelding die bovenaan moet staan (alleen kindId + id; geen inhoud) */
   meldingen: { id: string; kindId: string; kindBijnaam: string; tijd: string; ernst: Ernst; titel: string | null; nietVerstuurd?: boolean }[];
 }

@@ -637,8 +637,14 @@ foutregel in het log over `WAAROM_VERTROUWDE_PROXIES`.
   verse lege installatie opzij in plaats van haar te wissen.
 - **Later, niet nu:** Umbrel- en Home Assistant-add-on (opdracht M5). Beide kunnen dezelfde image
   gebruiken; Tailscale zit daar vaak al in het platform, dus de sidecar wordt dan optioneel.
-- **Niet gebouwd:** een melding aan de ouder bij een mislukte back-up (alleen het log en
-  "laatste back-up mislukt" in de wizard/backupstand).
+- **Melding bij een back-up die niet werkt (M5-aanvulling, honest errors):** mislukt (laatste run) of
+  uitgebleven (> 36 uur geen geslaagde sinds het pad gekozen werd) → systeemmelding met vaste tekst aan
+  beheerder en ouders (niet de verzorger, zoals alle systeemmeldingen), niet-dringend; herhaald hooguit
+  één keer per 24 uur zolang het zo blijft; `gemeldOp` wordt vóór het versturen bewaard. `/gezin` heeft
+  `backup` (null voor de verzorger) voor een rode stand op het dashboard. `/api/gezondheid` zegt
+  `backup: ok | uit | probleem` (geen details zonder login) maar blijft **200**: de server werkt, en een
+  herstart lost een volle stick niet op. `uit` (overgeslagen) geeft geen melding: dat koos de beheerder
+  en de wizard waarschuwde.
 
 ## Regels voor later (uit de review van M0, 3 december 2026)
 

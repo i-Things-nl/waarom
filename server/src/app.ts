@@ -25,6 +25,7 @@ import { kindRoutes, type KindAfhankelijkheden } from './routes/kind.js';
 import { ouderRoutes } from './routes/ouder.js';
 import { maakClientAdres, type ClientAdres } from './auth/client.js';
 import type { GezinOpslag, OuderId } from './opslag/types.js';
+import { backupGezondheid, leesStand } from './backup/backup.js';
 import { wizardRoutes } from './routes/wizard.js';
 import { maakHerkomst, socketAdres, type SocketAdres } from './thuis/herkomst.js';
 import { bewaarHerstelkaart } from './thuis/herstelkaart.js';
@@ -183,6 +184,12 @@ export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts
     const gezinId = opslag.modus === 'thuis' ? opslag.gezinnen.enige() : undefined;
     // Zonder login alleen 'fout' (review-r2 nit: geen details zonder login); de reden staat in het log.
     if (gezinId && !gezinssleutelLeesbaar(opslag.voorGezin(gezinId), sleutel)) return c.json({ status: 'fout', modus: opslag.modus }, 503);
+    // M5-aanvulling: de back-upstand zonder details (geen login nodig). Blijft 200: de server werkt; een
+    // back-upprobleem is geen reden om de container te herstarten. controleer-thuis.sh leest dit veld.
+    if (thuis) {
+      const st = backupGezondheid(leesStand(thuis.dataMap), nu()).status;
+      return c.json({ status: 'ok', modus: opslag.modus, backup: st === 'ok' || st === 'uit' ? st : 'probleem' });
+    }
     return c.json({ status: 'ok', modus: opslag.modus });
   });
 
@@ -220,7 +227,8 @@ export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts
   const p = prompts ?? laadPrompts();
   const pushDiensten = config.pushDiensten ?? STANDAARD_PUSH_DIENSTEN;
   const bezorger = gegevenBezorger ?? maakBezorger({ opslag, logger, origin, nu, pushDiensten });
-  app.route('/api/ouder', ouderRoutes({ opslag, origin, tijdzone, nu, m4: { prompts: p, logger, serversleutel: sleutel, bezorger, pushDiensten, ...(ai ? { ai } : {}), ...(openRouterFetch ? { openRouterFetch } : {}), ...(aiSleutel ? { aiSleutel } : {}), ...(stemmen ? { stemmen } : {}) } }));
+  const backupNu = thuis ? () => backupGezondheid(leesStand(thuis.dataMap), nu()) : undefined;
+  app.route('/api/ouder', ouderRoutes({ opslag, origin, tijdzone, nu, ...(backupNu ? { backup: backupNu } : {}), m4: { prompts: p, logger, serversleutel: sleutel, bezorger, pushDiensten, ...(ai ? { ai } : {}), ...(openRouterFetch ? { openRouterFetch } : {}), ...(aiSleutel ? { aiSleutel } : {}), ...(stemmen ? { stemmen } : {}) } }));
   app.route('/api/kind', kindRoutes({ opslag, logger, prompts: p, tijdzone, nu, clientAdres: client, serversleutel: sleutel, bezorger, ...(ai ? { ai } : {}), ...(stemmen ? { stemmen } : {}), ...(deadlineMs ? { deadlineMs } : config.tijdslimieten ? { deadlineMs: config.tijdslimieten.totaalMs } : {}), ...(config.tijdslimieten ? { tijdslimieten: config.tijdslimieten } : {}) }));
 
   app.all('/api/*', (c) => c.json({ fout: 'Niet gevonden.' }, 404));

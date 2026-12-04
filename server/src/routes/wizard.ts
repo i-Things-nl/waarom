@@ -12,7 +12,7 @@
 import type { Context } from 'hono';
 import { Hono } from 'hono';
 import { leesSessie, type AuthVariabelen } from '../auth/sessie.js';
-import { bewaarStand, controleerPad, leesStand, maakBackup, testTerugzetten } from '../backup/backup.js';
+import { bewaarStand, controleerPad, leesStand, maakBackup, metRun, testTerugzetten } from '../backup/backup.js';
 import type { Logger } from '../logger.js';
 import type { Opslag } from '../opslag/types.js';
 import type { Herkomst } from '../thuis/herkomst.js';
@@ -147,7 +147,9 @@ export function wizardRoutes(w: WizardAfhankelijkheden): Hono<{ Variables: AuthV
     const p = controleerPad(pad, w.dataMap);
     // 'zelfde-schijf' is een waarschuwing, geen weigering (de UI zegt het erbij).
     if (!p.ok && p.fout !== 'zelfde-schijf') return c.json(p);
-    bewaarStand(w.dataMap, { ...leesStand(w.dataMap), pad, uur, bewaar, overgeslagen: false });
+    const oud = leesStand(w.dataMap);
+    // Een (ander) pad: "uitgebleven" telt vanaf nu, zodat een nieuw pad een dag krijgt voor de eerste back-up.
+    bewaarStand(w.dataMap, { ...oud, pad, uur, bewaar, overgeslagen: false, ingesteldOp: oud.pad === pad && oud.ingesteldOp ? oud.ingesteldOp : w.nu().toISOString() });
     return c.json({ ok: true });
   });
 
@@ -156,7 +158,7 @@ export function wizardRoutes(w: WizardAfhankelijkheden): Hono<{ Variables: AuthV
     const b = leesStand(w.dataMap);
     if (!b.pad) return c.json({ ok: false, fout: 'pad-weg' });
     const r = maakBackup({ opslag: w.opslag, dataMap: w.dataMap, pad: b.pad, serversleutel: w.serversleutel, bewaar: b.bewaar, nu: w.nu(), wikkels: wikkels(w.opslag) });
-    bewaarStand(w.dataMap, { ...b, laatste: r });
+    bewaarStand(w.dataMap, metRun(b, r));
     if (!r.ok) w.logger.waarschuwing('back-up mislukt', { fout: r.fout ?? '' });
     return c.json(r.ok ? { ok: true, run: r } : { ok: false, fout: r.fout });
   });

@@ -22,7 +22,7 @@ import { maakBezorger } from './meldingen/bezorging.js';
 import { maakSmtpMailer } from './meldingen/smtp.js';
 import { maakWebPush, zorgVoorVapid } from './meldingen/web-push.js';
 import { planTaken } from './taken/nacht.js';
-import { backupTik } from './thuis/backup-taak.js';
+import { backupTik, backupWacht } from './thuis/backup-taak.js';
 import { leesInstallatie, maakHttps } from './thuis/installatie.js';
 import { maakTailscale } from './thuis/tailscale.js';
 import { maakStemmen } from './spraak/piper.js';
@@ -80,7 +80,14 @@ function start(): void {
     serversleutel,
     bezorger,
     tegoedLaag: (id) => productie.tegoedLaag(id),
-    ...(thuis ? { backup: () => void backupTik({ opslag, dataMap: config.dataMap, serversleutel, nu: () => new Date(), tijdzone: config.tijdzone, logger }) } : {}),
+    ...(thuis
+      ? {
+          backup: async () => {
+            backupTik({ opslag, dataMap: config.dataMap, serversleutel, nu: () => new Date(), tijdzone: config.tijdzone, logger });
+            await backupWacht({ opslag, dataMap: config.dataMap, bezorger, nu: () => new Date(), logger });
+          },
+        }
+      : {}),
   });
   void taken.tik();
 

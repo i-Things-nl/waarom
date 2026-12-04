@@ -48,13 +48,48 @@ export interface BackupStand {
   readonly laatste: BackupRun | null;
   /** Dag (YYYY-MM-DD, lokaal) van de laatste geplande run, zodat de taak één keer per dag draait. */
   readonly laatsteDag: string | null;
+  /** Tijdstip van de laatste geslaagde back-up (ook als de laatste run mislukte). */
+  readonly laatsteOk: string | null;
+  /** Wanneer de beheerder het pad (opnieuw) koos: vanaf dan telt "uitgebleven". */
+  readonly ingesteldOp: string | null;
+  /** Wanneer de ouders voor het laatst een melding kregen dat de back-up niet werkt (null = niet gemeld). */
+  readonly gemeldOp: string | null;
+}
+
+/** Na zo lang zonder geslaagde back-up is hij "uitgebleven" (dagelijks + marge). */
+export const UITGEBLEVEN_MS = 36 * 3_600_000;
+
+/**
+ * Hoe het met de back-up staat (M5-aanvulling, "honest errors"): `uit` = geen pad gekozen (overgeslagen
+ * of nog in de wizard); `mislukt` = de laatste run mislukte; `uitgebleven` = langer dan 36 uur geen
+ * geslaagde back-up sinds het pad gekozen werd.
+ */
+export interface BackupGezondheid {
+  readonly status: 'ok' | 'mislukt' | 'uitgebleven' | 'uit';
+  readonly laatsteOk: string | null;
+  readonly fout: BackupFout | null;
+}
+
+export function backupGezondheid(b: BackupStand, nu: Date): BackupGezondheid {
+  const laatsteOk = b.laatsteOk ?? (b.laatste?.ok ? b.laatste.tijdstip : null);
+  if (!b.pad) return { status: 'uit', laatsteOk, fout: null };
+  if (b.laatste && !b.laatste.ok) return { status: 'mislukt', laatsteOk, fout: b.laatste.fout };
+  const ref = [laatsteOk, b.ingesteldOp].filter((x): x is string => !!x).map((x) => Date.parse(x)).filter(Number.isFinite);
+  // Zonder enig ijkpunt (oude stand) streng: uitgebleven.
+  if (ref.length === 0 || nu.getTime() - Math.max(...ref) > UITGEBLEVEN_MS) return { status: 'uitgebleven', laatsteOk, fout: null };
+  return { status: 'ok', laatsteOk, fout: null };
+}
+
+/** De stand na een run: `laatsteOk` schuift alleen bij een geslaagde back-up op. */
+export function metRun(b: BackupStand, r: BackupRun): BackupStand {
+  return { ...b, laatste: r, laatsteOk: r.ok ? r.tijdstip : b.laatsteOk };
 }
 
 export type TerugzetTest =
   | { ok: true; kinderen: number; gesprekken: number; gemaakt: string }
   | { ok: false; fout: 'geen-backup' | 'beschadigd' | 'verkeerde-sleutel' };
 
-const STANDAARD: BackupStand = { pad: null, uur: '03:00', bewaar: 14, overgeslagen: false, laatste: null, laatsteDag: null };
+const STANDAARD: BackupStand = { pad: null, uur: '03:00', bewaar: 14, overgeslagen: false, laatste: null, laatsteDag: null, laatsteOk: null, ingesteldOp: null, gemeldOp: null };
 
 const backupSleutel = (serversleutel: Uint8Array) => new Uint8Array(hkdfSync('sha256', serversleutel, new Uint8Array(0), CONTEXT, 32));
 

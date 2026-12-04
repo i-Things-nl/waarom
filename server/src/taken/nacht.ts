@@ -36,8 +36,8 @@ export interface TaakAfhankelijkheden {
   readonly bezorger: Bezorger;
   /** Tegoedcontrole van de AI-koppeling: true = bijna op. Undefined = onbekend (niets doen). */
   readonly tegoedLaag?: (gezinId: GezinId) => Promise<boolean | undefined>;
-  /** Thuis (M5): de dagelijkse back-up; kijkt zelf of het tijd is. */
-  readonly backup?: () => void;
+  /** Thuis (M5): de dagelijkse back-up en de melding als hij niet werkt; kijkt zelf of het tijd is. */
+  readonly backup?: () => unknown;
 }
 
 export interface NachtUitkomst {
@@ -100,7 +100,12 @@ export function planTaken(a: TaakAfhankelijkheden, intervalMs = 10 * 60_000): { 
     bezig = true;
     try {
       const m = lokaalMoment(a.nu(), a.tijdzone);
-      a.backup?.();
+      // Eigen try: een fout in de back-up(melding) mag de nachttaak en de overzichten niet tegenhouden.
+      try {
+        await a.backup?.();
+      } catch (f) {
+        a.logger.fout('back-uptaak mislukt', { fout: f instanceof Error ? f.name : 'onbekend' });
+      }
       if (m.tijd >= '03:00' && gedaan.nacht !== m.dag) {
         gedaan.nacht = m.dag;
         await nachtTaak(a);

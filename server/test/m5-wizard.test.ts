@@ -3,20 +3,21 @@
  * tailscaled: socket 127.0.0.1 en de X-Forwarded-headers die tailscaled zet); de rest is echt.
  */
 import { createServer } from 'node:http';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, renameSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Context } from 'hono';
 import { afterEach, describe, expect, it } from 'vitest';
 import { maakApp } from '../src/app.js';
-import { lijstBackups, serversleutelMetHerstelcode, zetTerug } from '../src/backup/backup.js';
+import { backupGezondheid, leesStand, lijstBackups, serversleutelMetHerstelcode, zetTerug, type BackupStand } from '../src/backup/backup.js';
+import type { Bezorger } from '../src/meldingen/bezorging.js';
 import { leesConfig } from '../src/config.js';
-import { hashToken } from '../src/auth/tokens.js';
+import { hashToken, nieuwToken } from '../src/auth/tokens.js';
 import { ontsleutelTekst, versleutelTekst } from '../src/kluis.js';
 import { maakLogger } from '../src/logger.js';
 import { openSqliteOpslag } from '../src/opslag/index.js';
 import { gezinssleutel } from '../src/opslag/gezinssleutel.js';
-import { backupTik } from '../src/thuis/backup-taak.js';
+import { BACKUP_MELDING, backupTik, backupWacht } from '../src/thuis/backup-taak.js';
 import { isPrive } from '../src/thuis/herkomst.js';
 import { terugzetten } from '../src/terugzetten.js';
 import { CERTIFICAAT_WACHT_MS, leesInstallatie, maakHttps } from '../src/thuis/installatie.js';
@@ -374,6 +375,99 @@ describe('Back-up: dagelijks, versleuteld, en terugzetten met de herstelkaart', 
     // Nog een keer: er staat nu een gezin.
     expect(() => terugzetten({ dataMap: nieuw, backupMap: env.backupMap, herstelcode: code })).toThrow(/al een gezin/);
     expect(() => terugzetten({ dataMap: nieuw, backupMap: env.backupMap, herstelcode: code, bestand: '../x' })).toThrow(/zonder map/);
+  });
+
+  it('gezondheid: uit, ok, mislukt, en uitgebleven na 36 uur (een nieuw pad krijgt eerst zijn dag)', () => {
+    const basis: BackupStand = { pad: null, uur: '03:00', bewaar: 14, overgeslagen: false, laatste: null, laatsteDag: null, laatsteOk: null, ingesteldOp: null, gemeldOp: null };
+    const t = (u: number) => new Date(Date.parse('2026-12-04T00:00:00.000Z') + u * 3_600_000);
+    expect(backupGezondheid(basis, t(0)).status).toBe('uit');
+    const ingesteld = { ...basis, pad: '/backup', ingesteldOp: t(0).toISOString() };
+    expect(backupGezondheid(ingesteld, t(35)).status).toBe('ok');
+    expect(backupGezondheid(ingesteld, t(37)).status).toBe('uitgebleven');
+    const gelukt = { ...ingesteld, laatste: { tijdstip: t(30).toISOString(), ok: true, grootteMb: 1, fout: null }, laatsteOk: t(30).toISOString() };
+    expect(backupGezondheid(gelukt, t(60)).status).toBe('ok');
+    expect(backupGezondheid(gelukt, t(67)).status).toBe('uitgebleven');
+    const mislukt = { ...gelukt, laatste: { tijdstip: t(40).toISOString(), ok: false, grootteMb: null, fout: 'geen-ruimte' as const } };
+    expect(backupGezondheid(mislukt, t(41))).toEqual({ status: 'mislukt', laatsteOk: t(30).toISOString(), fout: 'geen-ruimte' });
+    // Oude stand zonder ijkpunt: streng.
+    expect(backupGezondheid({ ...basis, pad: '/backup' }, t(0)).status).toBe('uitgebleven');
+  });
+
+  it('honest errors: alleen-lezen back-uppad → mislukt → melding aan beheerder en ouders (niet verzorger), rood in /gezin en gezondheid, één keer per dag; weer gelukt → groen', async () => {
+    const env = omgeving();
+    const veilig = await totBeheerder(env);
+    expect((await veilig('PUT', '/api/wizard/backup', { pad: env.backupMap, uur: '03:00', bewaar: 7 })).json).toEqual({ ok: true });
+    const gezinId = env.opslag.gezinnen.enige()!;
+    const g = env.opslag.voorGezin(gezinId);
+    const verzorger = g.ouders.voegToe('verzorger', 'Oma');
+    const token = nieuwToken();
+    env.opslag.toegang.maakSessie(hashToken(token), gezinId, verzorger.id, 'volledig', '2099-01-01T00:00:00.000Z');
+    const alsVerzorger = async () => (await env.app.request('/api/ouder/gezin', { headers: { host: DNS, origin: ADRES, ...VEILIG, cookie: `__Host-waarom_sessie=${token}` } })).json() as Promise<Record<string, unknown>>;
+    const gezondheid = async () => ((await (await env.app.request('/api/gezondheid')).json()) as Record<string, unknown>)['backup'];
+    const verstuurd: { gezinId: string; tekst: string }[] = [];
+    const bezorger = { systeem: async (id: string, tekst: string) => void verstuurd.push({ gezinId: id, tekst }) } as unknown as Bezorger;
+    const wacht = () => backupWacht({ opslag: env.opslag, dataMap: env.dataMap, bezorger, nu: () => env.klok.nu, logger });
+
+    // Pas ingesteld: nog niets aan de hand.
+    expect(await wacht()).toBeNull();
+    expect((await veilig('GET', '/api/ouder/gezin')).json['backup']).toEqual({ status: 'ok', laatsteOk: null, fout: null });
+    expect(await gezondheid()).toBe('ok');
+
+    // De map wordt alleen-lezen (USB-stick read-only gemount, of rechten kwijt).
+    chmodSync(env.backupMap, 0o500);
+    try {
+      env.klok.nu = new Date('2026-12-05T03:30:00.000Z');
+      expect(backupTik({ opslag: env.opslag, dataMap: env.dataMap, serversleutel: env.serversleutel, nu: () => env.klok.nu, tijdzone: 'Europe/Amsterdam', logger })).toBe(true);
+      expect(leesStand(env.dataMap).laatste).toMatchObject({ ok: false, fout: 'niet-beschrijfbaar' });
+      expect(await wacht()).toBe('gemeld');
+      expect(verstuurd).toEqual([{ gezinId, tekst: BACKUP_MELDING.mislukt }]);
+      expect((await veilig('GET', '/api/ouder/gezin')).json['backup']).toEqual({ status: 'mislukt', laatsteOk: null, fout: 'niet-beschrijfbaar' });
+      expect((await alsVerzorger())['backup']).toBeNull();
+      expect(await gezondheid()).toBe('probleem');
+      // Geen melding per tik: pas na een dag opnieuw.
+      env.klok.nu = new Date('2026-12-05T20:00:00.000Z');
+      expect(await wacht()).toBeNull();
+      env.klok.nu = new Date('2026-12-06T03:31:00.000Z');
+      expect(await wacht()).toBe('gemeld');
+      expect(verstuurd).toHaveLength(2);
+    } finally {
+      chmodSync(env.backupMap, 0o700);
+    }
+    // Weer beschrijfbaar: de volgende back-up lukt, de stand wordt groen en de melding gaat uit.
+    expect((await veilig('POST', '/api/wizard/backup/nu', {})).json['ok']).toBe(true);
+    expect(await wacht()).toBe('hersteld');
+    expect((await veilig('GET', '/api/ouder/gezin')).json['backup']).toMatchObject({ status: 'ok', fout: null });
+    expect(await gezondheid()).toBe('ok');
+    expect(await wacht()).toBeNull();
+    expect(verstuurd).toHaveLength(2);
+    // Geen tekst met inhoud: geen namen van kinderen, geen gezinsnaam.
+    for (const v of verstuurd) expect(v.tekst).not.toMatch(/Gezin de Vries|Noor/);
+  });
+
+  it('USB-stick eruit (pad weg) en een uitgebleven back-up (server lag stil) geven ook een melding', async () => {
+    const env = omgeving();
+    const veilig = await totBeheerder(env);
+    await veilig('PUT', '/api/wizard/backup', { pad: env.backupMap, uur: '03:00', bewaar: 7 });
+    expect((await veilig('POST', '/api/wizard/backup/nu', {})).json['ok']).toBe(true);
+    const verstuurd: string[] = [];
+    const bezorger = { systeem: async (_: string, tekst: string) => void verstuurd.push(tekst) } as unknown as Bezorger;
+    const wacht = () => backupWacht({ opslag: env.opslag, dataMap: env.dataMap, bezorger, nu: () => env.klok.nu, logger });
+
+    // Twee dagen geen tik (server uit): uitgebleven.
+    env.klok.nu = new Date('2026-12-06T04:00:00.000Z'); // 42 uur later, na het back-upuur
+    expect(await wacht()).toBe('gemeld');
+    expect(verstuurd).toEqual([BACKUP_MELDING.uitgebleven]);
+
+    // Stick eruit: de geplande back-up mislukt met pad-weg.
+    const weg = `${env.backupMap}-weg`;
+    renameSync(env.backupMap, weg);
+    try {
+      backupTik({ opslag: env.opslag, dataMap: env.dataMap, serversleutel: env.serversleutel, nu: () => env.klok.nu, tijdzone: 'Europe/Amsterdam', logger });
+      expect(leesStand(env.dataMap).laatste).toMatchObject({ ok: false, fout: 'pad-weg' });
+      expect((await veilig('GET', '/api/ouder/gezin')).json['backup']).toMatchObject({ status: 'mislukt', fout: 'pad-weg' });
+    } finally {
+      renameSync(weg, env.backupMap);
+    }
   });
 
   it('alleen kiesbare paden; een ander pad wordt geweigerd', async () => {

@@ -110,6 +110,10 @@ Elke dag (standaard om 03:00) maakt Waarom een versleutelde kopie van alle gegev
   (alleen de beheerder). Daar kun je de map en het uur wijzigen, nu een back-up maken, en "Controleer de
   laatste back-up" opent hem in een tijdelijke map en telt kinderen en gesprekken.
 
+- **Als het misgaat:** mislukt de back-up (stick eruit, vol, alleen-lezen) of is er meer dan anderhalve
+  dag geen gemaakt, dan krijgen de beheerder en de ouders een melding (push of e-mail), daarna hooguit één
+  keer per dag zolang het zo blijft. Het dashboard blijft rood tot er weer een back-up gelukt is.
+
 ### Wat de versleuteling beschermt (eerlijk)
 
 - Een **gestolen USB-stick of NAS-map** zonder je herstelkaart: niet te lezen.

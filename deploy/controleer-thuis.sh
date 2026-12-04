@@ -42,5 +42,7 @@ haal() { if command -v curl >/dev/null 2>&1; then curl -s -o /dev/null -w '%{htt
 w=$(haal "http://127.0.0.1:${poort}/wizard/")
 case "$w" in 200) ok "wizard bereikbaar (installatie nog niet klaar)" ;; 302) ok "wizard dicht: doorverwijzing naar het veilige adres (installatie klaar)" ;; *) mis "wizard: HTTP ${w:-geen antwoord}" ;; esac
 [ "$(haal "http://127.0.0.1:${poort}/api/ouder/gezin")" = "403" ] && ok "ouder-API niet open op het LAN" || mis "ouder-API antwoordt op het LAN (hoort 403)"
+g=$(docker exec waarom-server-1 node -e "fetch('http://127.0.0.1:8080/api/gezondheid').then(r=>r.json()).then(j=>console.log(j.backup||''),()=>console.log(''))" 2>/dev/null)
+case "$g" in ok) ok "back-up: ok" ;; uit) let_op "back-up staat uit (nog niet ingesteld of overgeslagen)" ;; probleem) mis "back-up mislukt of blijft uit: Instellingen → Back-up beheren" ;; *) mis "back-upstand onbekend" ;; esac
 docker exec waarom-server-1 sh -c 'touch /backup/.proef && rm /backup/.proef' 2>/dev/null && ok "back-upmap schrijfbaar" || mis "back-upmap niet schrijfbaar voor de server"
 exit $fout
