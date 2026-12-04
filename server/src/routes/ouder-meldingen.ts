@@ -17,6 +17,15 @@ const TEST_PER_UUR = 10;
 
 export function meldingRoutes(app: Hono<{ Variables: AuthVariabelen }>, h: OuderHulp, bezorger: Bezorger | undefined, pushDiensten: readonly string[] = STANDAARD_PUSH_DIENSTEN): void {
   const testRem = maakRemmer(TEST_PER_UUR, 60 * 60_000, () => h.nu().getTime());
+  /** QA-F4: een onbezorgde hoog-melding alsnog naar het nieuwe kanaal; een fout breekt de route niet. */
+  const alsnog = async (c: Parameters<OuderHulp['gezin']>[0]) => {
+    if (!bezorger || c.get('ouder').rol === 'verzorger') return;
+    try {
+      await bezorger.naKanaal(c.get('ouder').gezinId, c.get('ouder').ouderId);
+    } catch {
+      /* gelogd door de bezorger; de ouder ziet de melding hoe dan ook op het dashboard */
+    }
+  };
 
   app.get('/push/sleutel', h.inhoud, (c) => {
     if (!bezorger?.push) return h.fout(c, 503, 'Pushmeldingen zijn op deze server niet ingesteld.');
@@ -40,6 +49,7 @@ export function meldingRoutes(app: Hono<{ Variables: AuthVariabelen }>, h: Ouder
       throw f;
     }
     h.log(c, `Meldingen aangezet op ${naam.slice(0, 40)}`, undefined, true);
+    await alsnog(c);
     return c.json({ ok: true });
   });
 
@@ -82,6 +92,7 @@ export function meldingRoutes(app: Hono<{ Variables: AuthVariabelen }>, h: Ouder
       throw f;
     }
     h.log(c, email ? 'E-mail voor meldingen ingesteld' : 'E-mail voor meldingen uitgezet');
+    if (email) await alsnog(c);
     return c.json({ ok: true });
   });
 }

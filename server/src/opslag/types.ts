@@ -249,6 +249,7 @@ export interface Meldingen {
   beoordelingen(id: string): { ouderId: OuderId; terecht: boolean }[];
   /** Nog niet bezorgd, van deze ernst (voor dag- en weekoverzicht). */
   onbezorgd(ernst: 'laag' | 'middel' | 'hoog'): MeldingRij[];
+  /** Eenmalig; alleen 'geen' mag later nog een echt kanaal worden (QA-F4). */
   markeerBezorgd(ids: readonly string[], bezorging: 'push' | 'mail' | 'dagoverzicht' | 'weekoverzicht' | 'geen', tijd: string): void;
   verwijderOuderDan(voor: string): number;
   /** Hoogste crisismelding (`zorgsignaal`) in dit gesprek, voor het al-gemeld-niveau (review-r1 R4). */

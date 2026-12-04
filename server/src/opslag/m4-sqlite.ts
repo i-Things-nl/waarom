@@ -217,8 +217,8 @@ export function maakMeldingen(db: DatabaseSync, gezinId: GezinId, tijd: () => st
       return db.prepare(`SELECT ${kolommen} FROM melding WHERE gezin_id = ? AND ernst = ? AND bezorgd_op IS NULL ORDER BY tijd`).all(gezinId, ernst).map(naar);
     },
     markeerBezorgd(ids, bezorging, wanneer) {
-      const stmt = db.prepare('UPDATE melding SET bezorging = ?, bezorgd_op = ? WHERE gezin_id = ? AND id = ? AND bezorgd_op IS NULL');
-      for (const id of ids) stmt.run(bezorging, wanneer, gezinId, id);
+      const stmt = db.prepare("UPDATE melding SET bezorging = ?, bezorgd_op = ? WHERE gezin_id = ? AND id = ? AND (bezorgd_op IS NULL OR (bezorging = 'geen' AND ? <> 'geen'))");
+      for (const id of ids) stmt.run(bezorging, wanneer, gezinId, id, bezorging);
     },
     hoogsteZorgsignaal(gesprekId) {
       const rij = db

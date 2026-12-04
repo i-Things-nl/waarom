@@ -51,6 +51,12 @@ export interface Bezorger {
   overzicht(soort: 'dag' | 'week'): Promise<number>;
   /** Systeemmelding zonder kind (tegoed laag): push + e-mail naar beheerders en ouders. */
   systeem(gezinId: GezinId, tekst: string): Promise<void>;
+  /**
+   * QA-F4: een ouder zette net push of e-mail aan. Hoog-meldingen van de laatste 30 dagen die niemand
+   * bereikten ('geen') en die deze ouder nog niet beoordeelde, gaan alsnog naar deze ouder.
+   * Geeft het aantal bezorgde meldingen.
+   */
+  naKanaal(gezinId: GezinId, ouderId: OuderId): Promise<number>;
   /** "Werken meldingen?": een vaste testmelding naar de apparaten van één ouder. */
   test(gezinId: GezinId, ouderId: OuderId): Promise<{ push: number; gelukt: number }>;
 }
@@ -110,6 +116,27 @@ export function maakBezorger({ opslag, logger, origin, nu, push, mail, pushDiens
       }
       g.meldingen.markeerBezorgd([m.id], pushOk ? 'push' : mailOk ? 'mail' : 'geen', nu().toISOString());
       if (!pushOk && !mailOk) logger.waarschuwing('melding hoog niet bezorgd: geen werkende push of e-mail', {});
+    },
+
+    async naKanaal(gezinId, ouderId) {
+      const g = opslag.voorGezin(gezinId);
+      const o = ontvangers(g).find((x) => x.id === ouderId);
+      if (!o) return 0;
+      const sinds = new Date(nu().getTime() - 30 * 24 * 60 * 60_000).toISOString();
+      const open = g.meldingen.lijst({ sinds, max: 50 }).filter((m) => m.ernst === 'hoog' && m.bezorging === 'geen' && g.meldingen.beoordelingVan(m.id, ouderId) === null);
+      let bezorgd = 0;
+      for (const m of open) {
+        const kind = g.kinderen.haal(m.kindId);
+        if (!kind) continue;
+        const p = await pushNaar(g, o.id, { titel: 'Waarom', tekst: pushTekst(kind.bijnaam), url: `/ouder/#melding=${m.id}` }, true);
+        const ok = p.gelukt > 0 ? 'push' : (await mailNaar(o.email, mailOnderwerp(kind.bijnaam), `Open Waarom om te kijken: ${dashboard}`)) ? 'mail' : null;
+        if (ok) {
+          g.meldingen.markeerBezorgd([m.id], ok, nu().toISOString());
+          bezorgd++;
+        }
+      }
+      if (bezorgd) logger.info('hoog-melding alsnog bezorgd na nieuw kanaal', { aantal: bezorgd });
+      return bezorgd;
     },
 
     async overzicht(soort) {

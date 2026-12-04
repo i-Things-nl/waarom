@@ -226,6 +226,8 @@ export function dashboardRoutes(app: Hono<{ Variables: AuthVariabelen }>, h: Oud
       titel: inhoud.tekst,
       uitleg: null,
       tip: inhoud.gesprekstip,
+      // QA-F4: niemand kreeg een push of e-mail; de app zegt "zet meldingen of e-mail aan".
+      nietVerstuurd: m.ernst === 'hoog' && m.bezorging === 'geen',
       beoordeeld: ((b) => (b === null ? null : b ? 'ja' : 'nee'))(g.meldingen.beoordelingVan(m.id, c.get('ouder').ouderId)),
     });
   });
