@@ -357,7 +357,7 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4, backup, wisBacku
     // Melding ontkoppeld apparaat (BOUWPLAN §7): de andere ouders zien het in het dagoverzicht.
     if (m4) {
       const wie = k.g.ouders.haal(c.get('ouder').ouderId)?.weergavenaam ?? 'een ouder';
-      systeemMelding(k.g, m4.serversleutel, k.kind.id, 'apparaat_ontkoppeld', 'middel', `De tablet van ${k.kind.bijnaam} is ontkoppeld door ${wie}.`);
+      systeemMelding(k.g, m4.serversleutel, k.kind.id, 'apparaat_ontkoppeld', 'middel', `De tablet van ${k.kind.bijnaam} is ontkoppeld door ${wie}.`, opslag.partner?.pk(k.g.gezinId));
     }
     return c.json({ ok: true });
   });

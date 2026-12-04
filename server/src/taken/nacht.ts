@@ -80,7 +80,7 @@ export async function nachtTaak(a: TaakAfhankelijkheden): Promise<NachtUitkomst>
       if (app.ingetrokkenOp || Date.parse(sinds) > nu.getTime() - STIL_NA_DAGEN * DAG_MS || gemeld[app.id] === sinds) continue;
       const kind = g.kinderen.haal(app.kindId);
       if (!kind) continue;
-      systeemMelding(g, a.serversleutel, kind.id, 'apparaat_stil', 'laag', `De tablet van ${kind.bijnaam} (${app.naam}) is al een week niet gebruikt.`);
+      systeemMelding(g, a.serversleutel, kind.id, 'apparaat_stil', 'laag', `De tablet van ${kind.bijnaam} (${app.naam}) is al een week niet gebruikt.`, a.opslag.partner?.pk(gezinId));
       gemeld[app.id] = sinds;
       gewijzigd = true;
       uit.stil++;

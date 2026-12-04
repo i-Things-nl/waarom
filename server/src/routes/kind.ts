@@ -29,6 +29,8 @@ import { audioFormaat, MAX_AUDIO_BYTES, type Spraakherkenning } from '../ai/stt.
 import { heeftToestemming } from '../partner/toestemming.js';
 import { beurtHandtekening, maakCrisisGeheugen } from '../partner/crisis.js';
 import type { Relais } from '../partner/relais.js';
+import { meldingBoxInhoud, verzegelMelding } from '../partner/sleutels.js';
+import { VERZEGELD } from '../meldingen/systeem.js';
 import { herstelNiveau, leesPartnerGesprek } from '../partner/gesprek.js';
 import { APPARAAT_VORIGE_MS, leesJson, vereisApparaat, VERNIEUW_HEADER, type AuthVariabelen } from '../auth/sessie.js';
 import { hashToken, isTokenVorm, nieuwToken } from '../auth/tokens.js';
@@ -617,10 +619,15 @@ export function kindRoutes({
       if (r.melding) {
         const mag = !k.geweigerd || meldRemIngetrokken.probeer(k.apparaatId);
         if (mag) {
+          // Partner (M7 punt 4): categorie en inhoud in een sealed box naar pk; de server kan hem niet openen.
+          const pk = opslag.partner?.pk(g.gezinId);
           const samenvatting = sleutel
             ? versleutelTekst(sleutel, JSON.stringify({ tekst: r.melding.tekst, gesprekstip: r.melding.gesprekstip, tablet: k.geweigerd ? 'ingetrokken' : 'gekoppeld' }), `${g.gezinId}|melding`)
-            : null;
-          const meldingId = g.meldingen.voegToe({ kindId: kind.id, categorie: r.melding.categorie, ernst: r.melding.ernst, gesprekId: uitDb?.gesprekId ?? null, samenvatting });
+            : pk
+              ? verzegelMelding(pk, meldingBoxInhoud({ categorie: r.melding.categorie, ernst: r.melding.ernst, tekst: r.melding.tekst, gesprekstip: r.melding.gesprekstip }))
+              : null;
+          const categorie = opslag.modus === 'partner' ? VERZEGELD : r.melding.categorie;
+          const meldingId = g.meldingen.voegToe({ kindId: kind.id, categorie, ernst: r.melding.ernst, gesprekId: uitDb?.gesprekId ?? null, samenvatting });
           // Hoog: meteen push (en e-mail als terugval); los van het antwoord aan het kind.
           bezorger?.nieuweMelding(g.gezinId, meldingId).catch(() => logger.fout('bezorgen melding mislukt', {}));
         }
