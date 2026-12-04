@@ -55,9 +55,51 @@ describe('StilteDetector', () => {
     const d = new StilteDetector();
     const r = speel(d, [[300, 0.03], [1000, 0.25], [5000, 0.03]]);
     expect(r.besluit).toBe('stilte');
-    expect(d.drempel).toBeGreaterThan(0.08);
+    expect(d.drempel).toBeGreaterThan(0.08 / 2);
     const alleenRuis = speel(new StilteDetector(), [[10_000, 0.03]]);
     expect(alleenRuis.besluit).toBe('niets-gehoord');
+  });
+
+  it('het kind praat meteen (vanaf 0 ms): wordt gehoord, en de stilte erna beëindigt de opname', () => {
+    const d = new StilteDetector();
+    const r = speel(d, [[1500, 0.2], [5000, 0.005]]);
+    expect(r.besluit).toBe('stilte');
+    expect(d.heeftGesproken).toBe(true);
+    expect(d.drempel).toBeLessThanOrEqual(0.05);
+    // spraak eindigt op 1500 ms
+    expect(r.t - 1500).toBeGreaterThanOrEqual(1500);
+    expect(r.t - 1500).toBeLessThanOrEqual(2000);
+  });
+
+  it('het kind praat vanaf 100 ms: ook gehoord', () => {
+    const d = new StilteDetector();
+    const r = speel(d, [[100, 0.005], [1200, 0.15], [5000, 0.005]]);
+    expect(r.besluit).toBe('stilte');
+    expect(d.heeftGesproken).toBe(true);
+    expect(d.spraakMs).toBeGreaterThanOrEqual(1100);
+  });
+
+  it('een kort antwoord direct na de tik (alleen 300 ms spraak) telt, ook als het heel kort is', () => {
+    const d = new StilteDetector();
+    const r = speel(d, [[400, 0.2], [5000, 0.005]]);
+    expect(r.besluit).toBe('stilte');
+    expect(d.heeftGesproken).toBe(true);
+  });
+
+  it('een rumoerige kamer én meteen praten: ruis (0,03) telt niet, spraak (0,2) wel', () => {
+    const d = new StilteDetector();
+    const r = speel(d, [[100, 0.03], [1200, 0.2], [5000, 0.03]]);
+    expect(r.besluit).toBe('stilte');
+    expect(d.heeftGesproken).toBe(true);
+    const ruisAlleen = speel(new StilteDetector(), [[10_000, 0.03]]);
+    expect(ruisAlleen.besluit).toBe('niets-gehoord');
+  });
+
+  it('een hoest of tik in het ijkvenster is geen spraak en verhoogt de drempel niet', () => {
+    const d = new StilteDetector();
+    const r = speel(d, [[100, 0.005], [100, 0.4], [100, 0.005], [10_000, 0.005]]);
+    expect(r.besluit).toBe('niets-gehoord');
+    expect(d.drempel).toBeLessThan(0.03);
   });
 
   it('een hard maximum: eindeloos praten stopt na 30 s', () => {

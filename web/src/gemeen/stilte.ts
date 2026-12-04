@@ -16,6 +16,13 @@ export interface StilteOpties {
   /** de drempel is de ruisvloer van de eerste `ijkMs` maal deze factor */
   ruisFactor: number;
   ijkMs: number;
+  /**
+   * bovengrens van de drempel. Een kind begint vaak binnen `ijkMs` na de tik te praten; dan valt de stem (deels) in het
+   * ijkvenster. Zonder bovengrens zou de drempel boven de stem uitkomen en wordt het kind niet gehoord.
+   */
+  maxDrempel: number;
+  /** de ruisvloer is dit deel (0..1) van het ijkvenster van onder af: de stilste metingen, niet het gemiddelde */
+  ijkPercentiel: number;
 }
 
 export const STANDAARD_STILTE: StilteOpties = {
@@ -26,6 +33,8 @@ export const STANDAARD_STILTE: StilteOpties = {
   minDrempel: 0.015,
   ruisFactor: 3,
   ijkMs: 300,
+  maxDrempel: 0.05,
+  ijkPercentiel: 0.2,
 };
 
 /** `door` = ga door met opnemen; de rest is een eindbesluit en blijft gelden. */
@@ -35,8 +44,7 @@ export class StilteDetector {
   private readonly o: StilteOpties;
   private t0: number | null = null;
   private vorige = 0;
-  private ijkSom = 0;
-  private ijkN = 0;
+  private ijkMetingen: { rms: number; dt: number; t: number }[] = [];
   private drempelWaarde: number | null = null;
   private spraak = 0;
   private laatsteSpraak = 0;
@@ -69,14 +77,24 @@ export class StilteDetector {
     this.vorige = nuMs;
     const sinds = nuMs - this.t0;
 
-    // Eerst ijken: de eerste paar honderd ms zijn de ruis van de kamer, nooit spraak.
+    // Eerst ijken. De ruisvloer is een laag percentiel van het venster (de stilste metingen), niet het gemiddelde: de
+    // eerste paar honderd ms zijn meestal ruis, maar begint het kind meteen te praten dan zit de stem in het venster.
+    // De drempel krijgt een bovengrens, en metingen uit het venster die erboven blijken te liggen tellen achteraf mee.
     if (this.drempelWaarde === null) {
-      this.ijkSom += rms;
-      this.ijkN += 1;
+      this.ijkMetingen.push({ rms, dt, t: nuMs });
       if (sinds >= this.o.ijkMs) {
-        const vloer = this.ijkN > 0 ? this.ijkSom / this.ijkN : 0;
-        this.drempelWaarde = Math.max(this.o.minDrempel, vloer * this.o.ruisFactor);
+        const gesorteerd = this.ijkMetingen.map((m) => m.rms).sort((a, b) => a - b);
+        const vloer = gesorteerd[Math.min(gesorteerd.length - 1, Math.floor(gesorteerd.length * this.o.ijkPercentiel))] ?? 0;
+        const drempel = Math.min(this.o.maxDrempel, Math.max(this.o.minDrempel, vloer * this.o.ruisFactor));
+        this.drempelWaarde = drempel;
         this.laatsteSpraak = nuMs;
+        for (const m of this.ijkMetingen) {
+          if (m.rms >= drempel) {
+            this.spraak += m.dt;
+            this.laatsteSpraak = m.t;
+          }
+        }
+        this.ijkMetingen = [];
       }
     } else if (rms >= this.drempelWaarde) {
       this.spraak += dt;
