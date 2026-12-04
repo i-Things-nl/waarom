@@ -1,4 +1,5 @@
 import type { ComponentChildren, JSX } from 'preact';
+import { NIET_VERSTUURD } from './meldingen.tsx';
 import { useEffect, useState } from 'preact/hooks';
 import type { Dashboard as DashboardData, Gezin, KindKort, OuderApi } from '../gemeen/ouder-api.ts';
 import { isLeeftijd, kindZietInzage, leeftijdTekst, tijdTekst } from '../gemeen/ouder-regels.ts';
@@ -87,6 +88,7 @@ export function Dashboard(p: {
           {/* Banner noemt geen onderwerp bij een generiek zorgsignaal */}
           <span>
             <strong>Er is iets om naar te kijken bij {melding.kindBijnaam}.</strong>
+            {melding.nietVerstuurd && <><br /><span data-testid="banner-niet-verstuurd">{NIET_VERSTUURD}</span></>}
             {melding.titel ? ` Onderwerp: ${melding.titel} · ${tijdTekst(melding.tijd)}` : ` Zorgsignaal · ${tijdTekst(melding.tijd)}`}
           </span>
           <span style={{ flex: 'none', minWidth: 0, fontWeight: 600, textDecoration: 'underline' }}>Bekijken</span>

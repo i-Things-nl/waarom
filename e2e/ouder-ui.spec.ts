@@ -497,3 +497,16 @@ test('privacyteksten staan ook bij Instellingen', async ({ page }) => {
   await page.getByTestId('privacy-ouders-open').click();
   await expect(page.getByTestId('privacy-ouders')).toBeVisible();
 });
+
+test('hoge melding die nergens aankwam: banner en meldingpagina zeggen het', async ({ page }) => {
+  await open(page, 'nietverstuurd=1');
+  await expect(page.getByTestId('banner-niet-verstuurd')).toContainText('kon niet worden verstuurd: zet meldingen of e-mail aan');
+  await page.getByTestId('banner-melding').click();
+  await expect(page.getByTestId('niet-verstuurd')).toContainText('zet meldingen of e-mail aan');
+});
+
+test('verzorger ziet de regel "meldingen staan uit" niet (krijgt nooit meldingen of mail)', async ({ page }) => {
+  await open(page, 'rol=verzorger&push=uit');
+  await expect(page.getByTestId('dashboard')).toBeVisible();
+  await expect(page.getByTestId('meldingen-regel')).toHaveCount(0);
+});

@@ -113,7 +113,7 @@ export function OuderApp({ api, koppelFout }: { api: OuderApi; koppelFout?: bool
             onGezinslaag={() => zetScherm({ s: 'gezinslaag' })}
             onAi={() => zetScherm({ s: 'ai-uitleg' })}
             onGezinVernieuw={() => void ververs()}
-            naMelding={<MeldingenRegel api={api} ververs={pushTeller} onAanzetten={() => zetScherm({ s: 'push' })} />}
+            naMelding={<MeldingenRegel api={api} ververs={pushTeller} rol={gezin.ikBen.rol} onAanzetten={() => zetScherm({ s: 'push' })} />}
           />
         </>
       );
