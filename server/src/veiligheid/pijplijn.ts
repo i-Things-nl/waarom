@@ -88,6 +88,11 @@ export interface VraagInvoer {
    * Zonder deze waarde leidt de pijplijn het af uit het gesprek.
    */
   readonly alGemeld?: 'middel' | 'hoog' | null;
+  /**
+   * M7 (Partner, review-r1 C1): de server weet uit zijn crisistoestand dat deze vraag nog op de
+   * vervolgroute valt, ook als de tablet het gesprek kwijt is (herstart).
+   */
+  readonly vervolg?: boolean;
   readonly vraag: string;
   /** Kort gesprek tot nu toe, oudste eerst. Wordt ingekort tot de laatste beurten. */
   readonly gesprek?: readonly GesprekBeurt[];
@@ -312,7 +317,7 @@ async function verwerk(afh: PijplijnAfhankelijkheden, invoer: VraagInvoer, t: To
   // met een einde: na VERVOLG_BEURTEN kindbeurten gaat het weer gewoon (review-r1 N1). Alleen
   // kindbeurten tellen; de crisistekst van Waarom zelf zet geen slot (review-r2 N1).
   const kindBeurten = ruwGesprek.filter((b) => b.rol === 'kind');
-  const recentSignaal = kindBeurten.slice(-VERVOLG_BEURTEN).some((b) => crisisSignaal(b.tekst) === 'persoonlijk');
+  const recentSignaal = invoer.vervolg === true || kindBeurten.slice(-VERVOLG_BEURTEN).some((b) => crisisSignaal(b.tekst) === 'persoonlijk');
   // Geen dubbele crisismelding in één gesprek, maar een escalatie (eerst middel, dan hoog) wordt
   // wél gemeld (review-r1 N1, R1). Het al gemelde niveau komt van de aanroeper (M3/M4); tot die
   // het meegeeft, leiden we het af uit het gesprek: staat onze crisistekst erin, dan is er minstens
