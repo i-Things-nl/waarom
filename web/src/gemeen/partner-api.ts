@@ -28,6 +28,14 @@ export interface SleutelApi {
   bewaarNieuweS(): Promise<void>;
   /** Tweede telefoon: de kaart intypen. 'andere-kaart': past niet bij dit gezin; 'geen-sleutel': het gezin heeft nog geen kaart. */
   voerKaartIn(kaart: string): Promise<'ok' | 'ongeldig' | 'andere-kaart' | 'geen-sleutel'>;
+  /** Nieuwe tablet (deel B): een nieuwe relaiscode R. Hij gaat mee in de koppel-QR (`&relais=R`) en niet naar de server. */
+  nieuweRelaiscode(): string;
+  /**
+   * De tablet is gekoppeld: zet zijn sleutels (G_t en B_t, uit S) versleuteld in het relais.
+   * 'verlopen': de server wil dit relais niet (te veel open, of de code is niet meer geldig); maak een nieuwe code.
+   * 'geen-sleutel': S staat niet op deze telefoon of het gezin-id ontbreekt.
+   */
+  zetTabletRelais(a: { gezinId: string | undefined; kindId: string; apparaatId: string; relaiscode: string }): Promise<'ok' | 'verlopen' | 'geen-sleutel'>;
   /** De kaart van de S die al op deze telefoon staat (om opnieuw te tonen of af te drukken); null als er geen is. */
   bestaandeKaart(): Promise<string[] | null>;
   /** Vraagt de browser om blijvende opslag (Safari wist anders na 7 dagen). */

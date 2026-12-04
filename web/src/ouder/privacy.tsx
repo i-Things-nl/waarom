@@ -1,3 +1,4 @@
+import type { SleutelApi } from '../gemeen/partner-api.ts';
 import { createContext, type ComponentChildren, type JSX } from 'preact';
 import { useContext } from 'preact/hooks';
 import partnerTekst from '../../../docs/partner/privacyverklaring.md?raw';
@@ -25,6 +26,9 @@ export const privacyVersie = (partner: boolean): string => (partner ? PRIVACY_VE
 export type PrivacyKeuze = 'ouders' | 'kind';
 
 /** In Partner: wie de verklaring uitgeeft en de gegevens die de beheerder invulde. Zonder (Thuis): de Thuis-teksten. */
+/** De sleutelfuncties van de telefoon (Partner); null in Thuis. Voor het koppelen van een tablet. */
+export const PartnerSleutel = createContext<SleutelApi | null>(null);
+
 export const PartnerPrivacy = createContext<{ naam: string; gegevens?: PrivacyGegevens } | null>(null);
 
 /** Vult de velden van het sjabloon in. Een leeg veld blijft zoals het is (`[adres]`): beter zichtbaar leeg dan weggelaten. */

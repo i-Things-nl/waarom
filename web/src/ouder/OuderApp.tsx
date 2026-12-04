@@ -9,7 +9,7 @@ import { Instellingen } from './instellingen.tsx';
 import { Melding } from './melding.tsx';
 import { MeldingenRegel, PushUitleg } from './meldingen.tsx';
 import { AiLimiet, AiUitleg, LEGE_CONCEPT, Onboarding, Toestemming } from './onboarding.tsx';
-import { PartnerPrivacy, privacyVersie } from './privacy.tsx';
+import { PartnerPrivacy, PartnerSleutel, privacyVersie } from './privacy.tsx';
 import { CheckMail, Email, Ingelogd, LinkFout, Voornaam, Welkom } from './partner.tsx';
 import { HerstelKaart as ThuisHerstelKaart, HerstelUitleg as ThuisHerstelUitleg } from './herstelkaart.tsx';
 import { HerstelKaart, HerstelUitleg, KaartInvoer, WachtOpBeheerder } from './sleutel.tsx';
@@ -70,7 +70,13 @@ function startScherm(g: Gezin, partner: boolean, sleutel: SleutelStand | null): 
 export function OuderApp(p: { api: OuderApi; koppelFout?: boolean; partner?: PartnerContext }): JSX.Element {
   const app = <OuderAppBinnen {...p} />;
   // In Partner tonen de privacyschermen de partner-verklaring met de gegevens van de beheerder.
-  return p.partner ? <PartnerPrivacy.Provider value={{ naam: p.partner.info.naam, ...(p.partner.info.privacy ? { gegevens: p.partner.info.privacy } : {}) }}>{app}</PartnerPrivacy.Provider> : app;
+  return p.partner ? (
+    <PartnerPrivacy.Provider value={{ naam: p.partner.info.naam, ...(p.partner.info.privacy ? { gegevens: p.partner.info.privacy } : {}) }}>
+      <PartnerSleutel.Provider value={p.partner.sleutel}>{app}</PartnerSleutel.Provider>
+    </PartnerPrivacy.Provider>
+  ) : (
+    app
+  );
 }
 
 function OuderAppBinnen({ api, koppelFout, partner }: { api: OuderApi; koppelFout?: boolean; partner?: PartnerContext }): JSX.Element {

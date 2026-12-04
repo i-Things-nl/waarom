@@ -26,6 +26,8 @@ export interface OuderPersoon {
 }
 
 export interface Gezin {
+  /** Partner: het gezin-id (nodig voor de AAD van het relais). Thuis levert dit niet. */
+  gezinId?: string;
   naam: string;
   ikBen: OuderPersoon;
   ouders: OuderPersoon[];
@@ -214,7 +216,8 @@ export interface OuderApi {
   maakKind(kind: NieuwKind): Promise<KindKort>;
   /** eenmalige code voor de QR (5 minuten); de nep levert een tekst, de echte server een echte QR-inhoud */
   koppelCode(kindId: string): Promise<{ code: string; verlooptOpMs: number }>;
-  wachtOpTablet(kindId: string): Promise<{ apparaat: string }>;
+  /** `apparaatId` (Partner): het id van de net gekoppelde tablet, voor zijn relais met sleutels */
+  wachtOpTablet(kindId: string): Promise<{ apparaat: string; apparaatId?: string }>;
   dashboard(kindId: string): Promise<Dashboard>;
   /** weigert of geeft `totaal: null` als er geen daglimiet is */
   geefExtraVraag(kindId: string): Promise<{ gebruikt: number; totaal: number | null }>;

@@ -266,6 +266,10 @@ export function maakNepSleutelApi(o: NepSleutelOpties = {}): SleutelApi {
       opTelefoon = true;
       return 'ok';
     },
+    nieuweRelaiscode: () => 'ABCDEFGHJKMNPQRSTVWX',
+    async zetTabletRelais(a) {
+      return opTelefoon && a.gezinId ? 'ok' : 'geen-sleutel';
+    },
     async bestaandeKaart() {
       return opTelefoon ? [...NEP_KAART] : null;
     },

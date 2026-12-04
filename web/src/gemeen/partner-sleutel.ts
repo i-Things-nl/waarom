@@ -139,6 +139,29 @@ export async function maakServerSleutelApi(o: ServerSleutelOpties = {}): Promise
       C.wis(s);
       return 'ok';
     },
+    nieuweRelaiscode: () => C.maakRelaisCode(),
+    async zetTabletRelais(a) {
+      const s = await opslag.haal();
+      if (!s || !a.gezinId) return 'geen-sleutel';
+      const m = C.hoofdsleutel(s);
+      const g = C.tabletGesprekSleutel(m, a.apparaatId, a.kindId);
+      const b = C.tabletBackupSleutel(m, a.apparaatId);
+      const inhoud = new Uint8Array(64);
+      inhoud.set(g, 0);
+      inhoud.set(b, 32);
+      const r = C.relaisSleutels(a.relaiscode);
+      const c = C.versleutel(r.sleutel, inhoud, C.aadRelais(a.gezinId, 'tablet'));
+      C.wis(s, m, g, b, inhoud, r.sleutel);
+      const res = await doeFetch('/api/ouder/relais', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ doel: 'tablet', apparaatId: a.apparaatId, id: r.id, c: C.naarBase64(c) }),
+      });
+      if (res.ok) return 'ok';
+      if (res.status === 429 || res.status === 400 || res.status === 404) return 'verlopen';
+      throw new Error('De sleutels voor de tablet konden niet worden klaargezet. Probeer het nog eens.');
+    },
     async bestaandeKaart() {
       const s = await opslag.haal();
       if (!s) return null;

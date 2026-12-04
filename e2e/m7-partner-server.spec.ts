@@ -2,11 +2,12 @@
 // M7 punt 10: de partnerflow tegen een ECHTE partnerserver (web/dist, nep-AI, mail en push naar bestanden;
 // zie playwright.config.ts). Passkeys met de virtuele authenticator van Chromium, OpenRouter nagebootst.
 //
-// S, de herstelkaart en pk gaan nu via de echte UI (deel A). Nog niet via de UI (deel B):
-//   - het relais met G_t/B_t naar de tablet               → hier niet; de tablet vraagt zonder  [STANDIN-B]
+// S, de herstelkaart en pk gaan via de echte UI (deel A).
+// Ook het relais (deel B) gaat via de echte UI: de telefoon zet G_t en B_t klaar, de tablet haalt ze op en bewaart ze.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import * as C from '../web/src/gemeen/partner-crypto.ts';
 
 const POORT = Number(process.env['WAAROM_E2E_PARTNER_ECHT_POORT']);
 const MAP = process.env['WAAROM_E2E_PARTNER_ECHT_MAP'] ?? '';
@@ -61,7 +62,7 @@ const api = async (pad: string, init: { method?: string; body?: unknown; cookie?
   return { status: res.status, json, tekst };
 };
 
-test('ouder: welkom → inloglink uit de mail → passkey → voornaam → toestemming → OpenRouter met grens → kind met toestemming', async ({ page, context }) => {
+test('ouder: welkom → inloglink uit de mail → passkey → voornaam → toestemming → OpenRouter met grens → kind met toestemming', async ({ page, context, browser }) => {
   const fouten = foutenVan(page);
   await metPasskeys(context, page);
   await page.route('https://openrouter.ai/**', (route) => {
@@ -122,6 +123,41 @@ test('ouder: welkom → inloglink uit de mail → passkey → voornaam → toest
     await expect(page.getByTestId(`onb-${n}`)).toBeVisible();
     if (n < 5) await page.getByTestId('onb-verder').click();
   }
+
+  // Deel B: de QR bevat de koppellink én de relaiscode; de tablet koppelt, de telefoon zet de sleutels klaar,
+  // de tablet haalt ze op. S zelf komt niet op de tablet: alleen G_t en B_t.
+  const qrTekst = await page.getByTestId('koppelcode').innerText();
+  expect(qrTekst).toMatch(/#koppel=[^&]+&relais=[0-9A-HJKMNP-TV-Z]{20}$/);
+  const tabletCtx = await browser.newContext({ baseURL: ORIGIN, viewport: { width: 1024, height: 768 }, hasTouch: true });
+  const tabletPagina = await tabletCtx.newPage();
+  const tabletFouten = foutenVan(tabletPagina);
+  await tabletPagina.goto(`/kind/#${qrTekst.split('#')[1]}`);
+  await expect(tabletPagina.getByTestId('scherm-intro').or(tabletPagina.getByTestId('scherm-start'))).toBeVisible({ timeout: 10_000 });
+  expect(tabletPagina.url()).not.toMatch(/koppel=|relais=/);
+  await expect(page.getByTestId('gekoppeld')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('relais-klaar')).toBeVisible({ timeout: 15_000 });
+  const leesKluis = () =>
+    tabletPagina.evaluate(
+      () =>
+        new Promise<{ ids: { gezinId: string; kindId: string; apparaatId: string }; g: number[]; b: number[] } | null>((ok) => {
+          const r = indexedDB.open('waarom-tablet', 1);
+          r.onsuccess = () => {
+            const q = r.result.transaction('sleutels').objectStore('sleutels').get('g_b');
+            q.onsuccess = () => ok(q.result ? { ids: q.result.ids, g: Array.from(q.result.g as Uint8Array), b: Array.from(q.result.b as Uint8Array) } : null);
+          };
+        }),
+    );
+  await expect.poll(leesKluis, { timeout: 20_000 }).not.toBeNull();
+  const kluis = (await leesKluis())!;
+  expect(JSON.stringify(await tabletPagina.evaluate(() => Object.keys(localStorage)))).not.toContain('waarom_relais');
+  // Het is echt wat S oplevert: G_t en B_t opnieuw afgeleid uit S van de telefoon.
+  await C.startCrypto();
+  const sTelefoon = Uint8Array.from(s!);
+  const m = C.hoofdsleutel(sTelefoon);
+  expect(Array.from(C.tabletGesprekSleutel(m, kluis.ids.apparaatId, kluis.ids.kindId))).toEqual(kluis.g);
+  expect(Array.from(C.tabletBackupSleutel(m, kluis.ids.apparaatId))).toEqual(kluis.b);
+  expect(tabletFouten).toEqual([]);
+  await tabletCtx.close();
 
   // De server weet nu: een gezin, een beheerder met passkey, een AI-koppeling en een kind met toestemming.
   const c = (await context.cookies()).find((k) => k.name.includes('waarom_sessie'));

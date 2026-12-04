@@ -115,7 +115,7 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
       : {}),
     // M7 (Partner): alleen in de partner-nep; de Thuis-server levert deze velden niet
     ...(o.modus === 'partner'
-      ? { privacyVersieNu: o.privacy === 'nieuw' ? '2027-01-15' : '2026-12-01' }
+      ? { privacyVersieNu: o.privacy === 'nieuw' ? '2027-01-15' : '2026-12-01', gezinId: 'nep-gezin' }
       : {}),
     // verzorger krijgt geen meldingen (geen inhoud, ook geen onderwerp)
     meldingen: bestaand && o.rol !== 'verzorger'
@@ -261,7 +261,7 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
     },
     async wachtOpTablet(_kindId) {
       await new Promise((r) => setTimeout(r, 400));
-      return { apparaat: 'iPad woonkamer' };
+      return { apparaat: 'iPad woonkamer', apparaatId: 'nep-tablet' };
     },
     async dashboard(kindId): Promise<Dashboard> {
       const d = await dashboardVol(kindId);

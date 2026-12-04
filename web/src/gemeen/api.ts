@@ -94,7 +94,7 @@ export interface KindApi {
    * Koppelt deze tablet met de code uit `#koppel=<code>`. De implementatie bewaart zelf het apparaattoken;
    * de UI raakt het nooit aan. Daarna weigert `profiel()` niet meer met `NietGekoppeld`.
    */
-  koppel(code: string): Promise<KoppelUitkomst>;
+  koppel(code: string, relais?: string): Promise<KoppelUitkomst>;
   /** wist alle gesprekken van dit kind ("Wis mijn gesprekken"); weigert bij een fout */
   wisGesprekken(): Promise<void>;
   /** zet het laatste gesprek op gedeeld of weer privé (alleen 9–11/12+); weigert bij een fout */

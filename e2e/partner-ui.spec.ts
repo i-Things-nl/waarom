@@ -113,6 +113,8 @@ test('partnerflow: welkom → magic link → passkey → toestemming → herstel
     if (n < 5) await page.getByTestId('onb-verder').click();
   }
   await expect(page.getByTestId('gekoppeld')).toBeVisible();
+  // Partner: na het koppelen zet de telefoon de sleutels van de tablet klaar (relais)
+  await expect(page.getByTestId('relais-klaar')).toBeVisible();
   await page.getByTestId('onb-klaar').click();
 
   await expect(page.getByTestId('dashboard')).toBeVisible();
