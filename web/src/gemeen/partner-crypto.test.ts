@@ -41,7 +41,7 @@ describe('partner-crypto tegen de testvectoren van de server', () => {
     const g = vanHex(U.g_t_hex);
     const aad = C.aadBeurtLokaal(I.kindId, I.gesprekId, I.volgnummer);
     expect(aad).toBe(U.beurt_lokaal.aad);
-    const bytes = C.versleutel(g, new TextEncoder().encode(I.beurt), aad, vanHex(I.nonce_hex));
+    const bytes = C.versleutelMetNonce(g, new TextEncoder().encode(I.beurt), aad, vanHex(I.nonce_hex));
     expect(C.naarBase64(bytes)).toBe(U.beurt_lokaal.bytes);
     expect(new TextDecoder().decode(C.ontsleutel(g, C.vanBase64(U.beurt_lokaal.bytes), aad)!)).toBe(I.beurt);
     expect(C.ontsleutel(g, C.vanBase64(U.beurt_lokaal.bytes), aad.replace('|3', '|4'))).toBeNull();
@@ -69,7 +69,7 @@ describe('partner-crypto tegen de testvectoren van de server', () => {
     // een ander tijdstip (een oudere back-up onderschuiven) opent niet
     expect(C.ontsleutel(b, C.vanBase64(U.backup.bytes), C.aadBackup(I.gezinId, I.tabletId, '2026-12-03T07:00:00.000Z'))).toBeNull();
     const nonce = vanHex(I.nonce_hex);
-    expect(C.naarBase64(C.versleutel(b, new TextEncoder().encode(JSON.stringify(I.backup)), aad, nonce))).toBe(U.backup.bytes);
+    expect(C.naarBase64(C.versleutelMetNonce(b, new TextEncoder().encode(JSON.stringify(I.backup)), aad, nonce))).toBe(U.backup.bytes);
   });
   it('de sealed meldingsbox van de server gaat open met pk/sk', () => {
     const kp = C.gezinsSleutelpaar(m());
@@ -78,6 +78,13 @@ describe('partner-crypto tegen de testvectoren van de server', () => {
     // met de sleutel van een ander gezin niet
     const ander = C.gezinsSleutelpaar(C.hoofdsleutel(new Uint8Array(20)));
     expect(C.openMelding(C.vanBase64(U.meldingbox), ander.pk, ander.sk)).toBeNull();
+  });
+  it('versleutel gebruikt elke keer een nieuwe nonce en opent weer', () => {
+    const g = vanHex(U.g_t_hex);
+    const a = C.versleutel(g, new TextEncoder().encode('x'), 'aad');
+    const b = C.versleutel(g, new TextEncoder().encode('x'), 'aad');
+    expect(C.naarBase64(a)).not.toBe(C.naarBase64(b));
+    expect(new TextDecoder().decode(C.ontsleutel(g, a, 'aad')!)).toBe('x');
   });
   it('maakS en maakRelaisCode: juiste vorm, verschillend per keer', () => {
     expect(C.maakS()).toHaveLength(20);

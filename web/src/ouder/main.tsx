@@ -55,7 +55,7 @@ async function nepApi() {
 
 /** Partnermodus (M7): de nep-login met magic link; alleen in dev en de testbouw. */
 async function nepPartner() {
-  const { maakNepPartnerAuth } = await import('../gemeen/nep-partner-api.ts');
+  const { maakNepPartnerAuth, maakNepSleutelApi } = await import('../gemeen/nep-partner-api.ts');
   const partnerOpties: Partial<NepPartnerOpties> = { account: q.get('account') === 'bekend' ? 'bekend' : 'nieuw' };
   if (q.get('passkey') === 'niet') partnerOpties.passkey = 'niet-beschikbaar';
   const naam = q.get('partnernaam');
@@ -66,7 +66,10 @@ async function nepPartner() {
   const auth = maakNepPartnerAuth(partnerOpties, postvak);
   const wacht = Number(q.get('wacht'));
   const info = await auth.partner();
-  return { auth, info, wachtS: q.has('wacht') && Number.isFinite(wacht) ? wacht : 60 };
+  // Een bekend gezin heeft al een kaart; `?kaart=nee`: deze telefoon heeft S nog niet (de kaart intypen).
+  const bekend = q.get('account') === 'bekend';
+  const sleutel = maakNepSleutelApi({ opServer: bekend, opTelefoon: bekend && q.get('kaart') !== 'nee' });
+  return { auth, sleutel, info, wachtS: q.has('wacht') && Number.isFinite(wacht) ? wacht : 60 };
 }
 
 /** Draait de server in partnermodus? Alleen dan bestaat /api/partner/info (in Thuis is het 404). */
@@ -90,9 +93,10 @@ async function start() {
   const api = metNep ? await nepApi() : maakServerOuderApi();
   if (!metNep && (await serverIsPartner())) {
     // Partnermodus: de ouder-app regelt het inloggen zelf (magic link, passkey) onder de naam van de partner.
-    const { maakServerPartnerAuth } = await import('../gemeen/server-partner-api.ts');
+    const [{ maakServerPartnerAuth }, { maakServerSleutelApi }] = await Promise.all([import('../gemeen/server-partner-api.ts'), import('../gemeen/partner-sleutel.ts')]);
     const auth = maakServerPartnerAuth('ouder');
-    render(<OuderApp api={api} partner={{ auth, info: await auth.partner(), wachtS: 60 }} {...(koppelFout ? { koppelFout: true } : {})} />, wortel);
+    const sleutel = await maakServerSleutelApi();
+    render(<OuderApp api={api} partner={{ auth, sleutel, info: await auth.partner(), wachtS: 60 }} {...(koppelFout ? { koppelFout: true } : {})} />, wortel);
     return;
   }
   render(<Toegang api={api}>{!metNep && <WizardTerug api={api} />}<OuderApp api={api} {...(koppelFout ? { koppelFout: true } : {})} /></Toegang>, wortel);

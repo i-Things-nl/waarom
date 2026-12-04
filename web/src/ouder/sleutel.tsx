@@ -1,68 +1,10 @@
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import type { Herstelkaart as KaartData, OuderApi } from '../gemeen/ouder-api.ts';
+import type { SleutelApi } from '../gemeen/partner-api.ts';
 import { Bovenrij, QrPlaceholder } from './onderdelen.tsx';
 
-function Aftellen({ tot, testid }: { tot: number; testid: string }): JSX.Element {
-  const [rest, zet] = useState(Math.max(0, Math.round((tot - Date.now()) / 1000)));
-  useEffect(() => {
-    const t = setInterval(() => zet(Math.max(0, Math.round((tot - Date.now()) / 1000))), 1000);
-    return () => clearInterval(t);
-  }, [tot]);
-  return <span class="klein" data-testid={testid}>Nog {Math.floor(rest / 60)}:{String(rest % 60).padStart(2, '0')}</span>;
-}
-
-/**
- * Sleutel van de tablet naar de telefoon (BOUWPLAN M7, richting tablet → telefoon). De tablet toont de
- * QR pas na een ouderpoort: de eenmalige code hieronder moet op de tablet worden ingetikt. Het kind
- * ziet nooit een sleutel. Nep: scannen kan niet, daarom ook de code onder de QR typen.
- */
-export function SleutelKoppelen(p: { api: OuderApi; aanbieder: string; onKlaar: () => void }): JSX.Element {
-  const [poort, zetPoort] = useState<{ code: string; verlooptOpMs: number } | null>(null);
-  const [invoer, zetInvoer] = useState('');
-  const [uitkomst, zetUitkomst] = useState<'ok' | 'mislukt' | null>(null);
-  const nieuweCode = () => {
-    zetUitkomst(null);
-    zetInvoer('');
-    void p.api.poortcode().then(zetPoort);
-  };
-  useEffect(nieuweCode, []);
-  const code = poort?.code ?? '';
-  return (
-    <div class="telefoon" data-testid="scherm-sleutel">
-      <h1>Haal de sleutel naar je telefoon</h1>
-      <p class="uitleg">De sleutel van je gezin ontstaat op de tablet en komt nooit op een server. {p.aanbieder} kan hem niet zien.</p>
-      <section class="kaart">
-        <b>1. Voer deze code in op de tablet</b>
-        <span class="code" data-testid="poortcode" style={{ alignSelf: 'flex-start' }}>{code.replace(/(\d{3})(\d{3})/, '$1 $2')}</span>
-        {poort && <Aftellen tot={poort.verlooptOpMs} testid="poort-rest" />}
-        <span class="klein">Zo weet de tablet dat jij het bent en niet je kind. De code werkt 5 minuten en maar één keer.</span>
-      </section>
-      <section class="kaart">
-        <b>2. Scan de QR-code op de tablet</b>
-        <div class="scan" role="img" aria-label="Camera om de QR-code op de tablet te scannen" data-testid="scan-veld">Camera</div>
-        <div class="veld">
-          <label for="qr-invoer">Lukt scannen niet? Typ de code onder de QR</label>
-          <input id="qr-invoer" type="text" autoComplete="off" autoCapitalize="characters" data-testid="qr-invoer" value={invoer} onInput={(e) => zetInvoer(e.currentTarget.value)} />
-        </div>
-        {uitkomst === 'mislukt' && (
-          <div class="fout" role="alert" data-testid="sleutel-mislukt">Dit lukte niet. Vraag een grote mens om een nieuwe code.</div>
-        )}
-        {uitkomst === 'ok' && <div class="waarsch" style={{ background: '#e8f4ea', borderColor: '#b7d8bd', color: '#16361c' }} role="status" data-testid="sleutel-ok">De sleutel staat op je telefoon.</div>}
-      </section>
-      <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-        {uitkomst === 'ok' ? (
-          <button type="button" class="hoofdknop" data-testid="sleutel-verder" onClick={p.onKlaar}>Verder</button>
-        ) : (
-          <>
-            <button type="button" class="hoofdknop" disabled={invoer.trim().length === 0} data-testid="sleutel-koppel" onClick={() => void p.api.koppelTelefoon(invoer).then((u) => zetUitkomst(u.ok ? 'ok' : 'mislukt'))}>Koppelen</button>
-            <button type="button" class="knop" data-testid="nieuwe-poortcode" onClick={nieuweCode}>Nieuwe code</button>
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
+// De gezinssleutel in Partner (M7 punt 4A): S ontstaat op de telefoon van de beheerder, staat daarna op de telefoons
+// van de ouders en op de herstelkaart, en komt nooit op een tablet of bij de server (die krijgt alleen pk).
 
 /** Stap 1 van de herstelkaart: "kwijt is kwijt" vóór de kaart wordt getoond. */
 export function HerstelUitleg(p: { aanbieder: string; onTerug?: () => void; onVerder: () => void }): JSX.Element {
@@ -84,30 +26,48 @@ export function HerstelUitleg(p: { aanbieder: string; onTerug?: () => void; onVe
   );
 }
 
-/** Stap 2 en 3: de kaart (printbaar) en een controle. Geen kopieerknop. */
-export function HerstelKaart(p: { api: OuderApi; onKlaar: () => void }): JSX.Element {
-  const [k, zetK] = useState<KaartData | null>(null);
+/**
+ * De kaart (printbaar) met een controle. `nieuw`: S is net gemaakt en wordt pas bewaard (en pk pas bij de server gezet)
+ * nadat de ouder groep 3 en 6 goed overtypte. Zonder `nieuw`: de bestaande kaart opnieuw tonen; er komt nooit een
+ * nieuwe S bij het bekijken. Geen kopieerknop.
+ */
+export function HerstelKaart(p: { sleutel: SleutelApi; gezinsnaam: string; nieuw: boolean; onKlaar: () => void }): JSX.Element {
+  const [groepen, zetGroepen] = useState<string[] | null>(null);
   const [g3, zetG3] = useState('');
   const [g6, zetG6] = useState('');
-  const [fout, zetFout] = useState(false);
+  const [fout, zetFout] = useState<string | null>(null);
+  const [bezig, zetBezig] = useState(false);
+  const [leeg, zetLeeg] = useState(false);
   useEffect(() => {
-    void p.api.herstelkaart().then(zetK);
-  }, [p.api]);
-  if (!k) return <div class="telefoon" role="status">Laden…</div>;
-  const goed = (i: number, w: string) => w.trim().toUpperCase().replace(/\s/g, '') === k.sleutel[i];
+    void (p.nieuw ? p.sleutel.nieuweKaart().then((k) => k.groepen) : p.sleutel.bestaandeKaart()).then((g) => (g ? zetGroepen(g) : zetLeeg(true)));
+  }, [p.sleutel, p.nieuw]);
+  if (leeg) return <div class="telefoon" role="alert" data-testid="geen-kaart">Op deze telefoon staat geen herstelkaart. Typ hem in via het inlogscherm.</div>;
+  if (!groepen) return <div class="telefoon" role="status">Laden…</div>;
+  const goed = (i: number, w: string) => w.trim().toUpperCase().replace(/\s/g, '') === groepen[i];
   const controleer = () => {
-    if (goed(2, g3) && goed(5, g6)) void p.api.bevestigHerstelkaart().then(p.onKlaar);
-    else zetFout(true);
+    if (!(goed(2, g3) && goed(5, g6))) return zetFout('Dat klopt niet met de kaart. Kijk nog eens goed.');
+    if (!p.nieuw) return p.onKlaar();
+    zetBezig(true);
+    p.sleutel.bewaarNieuweS().then(
+      () => {
+        void p.sleutel.vraagBlijvendeOpslag();
+        p.onKlaar();
+      },
+      (e: unknown) => {
+        zetBezig(false);
+        zetFout(e instanceof Error && e.message ? e.message : 'Opslaan lukte niet. Probeer het nog eens.');
+      },
+    );
   };
   return (
     <div class="telefoon" data-testid="scherm-herstelkaart">
       <section class="kaart herstelkaart" data-testid="kaart">
-        <b style={{ fontSize: '17px' }}>Herstelkaart Waarom · {k.gezinsnaam}</b>
+        <b style={{ fontSize: '17px' }}>Herstelkaart Waarom · {p.gezinsnaam}</b>
         <div class="sleutel" data-testid="herstelsleutel" aria-label="Herstelsleutel">
-          {k.sleutel.map((g, i) => <span key={i}>{g}</span>)}
+          {groepen.map((g, i) => <span key={i}>{g}</span>)}
         </div>
-        <QrPlaceholder code={k.sleutel.join('')} />
-        <span class="klein">{k.datum}. Bewaar op een veilige plek. Geef hem niemand.</span>
+        <QrPlaceholder code={groepen.join('')} />
+        <span class="klein">Bewaar op een veilige plek, niet bij je telefoon. Geef hem niemand.</span>
       </section>
       <div class="rij noprint">
         <button type="button" class="hoofdknop" data-testid="print" onClick={() => window.print()}>Afdrukken</button>
@@ -116,27 +76,65 @@ export function HerstelKaart(p: { api: OuderApi; onKlaar: () => void }): JSX.Ele
       <section class="kaart noprint">
         <b>Controleer je kaart</b>
         <span class="klein">Typ groep 3 en groep 6.</span>
-        <div class="veld"><label for="g3">Groep 3</label><input id="g3" type="text" autoComplete="off" autoCapitalize="characters" maxLength={5} data-testid="groep3" value={g3} onInput={(e) => { zetG3(e.currentTarget.value); zetFout(false); }} /></div>
-        <div class="veld"><label for="g6">Groep 6</label><input id="g6" type="text" autoComplete="off" autoCapitalize="characters" maxLength={5} data-testid="groep6" value={g6} onInput={(e) => { zetG6(e.currentTarget.value); zetFout(false); }} /></div>
-        {fout && <div class="fout" role="alert" data-testid="herstel-fout">Dat klopt niet met de kaart. Kijk nog eens goed.</div>}
-        <button type="button" class="hoofdknop" disabled={!g3.trim() || !g6.trim()} data-testid="bewaard-kaart" onClick={controleer}>Ik heb hem bewaard</button>
+        <div class="veld"><label for="g3">Groep 3</label><input id="g3" type="text" autoComplete="off" autoCapitalize="characters" maxLength={5} data-testid="groep3" value={g3} onInput={(e) => { zetG3(e.currentTarget.value); zetFout(null); }} /></div>
+        <div class="veld"><label for="g6">Groep 6</label><input id="g6" type="text" autoComplete="off" autoCapitalize="characters" maxLength={5} data-testid="groep6" value={g6} onInput={(e) => { zetG6(e.currentTarget.value); zetFout(null); }} /></div>
+        {fout && <div class="fout" role="alert" data-testid="herstel-fout">{fout}</div>}
+        <button type="button" class="hoofdknop" disabled={!g3.trim() || !g6.trim() || bezig} data-testid="bewaard-kaart" onClick={controleer}>{p.nieuw ? 'Ik heb hem bewaard' : 'Klaar'}</button>
       </section>
     </div>
   );
 }
 
-/** Optioneel: een versleuteld pakketje (sealed box) dat de server niet kan openen. */
-export function Backup(p: { api: OuderApi; aanbieder: string; onKlaar: () => void }): JSX.Element {
-  const [bestand, zetBestand] = useState<string | null>(null);
+/** Tweede telefoon: de herstelkaart intypen. De app controleert dat hij bij dit gezin hoort (pk). */
+export function KaartInvoer(p: { sleutel: SleutelApi; aanbieder: string; onKlaar: () => void; onUit?: () => void }): JSX.Element {
+  const [tekst, zetTekst] = useState('');
+  const [fout, zetFout] = useState<string | null>(null);
+  const [bezig, zetBezig] = useState(false);
+  const ga = () => {
+    zetBezig(true);
+    p.sleutel.voerKaartIn(tekst).then(
+      (u) => {
+        zetBezig(false);
+        if (u === 'ok') return p.onKlaar();
+        zetFout(
+          u === 'ongeldig'
+            ? 'Dat is geen herstelkaart. Typ alle 8 groepen van 4 tekens (hoofdletters en cijfers).'
+            : u === 'andere-kaart'
+              ? 'Deze kaart hoort niet bij dit gezin. Kijk of je de goede kaart hebt.'
+              : 'Dit gezin heeft nog geen herstelkaart. Vraag de beheerder.',
+        );
+      },
+      () => {
+        zetBezig(false);
+        zetFout('Controleren lukte niet. Probeer het nog eens.');
+      },
+    );
+  };
   return (
-    <div class="telefoon" data-testid="scherm-backup">
-      <h1>Een back-up maken?</h1>
-      <p class="uitleg">Niet verplicht. Je gesprekken gaan dan versleuteld in een pakketje dat {p.aanbieder} bewaart maar niet kan openen. Alleen je herstelkaart opent het.</p>
-      {bestand && <div class="waarsch" role="status" data-testid="backup-klaar">Back-up gemaakt: {bestand}.</div>}
+    <div class="telefoon" data-testid="scherm-kaart-invoer">
+      <h1>Typ je herstelkaart</h1>
+      <p class="uitleg">Zonder de kaart op deze telefoon kun je de gesprekken, meldingen en back-ups van {p.aanbieder} niet lezen. De kaart gaat nergens heen: hij blijft op deze telefoon.</p>
+      <div class="veld">
+        <label for="kaart-tekst">Herstelkaart (8 groepen van 4)</label>
+        <input id="kaart-tekst" type="text" autoComplete="off" autoCapitalize="characters" spellcheck={false} data-testid="kaart-tekst" value={tekst} onInput={(e) => { zetTekst(e.currentTarget.value); zetFout(null); }} />
+      </div>
+      {fout && <div class="fout" role="alert" data-testid="kaart-fout">{fout}</div>}
       <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-        {!bestand && <button type="button" class="knop" data-testid="backup-maak" onClick={() => void p.api.maakBackup().then((r) => zetBestand(r.bestand))}>Back-up maken</button>}
-        <button type="button" class="hoofdknop" data-testid="backup-klaar-knop" onClick={p.onKlaar}>{bestand ? 'Klaar' : 'Overslaan'}</button>
+        <button type="button" class="hoofdknop" disabled={tekst.trim().length < 8 || bezig} data-testid="kaart-ok" onClick={ga}>Controleren</button>
+        {p.onUit && <button type="button" class="knop" data-testid="kaart-later" onClick={p.onUit}>Later</button>}
       </div>
     </div>
   );
 }
+
+/** Een ouder (geen beheerder) kan niet zelf een kaart maken: de beheerder moet eerst beginnen. */
+export function WachtOpBeheerder(p: { aanbieder: string }): JSX.Element {
+  return (
+    <div class="telefoon" data-testid="scherm-wacht-beheerder">
+      <h1>Even wachten</h1>
+      <p class="uitleg">De beheerder van dit gezin moet eerst de herstelkaart maken. Daarna kun je verder. Vraag het aan de beheerder, of kom later terug.</p>
+      <span class="klein">{p.aanbieder}</span>
+    </div>
+  );
+}
+

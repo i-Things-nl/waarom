@@ -1,7 +1,7 @@
 import type { JSX } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Gezin, NieuwKind, OuderApi } from '../gemeen/ouder-api.ts';
-import type { PartnerAuthApi, PartnerInfo } from '../gemeen/partner-api.ts';
+import type { PartnerAuthApi, PartnerInfo, SleutelApi } from '../gemeen/partner-api.ts';
 import { Dashboard, Kopbalk } from './dashboard.tsx';
 import { Gezinslaag, Proefgesprek, Volledig } from './gezinslaag.tsx';
 import { Gesprek } from './gesprek.tsx';
@@ -10,7 +10,8 @@ import { Melding } from './melding.tsx';
 import { MeldingenRegel, PushUitleg } from './meldingen.tsx';
 import { AiLimiet, AiUitleg, LEGE_CONCEPT, Onboarding, PRIVACY_VERSIE, Toestemming } from './onboarding.tsx';
 import { CheckMail, Email, Ingelogd, LinkFout, Voornaam, Welkom } from './partner.tsx';
-import { Backup, HerstelKaart, HerstelUitleg, SleutelKoppelen } from './sleutel.tsx';
+import { HerstelKaart as ThuisHerstelKaart, HerstelUitleg as ThuisHerstelUitleg } from './herstelkaart.tsx';
+import { HerstelKaart, HerstelUitleg, KaartInvoer, WachtOpBeheerder } from './sleutel.tsx';
 
 type Scherm =
   | { s: 'welkom' }
@@ -24,10 +25,10 @@ type Scherm =
   | { s: 'ai-uitleg' }
   | { s: 'ai-limiet' }
   | { s: 'onboarding'; stap: number }
-  | { s: 'sleutel' }
+  | { s: 'kaart-invoer' }
+  | { s: 'wacht-beheerder' }
   | { s: 'herstel-uitleg' }
-  | { s: 'herstel-kaart' }
-  | { s: 'backup' }
+  | { s: 'herstel-kaart'; nieuw: boolean }
   | { s: 'dashboard' }
   | { s: 'melding'; id: string }
   | { s: 'gesprek'; id: string }
@@ -40,18 +41,27 @@ type Scherm =
 /** Partnermodus: inloggen met passkey of magic link, onder de naam van de partner. */
 export interface PartnerContext {
   auth: PartnerAuthApi;
+  sleutel: SleutelApi;
   info: PartnerInfo;
   /** wachttijd voor "Opnieuw sturen" in seconden */
   wachtS: number;
 }
 
-/** Eerste scherm volgens de stand van het gezin: toestemming → AI → eerste kind → sleutel → dashboard. */
-function startScherm(g: Gezin, partner: boolean): Scherm {
+/** Wat de server en deze telefoon van de gezinssleutel weten (alleen in Partner). */
+type SleutelStand = { opTelefoon: boolean; opServer: boolean };
+
+/**
+ * Eerste scherm volgens de stand van het gezin: toestemming → herstelkaart (Partner: S op deze telefoon, vóór het
+ * eerste kind, want een tablet krijgt zijn sleutels van een telefoon) → AI → eerste kind → dashboard.
+ */
+function startScherm(g: Gezin, partner: boolean, sleutel: SleutelStand | null): Scherm {
   if (!g.toestemmingVersie) return { s: 'toestemming' };
+  if (partner && sleutel && !sleutel.opTelefoon) {
+    if (sleutel.opServer) return { s: 'kaart-invoer' };
+    return g.ikBen.rol === 'beheerder' ? { s: 'herstel-uitleg' } : { s: 'wacht-beheerder' };
+  }
   if (g.ai.status === 'geen') return { s: 'ai-uitleg' };
   if (g.kinderen.length === 0) return { s: 'onboarding', stap: 1 };
-  if (partner && !g.sleutelOpTelefoon) return { s: 'sleutel' };
-  if (partner && !g.herstelkaartBevestigd) return { s: 'herstel-uitleg' };
   return { s: 'dashboard' };
 }
 
@@ -66,10 +76,17 @@ export function OuderApp({ api, koppelFout, partner }: { api: OuderApi; koppelFo
   const [startDaarna, zetStartDaarna] = useState(false);
   const aanbieder = partner?.info.naam ?? 'Waarom';
 
-  const ververs = () => api.gezin().then((g) => { zetGezin(g); return g; });
+  // De stand van S op deze telefoon (alleen Partner; een verzorger krijgt S nooit en heeft hem niet nodig).
+  const sleutelStand = useRef<SleutelStand | null>(null);
+  const ververs = async () => {
+    const g = await api.gezin();
+    sleutelStand.current = partner && g.ikBen.rol !== 'verzorger' ? await partner.sleutel.stand() : null;
+    zetGezin(g);
+    return g;
+  };
   const naarStart = (g: Gezin) => {
     zetKindId((k) => k ?? g.kinderen[0]?.id ?? null);
-    zetScherm(startScherm(g, Boolean(partner)));
+    zetScherm(startScherm(g, Boolean(partner), sleutelStand.current));
   };
 
   useEffect(() => {
@@ -178,7 +195,6 @@ export function OuderApp({ api, koppelFout, partner }: { api: OuderApi; koppelFo
             zetConcept(LEGE_CONCEPT);
             zetKindToestemming(null);
             zetKindId(g.kinderen[g.kinderen.length - 1]?.id ?? null);
-            if (partner && !g.sleutelOpTelefoon) return zetScherm({ s: 'sleutel' });
             // push-uitleg na de laatste onboardingstap, alleen als de meldingen nog uit staan
             const st = await api.meldingenStatus().catch(() => 'aan' as const);
             zetScherm(st === 'uit' ? { s: 'push' } : { s: 'dashboard' });
@@ -187,20 +203,28 @@ export function OuderApp({ api, koppelFout, partner }: { api: OuderApi; koppelFo
       );
     case 'push':
       return <PushUitleg api={api} apparaatNaam={`Telefoon ${gezin.ikBen.naam}`} onKlaar={() => { zetPushTeller((n) => n + 1); naarDashboard(); }} />;
-    case 'sleutel':
-      return <SleutelKoppelen api={api} aanbieder={aanbieder} onKlaar={() => void ververs().then(() => zetScherm({ s: 'herstel-uitleg' }))} />;
+    case 'kaart-invoer':
+      return partner ? <KaartInvoer sleutel={partner.sleutel} aanbieder={aanbieder} onKlaar={verder} /> : <div />;
+    case 'wacht-beheerder':
+      return <WachtOpBeheerder aanbieder={aanbieder} />;
     case 'herstel-uitleg':
-      return <HerstelUitleg aanbieder={aanbieder} {...(gezin.herstelkaartBevestigd ? { onTerug: naarDashboard } : {})} onVerder={() => zetScherm({ s: 'herstel-kaart' })} />;
+      return partner ? (
+        <HerstelUitleg aanbieder={aanbieder} onVerder={() => zetScherm({ s: 'herstel-kaart', nieuw: true })} />
+      ) : (
+        <ThuisHerstelUitleg aanbieder={aanbieder} {...(gezin.herstelkaartBevestigd ? { onTerug: naarDashboard } : {})} onVerder={() => zetScherm({ s: 'herstel-kaart', nieuw: true })} />
+      );
     case 'herstel-kaart':
-      return <HerstelKaart api={api} onKlaar={() => void ververs().then(() => zetScherm({ s: 'backup' }))} />;
-    case 'backup':
-      return <Backup api={api} aanbieder={aanbieder} onKlaar={naarDashboard} />;
+      return partner ? (
+        <HerstelKaart sleutel={partner.sleutel} gezinsnaam={gezin.naam} nieuw={scherm.nieuw} onKlaar={() => void ververs().then((g) => (scherm.nieuw ? naarStart(g) : naarDashboard()))} />
+      ) : (
+        <ThuisHerstelKaart api={api} onKlaar={naarDashboard} />
+      );
     case 'gesprek':
       return kind ? <Gesprek api={api} kind={kind} id={scherm.id} onTerug={() => zetScherm({ s: 'dashboard' })} /> : <main class="telefoon">Geen kind.</main>;
     case 'melding':
       return <Melding api={api} id={scherm.id} onTerug={naarDashboard} />;
     case 'instellingen':
-      return <Instellingen api={api} gezinNaam={gezin.naam} rol={gezin.ikBen.rol} aanbieder={aanbieder} partner={Boolean(partner)} onHerstel={() => zetScherm({ s: 'herstel-uitleg' })} onTerug={naarDashboard} />;
+      return <Instellingen api={api} gezinNaam={gezin.naam} rol={gezin.ikBen.rol} aanbieder={aanbieder} partner={Boolean(partner)} onHerstel={() => zetScherm(partner ? { s: 'herstel-kaart', nieuw: false } : { s: 'herstel-uitleg' })} onTerug={naarDashboard} />;
     case 'gezinslaag':
     case 'proef':
     case 'instructie': {

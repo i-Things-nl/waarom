@@ -4,7 +4,6 @@ import type { NepGedrag } from '../gemeen/nep-api.ts';
 import { maakServerApi } from '../gemeen/server-api.ts';
 import { maakWebSpraak } from '../gemeen/web-spraak.ts';
 import { KindApp } from './KindApp.tsx';
-import { OuderPoort } from './ouderpoort.tsx';
 
 // Standaard: de echte server en de echte spraak (M3). De nep-API en stub-spraak draaien alleen als de URL een
 // van de nep-parameters hieronder heeft (?nep=crisis&leeftijd=3-5&intro=over …): ontwerp-e2e en demo's. Echte
@@ -61,7 +60,6 @@ async function start() {
     app = { api: server, spraak: maakWebSpraak(server.spraak) };
   }
   const wortel = document.getElementById('app');
-  // `?ouder=sleutel` is de ouderpoort voor de sleutelverdracht (M7, nep); geen onderdeel van de kindschermen.
-  if (wortel) render(metNep && q.get('ouder') === 'sleutel' ? <OuderPoort /> : <KindApp api={app.api} spraak={app.spraak} {...(metNep && q.get('modus') === 'partner' ? { metOuderPoort: true } : {})} />, wortel);
+  if (wortel) render(<KindApp api={app.api} spraak={app.spraak} />, wortel);
 }
 void start();

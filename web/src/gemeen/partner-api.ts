@@ -6,6 +6,25 @@ export interface PartnerInfo {
   logo: string | null;
 }
 
+/**
+ * Het gezinsgeheim S op deze telefoon (M7 punt 4A). S komt nooit bij de server; die krijgt alleen pk.
+ * Een verzorger krijgt S nooit.
+ */
+export interface SleutelApi {
+  /** `opTelefoon`: S staat op dit toestel en past bij de pk van de server. `opServer`: het gezin heeft al een pk. */
+  stand(): Promise<{ opTelefoon: boolean; opServer: boolean }>;
+  /** Maakt een nieuw gezinsgeheim, nog alleen in het geheugen, en geeft de kaart (8 groepen van 4). */
+  nieuweKaart(): Promise<{ groepen: string[] }>;
+  /** De ouder heeft de kaart bewaard en gecontroleerd: S bewaren op dit toestel en pk bij de server zetten (eenmalig). */
+  bewaarNieuweS(): Promise<void>;
+  /** Tweede telefoon: de kaart intypen. 'andere-kaart': past niet bij dit gezin; 'geen-sleutel': het gezin heeft nog geen kaart. */
+  voerKaartIn(kaart: string): Promise<'ok' | 'ongeldig' | 'andere-kaart' | 'geen-sleutel'>;
+  /** De kaart van de S die al op deze telefoon staat (om opnieuw te tonen of af te drukken); null als er geen is. */
+  bestaandeKaart(): Promise<string[] | null>;
+  /** Vraagt de browser om blijvende opslag (Safari wist anders na 7 dagen). */
+  vraagBlijvendeOpslag(): Promise<boolean>;
+}
+
 export interface Sessie {
   ingelogd: boolean;
   passkey: boolean;

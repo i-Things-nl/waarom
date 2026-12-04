@@ -113,7 +113,14 @@ export function tabletBackupSleutel(m: Uint8Array, tabletId: string): Uint8Array
 // ---------------------------------------------------------------------------------------------------------
 // AEAD (xchacha20poly1305-ietf): bytes = nonce (24, willekeurig) ‖ cijfertekst (met tag van 16)
 
-export function versleutel(sleutel: Uint8Array, inhoud: Uint8Array, aad: string, nonce = sodium.randombytes_buf(24)): Uint8Array {
+/** Elke versleuteling krijgt een nieuwe willekeurige nonce (review-r2 W1): de app kan er geen meegeven. */
+export function versleutel(sleutel: Uint8Array, inhoud: Uint8Array, aad: string): Uint8Array {
+  return versleutelMetNonce(sleutel, inhoud, aad, sodium.randombytes_buf(24));
+}
+
+/** ALLEEN voor de testvectoren (vaste nonce). Nooit in app-code gebruiken: een herhaalde nonce bij dezelfde sleutel breekt de versleuteling. */
+export function versleutelMetNonce(sleutel: Uint8Array, inhoud: Uint8Array, aad: string, nonce: Uint8Array): Uint8Array {
+  if (nonce.length !== 24) throw new Error('nonce is 24 bytes');
   return plak(nonce, sodium.crypto_aead_xchacha20poly1305_ietf_encrypt(inhoud, utf8(aad), null, nonce, sleutel));
 }
 

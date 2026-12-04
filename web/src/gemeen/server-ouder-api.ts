@@ -117,12 +117,9 @@ export function maakServerOuderApi(o: ServerOuderOpties = {}): OuderApi & OuderS
     gezin: () => json<Gezin>('GET', '/gezin'),
     geefToestemming: (versie) => leeg('PUT', '/toestemming', { versie }),
     // Alleen in de partnermodus (M7); de partner-server en zijn routes komen later. Tot dan eerlijk weigeren.
-    zetNaam: () => nietInThuis(),
+    zetNaam: (naam) => leeg('PUT', '/partner/naam', { naam }, '/api'),
     toestemmingKind: () => nietInThuis(),
     trekToestemmingIn: () => nietInThuis(),
-    poortcode: () => nietInThuis(),
-    koppelTelefoon: () => nietInThuis(),
-    maakBackup: () => nietInThuis(),
     // M5-wizard: de server-routes volgen (dev-build); tot dan geeft dit een nette fout
     herstelkaart: () => json<Herstelkaart>('GET', '/herstelkaart'),
     bevestigHerstelkaart: () => leeg('POST', '/herstelkaart/bevestig', {}),

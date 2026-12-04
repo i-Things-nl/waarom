@@ -43,10 +43,6 @@ export interface Gezin {
   backup?: { status: 'ok' | 'mislukt' | 'uitgebleven' | 'uit'; laatsteOk: string | null; fout: string | null } | null;
   /** M7 (Partner): huidige versie van de privacyverklaring; wijkt die af van toestemmingVersie, dan vraagt het dashboard om opnieuw te bevestigen */
   privacyVersieNu?: string;
-  /** M7 (Partner): de gezinssleutel staat op de telefoon van deze ouder (via QR van de tablet) */
-  sleutelOpTelefoon?: boolean;
-  /** M7 (Partner): de ouder heeft een optionele sleutelback-up (sealed box) gemaakt; niet de M5-back-up hierboven */
-  sleutelBackup?: boolean;
   /** onderwerp van de eerste zorgmelding die bovenaan moet staan (alleen kindId + id; geen inhoud) */
   meldingen: { id: string; kindId: string; kindBijnaam: string; tijd: string; ernst: Ernst; titel: string | null; nietVerstuurd?: boolean }[];
 }
@@ -210,11 +206,6 @@ export interface OuderApi {
   zetNaam(naam: string): Promise<void>;
   toestemmingKind(kindId: string, versie: string): Promise<void>;
   trekToestemmingIn(kindId: string): Promise<void>;
-  /** Gezinssleutel (BOUWPLAN M7 punt 4): ontstaat op de tablet, komt via QR bij de ouder, nooit via de server. */
-  poortcode(): Promise<{ code: string; verlooptOpMs: number }>;
-  koppelTelefoon(invoer: string): Promise<{ ok: boolean }>;
-  /** optionele back-up: sealed box die de server niet kan openen */
-  maakBackup(): Promise<{ bestand: string }>;
   gezin(): Promise<Gezin>;
   /** voorlopig: toestemming vastleggen met de versie van de privacyverklaring */
   geefToestemming(versie: string): Promise<void>;

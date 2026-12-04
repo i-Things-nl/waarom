@@ -34,7 +34,7 @@ async function registreer(page: Page, email = 'ouder@voorbeeld.nl') {
   await openLink(page);
 }
 
-test('partnerflow: welkom → magic link → passkey → toestemming → OpenRouter → kind → sleutel via QR → herstelkaart → dashboard', async ({ page, context }) => {
+test('partnerflow: welkom → magic link → passkey → toestemming → herstelkaart → OpenRouter → kind → dashboard', async ({ page }) => {
   const fouten = await startPartner(page, 'account=nieuw&partnernaam=Bibliotheek%20Zuid');
   await expect(page.getByTestId('partner-merk')).toContainText('Bibliotheek Zuid');
   await expect(page.getByTestId('scherm-welkom')).toContainText('Een computerprogramma, geen vriendje.');
@@ -65,6 +65,22 @@ test('partnerflow: welkom → magic link → passkey → toestemming → OpenRou
   await page.getByTestId('vink-gezag').check();
   await page.getByTestId('vink-toestemming').check();
   await page.getByTestId('toestemming-geven').click();
+
+  // herstelkaart eerst: S ontstaat op deze telefoon, vóór AI en tablet; "kwijt is kwijt" vooraf, dan de kaart met controle
+  await expect(page.getByTestId('kwijt-is-kwijt')).toHaveText('Kwijt is kwijt.');
+  await expect(page.getByTestId('herstel-verder')).toBeDisabled();
+  await page.getByTestId('vink-kwijt').check();
+  await page.getByTestId('herstel-verder').click();
+  await expect(page.getByTestId('herstelsleutel').locator('span')).toHaveCount(8);
+  await expect(page.getByTestId('kaart')).toContainText('Herstelkaart Waarom');
+  await expect(page.getByTestId('kaart')).not.toContainText(/kopieer/i);
+  await page.getByTestId('groep3').fill('XXXX');
+  await page.getByTestId('groep6').fill('YYYY');
+  await page.getByTestId('bewaard-kaart').click();
+  await expect(page.getByTestId('herstel-fout')).toBeVisible();
+  await page.getByTestId('groep3').fill('e5f6');
+  await page.getByTestId('groep6').fill('M1N2');
+  await page.getByTestId('bewaard-kaart').click();
 
   // uitleg vooraf, dan OpenRouter (OAuth, terugkeer met een code), dan de grens met vervaldatum
   await expect(page.getByTestId('scherm-ai-uitleg')).toContainText('Bibliotheek Zuid bewaart je sleutel versleuteld');
@@ -99,49 +115,6 @@ test('partnerflow: welkom → magic link → passkey → toestemming → OpenRou
   await expect(page.getByTestId('gekoppeld')).toBeVisible();
   await page.getByTestId('onb-klaar').click();
 
-  // gezinssleutel: tablet → telefoon, na een ouderpoort op de tablet
-  await expect(page.getByTestId('scherm-sleutel')).toBeVisible();
-  await expect(page.getByTestId('sleutel-koppel')).toBeDisabled();
-  const poort = ((await page.getByTestId('poortcode').innerText()) || '').replace(/\s/g, '');
-  const tablet = await context.newPage();
-  await tablet.goto('/kind/?ouder=sleutel');
-  await tablet.getByTestId('poort-invoer').fill('000000');
-  await tablet.getByTestId('poort-open').click();
-  await expect(tablet.getByTestId('poort-fout')).toBeVisible();
-  await expect(tablet.getByTestId('qr')).toHaveCount(0);
-  await tablet.getByTestId('poort-invoer').fill(poort);
-  await tablet.getByTestId('poort-open').click();
-  await expect(tablet.getByTestId('qr')).toBeVisible();
-  const tabletCode = await tablet.getByTestId('tablet-code').innerText();
-  await tablet.close();
-
-  await page.getByTestId('qr-invoer').fill('verkeerd');
-  await page.getByTestId('sleutel-koppel').click();
-  await expect(page.getByTestId('sleutel-mislukt')).toContainText('Vraag een grote mens om een nieuwe code');
-  await page.getByTestId('qr-invoer').fill(tabletCode);
-  await page.getByTestId('sleutel-koppel').click();
-  await expect(page.getByTestId('sleutel-ok')).toBeVisible();
-  await page.getByTestId('sleutel-verder').click();
-
-  // herstelkaart: "kwijt is kwijt" vooraf, dan de kaart met controle
-  await expect(page.getByTestId('kwijt-is-kwijt')).toHaveText('Kwijt is kwijt.');
-  await expect(page.getByTestId('herstel-verder')).toBeDisabled();
-  await page.getByTestId('vink-kwijt').check();
-  await page.getByTestId('herstel-verder').click();
-  await expect(page.getByTestId('herstelsleutel').locator('span')).toHaveCount(8);
-  await expect(page.getByTestId('kaart')).toContainText('Herstelkaart Waarom');
-  await expect(page.getByTestId('kaart')).not.toContainText(/kopieer/i);
-  await page.getByTestId('groep3').fill('XXXX');
-  await page.getByTestId('groep6').fill('YYYY');
-  await page.getByTestId('bewaard-kaart').click();
-  await expect(page.getByTestId('herstel-fout')).toBeVisible();
-  await page.getByTestId('groep3').fill('4htr');
-  await page.getByTestId('groep6').fill('C5VE');
-  await page.getByTestId('bewaard-kaart').click();
-
-  await page.getByTestId('backup-maak').click();
-  await expect(page.getByTestId('backup-klaar')).toContainText('versleuteld');
-  await page.getByTestId('backup-klaar-knop').click();
   await expect(page.getByTestId('dashboard')).toBeVisible();
   await expect(page.getByTestId('tab-k11')).toContainText('Sam');
   expect(fouten).toEqual([]);
