@@ -273,7 +273,7 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4 }: OuderAfhankeli
         wie: k.kind.bijnaam,
         status: a.ingetrokkenOp ? 'ingetrokken' : a.laatstGezien ? `laatst gezien ${a.laatstGezien}` : 'gekoppeld',
       })),
-      wijzigingen: k.g.wijzigingen.lijst({ kindId: k.kind.id, max: 20 }).map((w) => ({ wie: (w.ouderId && ouders.get(w.ouderId)) || 'Waarom', wat: w.wat, wanneer: w.wanneer })),
+      wijzigingen: k.g.wijzigingen.lijst({ kindId: k.kind.id, max: 20, verzorger: c.get('ouder').rol === 'verzorger' }).map((w) => ({ wie: (w.ouderId && ouders.get(w.ouderId)) || 'Waarom', wat: w.wat, wanneer: w.wanneer })),
     });
   });
 

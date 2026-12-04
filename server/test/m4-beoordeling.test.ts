@@ -69,6 +69,14 @@ describe('review-r2 L2: wijzigingslog voor de verzorger', () => {
     for (const w of v) expect(w.wat).toMatch(/^(Regels voor|Plafond|Eén vraag extra|Tablet|Meldingen (aan|uit)gezet)/);
     const dash = await opa.vraag('GET', `/kinderen/${env.kindId}/dashboard`);
     expect((dash.json['wijzigingen'] as unknown[]).length).toBeGreaterThan(0);
+    // r2-R1: ook /kinderen/:id/overzicht filtert voor de verzorger.
+    const ov = await opa.vraag('GET', `/kinderen/${env.kindId}/overzicht`);
+    expect(ov.status).toBe(200);
+    const ovw = ov.json['wijzigingen'] as { wat: string }[];
+    expect(ovw.length).toBeGreaterThan(0);
+    for (const w of ovw) expect(w.wat).toMatch(/^(Regels voor|Plafond|Eén vraag extra|Tablet|Meldingen)/);
+    const ovAnna = (await env.anna.vraag('GET', `/kinderen/${env.kindId}/overzicht`)).json['wijzigingen'] as { wat: string }[];
+    expect(ovAnna.some((w) => w.wat.startsWith('Gezinslaag'))).toBe(true);
     for (const w of dash.json['wijzigingen'] as { wat: string }[]) expect(w.wat).toMatch(/^(Regels voor|Plafond|Eén vraag extra|Tablet|Meldingen)/);
   });
 });
