@@ -14,7 +14,7 @@ const { defaultBrowserType: _w, ...iPad } = devices['iPad (gen 7)'];
 
 function micWav(): string {
   const sr = 16_000;
-  const delen: [number, number][] = [[300, 0], [1200, 0.35], [20_000, 0]];
+  const delen: [number, number][] = [[2500, 0], [1200, 0.35], [20_000, 0]]; // 2,5 s stilte vooraf: zie wachtOpIkHoorde
   const n = delen.reduce((a, [ms]) => a + Math.round((sr * ms) / 1000), 0);
   const buf = Buffer.alloc(44 + n * 2);
   buf.write('RIFF', 0); buf.writeUInt32LE(36 + n * 2, 4); buf.write('WAVEfmt ', 8);
@@ -26,6 +26,19 @@ function micWav(): string {
   const pad = join(mkdtempSync(join(tmpdir(), 'qa-mic-')), 'spraak.wav');
   writeFileSync(pad, buf);
   return pad;
+}
+
+/**
+ * Wacht op "Ik hoorde". Valt het weg, dan zegt de foutmelding wat er wel was en of de opname is verstuurd:
+ * geen verzoek aan /spraak = de stiltedetectie telde de spraak niet (zie de stilte vooraf in micWav).
+ */
+async function wachtOpIkHoorde(page: Page, spraakLog: string[], verz: string[]): Promise<void> {
+  try {
+    await expect(page.getByTestId('scherm-ikhoorde')).toBeVisible({ timeout: 25_000 });
+  } catch (f) {
+    const zichtbaar = await page.evaluate(() => [...document.querySelectorAll('[data-testid]')].map((e) => e.getAttribute('data-testid') + (e.getAttribute('data-stand') ? `=${e.getAttribute('data-stand')}` : '')).slice(0, 40));
+    throw new Error(`Geen "Ik hoorde": scherm ${JSON.stringify(zichtbaar)}; opnames verstuurd ${JSON.stringify(spraakLog)}; laatste verzoeken ${JSON.stringify(verz.slice(-6))}`, { cause: f });
+  }
 }
 
 let cookie = '';
@@ -93,6 +106,10 @@ for (const [oriName, viewport] of [['liggend 1180x820', { width: 1180, height: 8
       const t00 = Date.now();
       page.on('response', (r) => { if (r.url().endsWith('/api/kind/zin')) zinResp.push(`${r.status()}@${Date.now() - t00}`); });
       const verz: string[] = [];
+      const spraakLog: string[] = [];
+      const tS = Date.now();
+      page.on('request', (r) => { if (r.url().endsWith('/api/kind/spraak')) spraakLog.push(`req@${Date.now() - tS}`); });
+      page.on('response', (r) => { if (r.url().endsWith('/api/kind/spraak')) spraakLog.push(`${r.status()}@${Date.now() - tS}`); });
       page.on('request', (r) => { if (r.url().includes('/api/kind/')) verz.push(`${r.method()} ${new URL(r.url()).pathname}`); });
       const kind = await ouderApi('POST', '/api/ouder/kinderen', { bijnaam: bijnaam + oriName.slice(0, 2), groep, ouders: 'papa en mama', vragenPerDag: 2, maxPerMaandEuro: 5, tijden: null });
       expect(kind.status).toBe(201);
@@ -117,10 +134,10 @@ for (const [oriName, viewport] of [['liggend 1180x820', { width: 1180, height: 8
       const tKlik = Date.now();
       await expect(page.getByTestId('mic')).toHaveAttribute('data-stand', 'luistert');
       await meet(page, `${tag} luistert`);
-      await expect(page.getByTestId('scherm-ikhoorde')).toBeVisible({ timeout: 25_000 });
+      await wachtOpIkHoorde(page, spraakLog, verz);
       const stilteNaKlik = Date.now() - tKlik;
       await meet(page, `${tag} ik-hoorde`);
-      console.info(`QA-UI ${tag}: feedback na tik ${Math.round(feedback)} ms; tik→"Ik hoorde" ${stilteNaKlik} ms (opname 0,3 s stilte + 1,2 s spraak, dus stilte-eind ≈ ${stilteNaKlik - 1500} ms na spraak)`);
+      console.info(`QA-UI ${tag}: feedback na tik ${Math.round(feedback)} ms; tik→"Ik hoorde" ${stilteNaKlik} ms (opname 2,5 s stilte + 1,2 s spraak, dus stilte-eind ≈ ${stilteNaKlik - 3700} ms na spraak)`);
 
       await page.evaluate(() => {
         const w = window as unknown as { __vl: string[] };
@@ -195,7 +212,7 @@ for (const [oriName, viewport] of [['liggend 1180x820', { width: 1180, height: 8
 
       // Budget: tweede vraag → "Klaar voor vandaag"
       await page.getByTestId('mic-knop').click();
-      await expect(page.getByTestId('scherm-ikhoorde')).toBeVisible({ timeout: 25_000 });
+      await wachtOpIkHoorde(page, spraakLog, verz);
       await page.getByTestId('ja').click();
       await expect(page.getByTestId('antwoord-tekst')).toContainText('Daarom zie je overal blauw.', { timeout: 6000 });
       await page.waitForTimeout(9000);
