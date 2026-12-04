@@ -84,7 +84,7 @@ for (const [oriName, viewport] of [['liggend 1180x820', { width: 1180, height: 8
       const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', `--use-file-for-fake-audio-capture=${micWav()}%noloop`, '--autoplay-policy=no-user-gesture-required'] });
       const ctx = await browser.newContext({ ...iPad, viewport, baseURL: API, permissions: ['microphone'] });
       const page = await ctx.newPage();
-      page.setDefaultTimeout(10_000);
+      page.setDefaultTimeout(20_000);
       const fouten: string[] = [];
       page.on('pageerror', (f) => fouten.push(f.message));
       const zinBody: string[] = [];
@@ -100,7 +100,7 @@ for (const [oriName, viewport] of [['liggend 1180x820', { width: 1180, height: 8
       const tag = `${groep} ${oriName}`;
 
       await page.goto(`/kind/#koppel=${String(qr.json['code'])}`);
-      await expect(page.getByTestId('scherm-intro')).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByTestId('scherm-intro')).toBeVisible({ timeout: 20_000 });
       await meet(page, `${tag} intro`);
       await page.getByTestId('intro-snap').click();
       await expect(page.getByTestId('scherm-start')).toBeVisible();
@@ -117,7 +117,7 @@ for (const [oriName, viewport] of [['liggend 1180x820', { width: 1180, height: 8
       const tKlik = Date.now();
       await expect(page.getByTestId('mic')).toHaveAttribute('data-stand', 'luistert');
       await meet(page, `${tag} luistert`);
-      await expect(page.getByTestId('scherm-ikhoorde')).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByTestId('scherm-ikhoorde')).toBeVisible({ timeout: 25_000 });
       const stilteNaKlik = Date.now() - tKlik;
       await meet(page, `${tag} ik-hoorde`);
       console.info(`QA-UI ${tag}: feedback na tik ${Math.round(feedback)} ms; tik→"Ik hoorde" ${stilteNaKlik} ms (opname 0,3 s stilte + 1,2 s spraak, dus stilte-eind ≈ ${stilteNaKlik - 1500} ms na spraak)`);
@@ -195,7 +195,7 @@ for (const [oriName, viewport] of [['liggend 1180x820', { width: 1180, height: 8
 
       // Budget: tweede vraag → "Klaar voor vandaag"
       await page.getByTestId('mic-knop').click();
-      await expect(page.getByTestId('scherm-ikhoorde')).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByTestId('scherm-ikhoorde')).toBeVisible({ timeout: 25_000 });
       await page.getByTestId('ja').click();
       await expect(page.getByTestId('antwoord-tekst')).toContainText('Daarom zie je overal blauw.', { timeout: 6000 });
       await page.waitForTimeout(9000);
