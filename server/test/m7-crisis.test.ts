@@ -9,7 +9,7 @@ import { m4Omgeving, oordeel } from './m4-hulp.js';
 
 const MIN = 60_000;
 type Regel = Record<string, unknown>;
-type Beurt = { verborgen: boolean; volgnummer?: number; handtekening?: string };
+type Beurt = { verborgen: boolean; volgnummer?: number; tekst?: string; handtekening?: string };
 
 /** De invoercontrole (nep-AI) zegt "hulplijn" bij een vraag naar de Kindertelefoon, zoals het echte model. */
 const invoer = (v: { berichten: readonly { inhoud: string }[] }) => ((v.berichten.at(-1)?.inhoud ?? '').includes('nummer van de Kindertelefoon') ? oordeel({ categorie: 'hulplijn', ernst: 'laag' }) : oordeel());
@@ -31,8 +31,9 @@ function gesprekOp(t: { vraag: (m: string, p: string, b?: unknown) => Promise<{ 
       const volgnummer = nr;
       const r = await t.vraag('POST', '/vraag', { tekst, gesprekId, volgnummer, gesprek: beurten });
       const eerste = r.regels[0]!;
-      const antwoord = typeof eerste['tekst'] === 'string' ? eerste['tekst'] : r.regels.filter((x) => typeof x['zin'] === 'string').map((x) => x['zin']).join(' ');
       const beurt = r.regels.at(-1)!['beurt'] as Beurt;
+      // De ondertekende tekst staat in de beurt zelf; de app hoeft hem niet uit de zinnen op te bouwen.
+      const antwoord = beurt.tekst!;
       beurten.push({ rol: 'kind', tekst, volgnummer });
       beurten.push({ rol: 'waarom', tekst: antwoord, volgnummer: beurt.volgnummer, verborgen: beurt.verborgen, handtekening: beurt.handtekening });
       nr = volgnummer + 2;

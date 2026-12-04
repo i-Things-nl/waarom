@@ -10,6 +10,7 @@ import { migreerAiSleutel } from './ai/koppeling.js';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
+import { maakRelais } from './partner/relais.js';
 import { routePath } from 'hono/route';
 import { secureHeaders } from 'hono/secure-headers';
 import type { Config } from './config.js';
@@ -21,7 +22,7 @@ import { MAX_AUDIO_BYTES } from './ai/stt.js';
 import { laadPrompts, type Prompts } from './ai/prompts.js';
 import { authRoutes, type AuthAfhankelijkheden } from './routes/auth.js';
 import { maakBezorger, type Bezorger } from './meldingen/bezorging.js';
-import { kindRoutes, type KindAfhankelijkheden } from './routes/kind.js';
+import { kindRoutes, MAX_BACKUP_BYTES, type KindAfhankelijkheden } from './routes/kind.js';
 import { ouderRoutes } from './routes/ouder.js';
 import { maakClientAdres, type ClientAdres } from './auth/client.js';
 import type { GezinOpslag, OuderId } from './opslag/types.js';
@@ -161,7 +162,11 @@ export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts
   const teGroot = (c: Context) => c.json({ fout: 'Dit is te groot.' }, 413);
   const algemeen = bodyLimit({ maxSize: MAX_BODY_BYTES, onError: teGroot });
   const spraak = bodyLimit({ maxSize: MAX_AUDIO_BYTES, onError: teGroot });
-  app.use('/api/*', (c, next) => (c.req.path === '/api/kind/spraak' ? spraak(c, next) : algemeen(c, next)));
+  // M7 punt 4: een back-up van een tablet is hooguit 5 MB (als base64 in JSON iets meer).
+  const backupLimiet = bodyLimit({ maxSize: Math.ceil((MAX_BACKUP_BYTES * 4) / 3) + 1024, onError: teGroot });
+  app.use('/api/*', (c, next) => (c.req.path === '/api/kind/spraak' ? spraak(c, next) : c.req.path === '/api/kind/backup' && opslag.modus === 'partner' ? backupLimiet(c, next) : algemeen(c, next)));
+  // M7 punt 4 (Partner): het relais telefoon → apparaat, alleen in het geheugen.
+  const relais = opslag.modus === 'partner' ? maakRelais() : undefined;
 
   // Eén serversleutel voor alle routes; zonder (tests) een sleutel per proces.
   const sleutel = serversleutel ?? randomBytes(32);
@@ -240,8 +245,8 @@ export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts
   // M7: instellingen van de partner (ook nodig voor de ouderroutes: welke koppeling mag).
   const partnerInstellingen = config.modus === 'partner' && opslag.partner ? maakPartnerInstellingen(opslag.partner, sleutel) : undefined;
   const backupNu = thuis ? () => backupGezondheid(leesStand(thuis.dataMap), nu()) : undefined;
-  app.route('/api/ouder', ouderRoutes({ opslag, origin, tijdzone, nu, ...(backupNu && thuis ? { backup: backupNu, wisBackups: () => wisAlleBackups(thuis.dataMap) } : {}), m4: { prompts: p, logger, serversleutel: sleutel, bezorger, pushDiensten, ...(partnerInstellingen ? { openRouterToegestaan: () => partnerInstellingen.koppelingen().openrouter } : {}), ...(ai ? { ai } : {}), ...(openRouterFetch ? { openRouterFetch } : {}), ...(aiSleutel ? { aiSleutel } : {}), ...(stemmen ? { stemmen } : {}) } }));
-  app.route('/api/kind', kindRoutes({ opslag, logger, prompts: p, tijdzone, nu, clientAdres: client, serversleutel: sleutel, bezorger, ...(ai ? { ai } : {}), ...(stemmen ? { stemmen } : {}), ...(deadlineMs ? { deadlineMs } : config.tijdslimieten ? { deadlineMs: config.tijdslimieten.totaalMs } : {}), ...(config.tijdslimieten ? { tijdslimieten: config.tijdslimieten } : {}) }));
+  app.route('/api/ouder', ouderRoutes({ opslag, origin, tijdzone, nu, ...(relais ? { relais } : {}), ...(backupNu && thuis ? { backup: backupNu, wisBackups: () => wisAlleBackups(thuis.dataMap) } : {}), m4: { prompts: p, logger, serversleutel: sleutel, bezorger, pushDiensten, ...(partnerInstellingen ? { openRouterToegestaan: () => partnerInstellingen.koppelingen().openrouter } : {}), ...(ai ? { ai } : {}), ...(openRouterFetch ? { openRouterFetch } : {}), ...(aiSleutel ? { aiSleutel } : {}), ...(stemmen ? { stemmen } : {}) } }));
+  app.route('/api/kind', kindRoutes({ ...(relais ? { relais } : {}), opslag, logger, prompts: p, tijdzone, nu, clientAdres: client, serversleutel: sleutel, bezorger, ...(ai ? { ai } : {}), ...(stemmen ? { stemmen } : {}), ...(deadlineMs ? { deadlineMs } : config.tijdslimieten ? { deadlineMs: config.tijdslimieten.totaalMs } : {}), ...(config.tijdslimieten ? { tijdslimieten: config.tijdslimieten } : {}) }));
 
   // M7: partnermodus. Inloggen met een magic link (ouders en beheer) en het beheerscherm.
   if (partnerInstellingen && opslag.partner) {

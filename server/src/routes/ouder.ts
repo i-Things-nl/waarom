@@ -19,6 +19,7 @@ import { meldingRoutes } from './ouder-meldingen.js';
 import { instellingenRoutes } from './ouder-instellingen.js';
 import { onboardingRoutes, TOESTEMMING_VERSIES, type OnboardingAfhankelijkheden } from './ouder-onboarding.js';
 import { leesToestemming, privacyVersieNu, zetToestemming } from '../partner/toestemming.js';
+import type { Relais, RelaisDoel } from '../partner/relais.js';
 import { systeemMelding } from '../meldingen/systeem.js';
 import { dashboardRoutes, kindKort, openMeldingen } from './ouder-dashboard.js';
 import { gezinslaagRoutes, type GezinslaagAfhankelijkheden } from './ouder-gezinslaag.js';
@@ -47,6 +48,8 @@ export interface OuderAfhankelijkheden {
   readonly backup?: () => BackupGezondheid;
   /** M5 (Thuis, review-r2 L2): de back-ups wissen als het gezin verwijderd wordt. */
   readonly wisBackups?: () => number;
+  /** M7 punt 4 (Partner): het relais telefoon → apparaat (gedeeld met de kindroutes). */
+  readonly relais?: Relais;
 }
 
 export interface OuderM4Afhankelijkheden extends GezinslaagAfhankelijkheden, Omit<OnboardingAfhankelijkheden, 'serversleutel' | 'logger'> {
@@ -107,7 +110,7 @@ export function aiStatus(g: GezinOpslag, nu: Date): { status: 'geen' | 'actief' 
 /** Euro met 4 decimalen: een vraag kost vaak minder dan een cent. */
 const euro = (micro: number) => Math.round(micro / 100) / 10_000;
 
-export function ouderRoutes({ opslag, origin, tijdzone, nu, m4, backup, wisBackups }: OuderAfhankelijkheden): Hono<{ Variables: AuthVariabelen }> {
+export function ouderRoutes({ opslag, origin, tijdzone, nu, m4, backup, wisBackups, relais }: OuderAfhankelijkheden): Hono<{ Variables: AuthVariabelen }> {
   const app = new Hono<{ Variables: AuthVariabelen }>();
   app.use('*', csrf(origin));
   app.use('*', vereisOuder(opslag, origin, nu));
@@ -224,6 +227,65 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4, backup, wisBacku
       log(c, `Toestemming gegeven voor ${k.kind.bijnaam} (privacyverklaring ${versie})`, k.kind.id);
       return c.json({ ok: true });
     });
+    // M7 punt 4: sleutels en back-ups. Alles alleen voor beheerder en ouder; een verzorger krijgt nooit S
+    // (review-r2) en ook geen back-up of pk. De server ziet alleen pk en cijfertekst.
+    const partner = opslag.partner;
+    if (partner && relais) {
+      app.get('/sleutel', inhoud, (c) => {
+        const pk = partner.pk(c.get('ouder').gezinId);
+        return c.json({ pk: pk ? Buffer.from(pk).toString('base64') : null });
+      });
+      app.put('/sleutel', beheer, async (c) => {
+        const ruw = (await leesJson(c))?.['pk'];
+        const pk = typeof ruw === 'string' && /^[A-Za-z0-9+/]{43}=$/.test(ruw) ? Buffer.from(ruw, 'base64') : null;
+        if (!pk || pk.length !== 32) return fout(c, 400, 'Ongeldige sleutel.');
+        if (!partner.zetPk(c.get('ouder').gezinId, pk)) return fout(c, 409, 'Dit gezin heeft al een sleutel.');
+        log(c, 'Gezinssleutel ingesteld');
+        return c.json({ ok: true });
+      });
+      app.post('/relais', inhoud, async (c) => {
+        const b = await leesJson(c);
+        const gezinId = c.get('ouder').gezinId;
+        let doel: RelaisDoel;
+        if (b?.['doel'] === 'telefoon') doel = { soort: 'telefoon' };
+        else if (b?.['doel'] === 'tablet') {
+          const apparaatId = b['apparaatId'] ?? null;
+          if (apparaatId !== null && !(typeof apparaatId === 'string' && gezin(c).apparaten.lijst().some((a) => a.id === apparaatId && !a.ingetrokkenOp))) return fout(c, 404, 'Onbekende tablet.');
+          doel = { soort: 'tablet', apparaatId: apparaatId };
+        } else return fout(c, 400, 'Onbekend doel.');
+        const uit = relais.zet(gezinId, b?.['id'], b?.['c'], doel, nu().getTime());
+        if (uit === 'ongeldig') return fout(c, 400, 'Ongeldig relais.');
+        if (uit === 'te-veel') return fout(c, 429, 'Te veel open relais. Probeer het over 5 minuten opnieuw.');
+        return c.json({ ok: true });
+      });
+      app.post('/relais/ophalen', inhoud, async (c) => {
+        const inh = relais.haal(c.get('ouder').gezinId, (await leesJson(c))?.['id'], { soort: 'telefoon' }, nu().getTime());
+        if (!inh) return fout(c, 404, 'Deze code is verlopen of al gebruikt. Maak een nieuwe.');
+        return c.json({ c: Buffer.from(inh).toString('base64') });
+      });
+      app.get('/backups', inhoud, (c) => {
+        const g = gezin(c);
+        const apparaten = new Map(g.apparaten.lijst().map((a) => [a.id as string, a]));
+        return c.json(
+          partner.backups(g.gezinId).flatMap((b) => {
+            const a = apparaten.get(b.apparaatId);
+            return a ? [{ apparaatId: b.apparaatId, kindId: a.kindId, naam: a.naam, tijdstip: b.tijdstip, inhoud: Buffer.from(b.inhoud).toString('base64') }] : [];
+          }),
+        );
+      });
+      // Standaard aan; per kind uit. Uit = de back-ups van dat kind weg, en de tablet stuurt er geen meer.
+      app.put('/kinderen/:kindId/backup', inhoud, async (c) => {
+        const k = kindVan(c);
+        if (!k) return fout(c, 404, 'Onbekend kind.');
+        const aan = (await leesJson(c))?.['aan'];
+        if (typeof aan !== 'boolean') return fout(c, 400, 'Kies aan of uit.');
+        k.g.instellingen.zet(k.kind.id, { ...k.g.instellingen.haal(k.kind.id), backupUit: !aan });
+        if (!aan) for (const a of k.g.apparaten.lijst(k.kind.id)) partner.verwijderBackup(k.g.gezinId, a.id);
+        log(c, `Back-up voor ${k.kind.bijnaam} ${aan ? 'aan' : 'uit'}`, k.kind.id);
+        return c.json({ ok: true });
+      });
+    }
+
     app.delete('/kinderen/:kindId/toestemming', inhoud, (c) => {
       const k = kindVan(c);
       if (!k) return fout(c, 404, 'Onbekend kind.');
