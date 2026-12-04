@@ -84,7 +84,7 @@ export function WizardApp(p: WizardAppProps): JSX.Element {
         return (
           <>
             {stand.beheerder === 'herstelcode' && (
-              <div class="waarsch wz-let-op" role="status" data-testid="herstelcode-inlog">Je logt in met de herstelcode op deze kaart. Verlies je hem, dan kom je niet meer binnen.</div>
+              <div class="waarsch wz-let-op" role="status" data-testid="herstelcode-inlog">Je logt in met de herstelcode op deze kaart. Verlies je hem, dan kom je niet meer binnen. De volgende keer dat je inlogt moet je een passkey maken, op een apparaat dat dat kan.</div>
             )}
             <HerstelUitleg aanbieder="Waarom" onVerder={() => zetScherm('herstel-kaart')} />
           </>
