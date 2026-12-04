@@ -59,8 +59,6 @@ const KOPPEL_MAX_MS = 5 * 60_000;
 
 type Json = Record<string, unknown>;
 
-const nietInThuis = (): Promise<never> => Promise.reject(new Error('Dit hoort bij de partnermodus en is in Waarom Thuis niet beschikbaar.'));
-
 export function maakServerOuderApi(o: ServerOuderOpties = {}): OuderApi & OuderServerExtra {
   const doeFetch = o.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
   const ga = o.ga ?? ((url: string) => location.assign(url));
