@@ -19,3 +19,4 @@ docs
 !docs/privacy-kind.md
 !docs/privacyverklaring-thuis.md
 e2e
+**/dist-test

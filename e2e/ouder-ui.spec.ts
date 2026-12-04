@@ -404,6 +404,9 @@ test('inloggen met passkey, herstellen met code en foutmelding in gewone taal', 
 
 test('uitnodiging: token uit de adresbalk, naam, herstelkaart', async ({ page }) => {
   await open(page, 'sessie=uit');
+  // Eerst de app laten opstarten: anders leest de vorige pagina (de nep-API laadt asynchroon) het token
+  // na de hash-navigatie en haalt het weg voordat de reload het ziet.
+  await expect(page.getByRole('heading', { name: 'Inloggen bij Waarom' })).toBeVisible();
   await page.goto('/ouder/?pauze=0&sessie=uit#uitnodiging=abc123');
   await page.reload();
   await expect(page.getByTestId('scherm-uitnodiging')).toBeVisible();

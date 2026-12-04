@@ -20,3 +20,6 @@ playwright-report/
 # Spikes: downloads en opnames blijven lokaal
 docs/spikes/**/.cache/
 docs/spikes/c-whisper/opnames/
+
+# Testbouw van de webapp (met nep-API, alleen voor e2e)
+web/dist-test/

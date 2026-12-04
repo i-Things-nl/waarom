@@ -67,7 +67,7 @@ export default defineConfig({
       WAAROM_POORT: String(POORT),
       WAAROM_HOST: '127.0.0.1',
       WAAROM_DATA_MAP: dataMap,
-      WAAROM_WEB_MAP: 'web/dist',
+      WAAROM_WEB_MAP: 'web/dist-test', // testbouw met de nep-API's (review-r2)
       WAAROM_LOGNIVEAU: 'waarschuwing',
       // M3: nep-AI en nep-spraakherkenning op de server (geen netwerk); de stem is echt als Piper er is.
       WAAROM_NEP_AI: '1',
@@ -86,7 +86,7 @@ export default defineConfig({
         WAAROM_POORT: String(M4_POORT),
         WAAROM_HOST: '127.0.0.1',
         WAAROM_DATA_MAP: m4Map,
-        WAAROM_WEB_MAP: 'web/dist',
+        WAAROM_WEB_MAP: 'web/dist-test', // testbouw met de nep-API's (review-r2)
         WAAROM_LOGNIVEAU: 'waarschuwing',
         WAAROM_NEP_AI: '1',
         WAAROM_E2E_PUSH_LOG: join(m4Map, 'push.log'),
