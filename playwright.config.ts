@@ -22,6 +22,10 @@ if (PIPER) process.env['WAAROM_PIPER_MAP'] = PIPER;
 process.env['WAAROM_E2E_WIZARD_POORT'] ??= String(60001 + Math.floor(Math.random() * 4000));
 const WIZARD_POORT = Number(process.env['WAAROM_E2E_WIZARD_POORT']);
 process.env['WAAROM_E2E_WIZARD_URL'] ??= `http://127.0.0.1:${WIZARD_POORT}`;
+// Tweede server in partnermodus (M7): alleen daar bestaat /beheer. Aparte poort en datamap.
+process.env['WAAROM_E2E_PARTNER_POORT'] ??= String(40001 + Math.floor(Math.random() * 20000));
+const PARTNER_POORT = Number(process.env['WAAROM_E2E_PARTNER_POORT']);
+process.env['WAAROM_E2E_PARTNER_URL'] ??= `http://127.0.0.1:${PARTNER_POORT}`;
 // Elke run een verse datamap, zodat de rooktest ook de eerste start (sleutel, migraties) dekt.
 const dataMap = process.env['WAAROM_E2E_DATA_MAP'] ?? mkdtempSync(join(tmpdir(), 'waarom-e2e-'));
 process.env['WAAROM_E2E_DATA_MAP'] = dataMap;
@@ -135,6 +139,20 @@ export default defineConfig({
       url: `http://127.0.0.1:${WIZARD_POORT}/wizard/`,
       reuseExistingServer: false,
       timeout: 30_000,
+    },
+    {
+      command: 'node server/dist/index.js',
+      url: `http://127.0.0.1:${PARTNER_POORT}/api/gezondheid`,
+      reuseExistingServer: false,
+      timeout: 30_000,
+      env: {
+        WAAROM_MODUS: 'partner',
+        WAAROM_POORT: String(PARTNER_POORT),
+        WAAROM_HOST: '127.0.0.1',
+        WAAROM_DATA_MAP: mkdtempSync(join(tmpdir(), 'waarom-e2e-partner-')),
+        WAAROM_WEB_MAP: 'web/dist-test',
+        WAAROM_LOGNIVEAU: 'waarschuwing',
+      },
     },
   ],
 });

@@ -59,6 +59,8 @@ const KOPPEL_MAX_MS = 5 * 60_000;
 
 type Json = Record<string, unknown>;
 
+const nietInThuis = (): Promise<never> => Promise.reject(new Error('Dit hoort bij de partnermodus en is in Waarom Thuis niet beschikbaar.'));
+
 export function maakServerOuderApi(o: ServerOuderOpties = {}): OuderApi & OuderServerExtra {
   const doeFetch = o.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
   const ga = o.ga ?? ((url: string) => location.assign(url));
@@ -114,6 +116,13 @@ export function maakServerOuderApi(o: ServerOuderOpties = {}): OuderApi & OuderS
     // --- Gezin en onboarding -------------------------------------------------------------------
     gezin: () => json<Gezin>('GET', '/gezin'),
     geefToestemming: (versie) => leeg('PUT', '/toestemming', { versie }),
+    // Alleen in de partnermodus (M7); de partner-server en zijn routes komen later. Tot dan eerlijk weigeren.
+    zetNaam: () => nietInThuis(),
+    toestemmingKind: () => nietInThuis(),
+    trekToestemmingIn: () => nietInThuis(),
+    poortcode: () => nietInThuis(),
+    koppelTelefoon: () => nietInThuis(),
+    maakBackup: () => nietInThuis(),
     // M5-wizard: de server-routes volgen (dev-build); tot dan geeft dit een nette fout
     herstelkaart: () => json<Herstelkaart>('GET', '/herstelkaart'),
     bevestigHerstelkaart: () => leeg('POST', '/herstelkaart/bevestig', {}),

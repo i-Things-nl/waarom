@@ -14,6 +14,9 @@ export interface KindKort {
   groep: Leeftijdsgroep;
   /** aantal openstaande zorgmeldingen */
   meldingen: number;
+  /** toestemming van de ouder voor dit kind (versie van de privacyverklaring); ingetrokken = Waarom staat stil voor dit kind */
+  /** M7 (Partner): per kind; Thuis levert dit niet (daar geldt de toestemming van het gezin) */
+  toestemming?: { versie: string | null; ingetrokken: boolean };
 }
 
 export interface OuderPersoon {
@@ -35,9 +38,15 @@ export interface Gezin {
   /**
    * M5 (Thuis): hoe het met de dagelijkse back-up staat; rood tonen bij 'mislukt' of 'uitgebleven' tot er weer
    * een geslaagde is. null in Partner en voor de verzorger; ontbreekt in oudere nep-gegevens.
-   * fout: 'pad-weg' | 'geen-ruimte' | 'niet-beschrijfbaar' | 'versleutelen-mislukt' (alleen bij 'mislukt').
+   * fout: 'pad-weg' | 'geen-ruimte' | 'niet-beschrijfbaar' | 'versleutelen-mislukt' | 'beschadigd' (alleen bij 'mislukt').
    */
   backup?: { status: 'ok' | 'mislukt' | 'uitgebleven' | 'uit'; laatsteOk: string | null; fout: string | null } | null;
+  /** M7 (Partner): huidige versie van de privacyverklaring; wijkt die af van toestemmingVersie, dan vraagt het dashboard om opnieuw te bevestigen */
+  privacyVersieNu?: string;
+  /** M7 (Partner): de gezinssleutel staat op de telefoon van deze ouder (via QR van de tablet) */
+  sleutelOpTelefoon?: boolean;
+  /** M7 (Partner): de ouder heeft een optionele sleutelback-up (sealed box) gemaakt; niet de M5-back-up hierboven */
+  sleutelBackup?: boolean;
   /** onderwerp van de eerste zorgmelding die bovenaan moet staan (alleen kindId + id; geen inhoud) */
   meldingen: { id: string; kindId: string; kindBijnaam: string; tijd: string; ernst: Ernst; titel: string | null; nietVerstuurd?: boolean }[];
 }
@@ -197,6 +206,15 @@ export interface OuderApi {
   /** stuurt een testmelding naar alle ouderapparaten */
   testMeldingen(): Promise<{ apparaten: number; gelukt: number }>;
   zetEmail(email: string | null): Promise<void>;
+  /** M7 (Partner) */
+  zetNaam(naam: string): Promise<void>;
+  toestemmingKind(kindId: string, versie: string): Promise<void>;
+  trekToestemmingIn(kindId: string): Promise<void>;
+  /** Gezinssleutel (BOUWPLAN M7 punt 4): ontstaat op de tablet, komt via QR bij de ouder, nooit via de server. */
+  poortcode(): Promise<{ code: string; verlooptOpMs: number }>;
+  koppelTelefoon(invoer: string): Promise<{ ok: boolean }>;
+  /** optionele back-up: sealed box die de server niet kan openen */
+  maakBackup(): Promise<{ bestand: string }>;
   gezin(): Promise<Gezin>;
   /** voorlopig: toestemming vastleggen met de versie van de privacyverklaring */
   geefToestemming(versie: string): Promise<void>;

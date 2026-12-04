@@ -4,13 +4,14 @@ import type { NepGedrag } from '../gemeen/nep-api.ts';
 import { maakServerApi } from '../gemeen/server-api.ts';
 import { maakWebSpraak } from '../gemeen/web-spraak.ts';
 import { KindApp } from './KindApp.tsx';
+import { OuderPoort } from './ouderpoort.tsx';
 
 // Standaard: de echte server en de echte spraak (M3). De nep-API en stub-spraak draaien alleen als de URL een
 // van de nep-parameters hieronder heeft (?nep=crisis&leeftijd=3-5&intro=over …): ontwerp-e2e en demo's. Echte
 // tablets krijgen nooit een querystring (de koppellink gebruikt #koppel=), en de nep raakt de server niet.
 // De nep zit alleen in dev en de testbouw; de productiebundel heeft hem niet (__NEP__, review-r2).
 const q = new URLSearchParams(location.search);
-const NEP_PARAMS = ['denkhoud', 'bekekenfout', 'smal', 'leesfout', 'bekeken', 'deelfout', 'nep', 'leeftijd', 'dagbudget', 'gebruikt', 'intro', 'pauze', 'denk', 'metaMs', 'ongekoppeld', 'wisfout', 'herkend', 'mic', 'woord', 'haal', 'zin'];
+const NEP_PARAMS = ['denkhoud', 'bekekenfout', 'smal', 'leesfout', 'bekeken', 'deelfout', 'nep', 'leeftijd', 'dagbudget', 'gebruikt', 'intro', 'pauze', 'denk', 'metaMs', 'ongekoppeld', 'wisfout', 'herkend', 'mic', 'woord', 'haal', 'zin', 'ouder', 'modus'];
 const metNep = __NEP__ && NEP_PARAMS.some((p) => q.has(p));
 const getal = (naam: string, standaard: number) => {
   const n = Number(q.get(naam));
@@ -60,6 +61,7 @@ async function start() {
     app = { api: server, spraak: maakWebSpraak(server.spraak) };
   }
   const wortel = document.getElementById('app');
-  if (wortel) render(<KindApp api={app.api} spraak={app.spraak} />, wortel);
+  // `?ouder=sleutel` is de ouderpoort voor de sleutelverdracht (M7, nep); geen onderdeel van de kindschermen.
+  if (wortel) render(metNep && q.get('ouder') === 'sleutel' ? <OuderPoort /> : <KindApp api={app.api} spraak={app.spraak} {...(metNep && q.get('modus') === 'partner' ? { metOuderPoort: true } : {})} />, wortel);
 }
 void start();

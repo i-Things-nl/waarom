@@ -1,0 +1,132 @@
+// Partnermodus (M7): inloggen van ouders en het beheerscherm. Echte server = één wissel in main.tsx.
+
+export interface PartnerInfo {
+  naam: string;
+  /** alleen op ouder- en beheerschermen en in e-mails; nooit op kindschermen */
+  logo: string | null;
+}
+
+export interface Sessie {
+  ingelogd: boolean;
+  passkey: boolean;
+  voornaam: string | null;
+  /** eerste keer ingelogd: registratie loopt door */
+  nieuw: boolean;
+}
+
+export type VraagLinkUitkomst = { ok: true } | { ok: false; fout: 'te-vaak'; opnieuwOverS: number };
+export type LinkUitkomst = { ok: true; nieuw: boolean } | { ok: false; fout: 'verlopen' | 'gebruikt' };
+
+/**
+ * Inloggen met passkey, terugval magic link. Geen wachtwoorden. Het antwoord op `vraagLink` is altijd
+ * hetzelfde, ook als het adres onbekend is (geen "bestaat al").
+ */
+export interface PartnerAuthApi {
+  partner(): Promise<PartnerInfo>;
+  sessie(): Promise<Sessie>;
+  vraagLink(email: string): Promise<VraagLinkUitkomst>;
+  verifieerLink(token: string): Promise<LinkUitkomst>;
+  maakPasskey(): Promise<{ ok: boolean }>;
+  loginMetPasskey(): Promise<{ ok: boolean }>;
+  /** OpenRouter OAuth PKCE vanaf de telefoon: de UI stuurt de browser naar `url`; terugkeer met `#oauth=<code>` */
+  startOpenRouter(): Promise<{ url: string }>;
+  rondOpenRouterAf(code: string): Promise<{ ok: boolean }>;
+}
+
+// ---------- Beheer (partner). Geen enkel type hieronder kent gesprekken, kinderen, onderwerpen of sleutels. ----------
+
+export interface BeheerOverzicht {
+  gezinnenActief: number;
+  gezinnenGeblokkeerd: number;
+  apparaten: number;
+  /** aantal vragen in totaal, geen bedragen per gezin */
+  vragenDezeMaand: number;
+  schijf: 'ok' | 'bijna-vol';
+  backup: 'ok' | 'mislukt';
+  versie: string;
+}
+
+export interface BeheerGezin {
+  /** korte code zoals G-7K3Q */
+  id: string;
+  aangemaakt: string;
+  laatstActief: string;
+  status: 'actief' | 'geblokkeerd';
+  aantalKinderen: number;
+  aantalApparaten: number;
+  /** altijd gemaskeerd: j***@voorbeeld.nl */
+  emailGemaskeerd: string;
+}
+
+export interface Model {
+  id: string;
+  naam: string;
+  aanbevolen: boolean;
+  toegestaan: boolean;
+}
+
+export interface BeheerKoppelingen {
+  openrouter: boolean;
+  eigenAanbieder: boolean;
+  lokaalModel: boolean;
+  modellen: Model[];
+}
+
+export interface Huisstijl {
+  naam: string;
+  /** data-URL van het logo of null */
+  logo: string | null;
+  domein: string;
+}
+
+export interface SmtpInstelling {
+  host: string;
+  poort: number;
+  gebruiker: string;
+  /** het wachtwoord is nooit terug te lezen: alleen of het is ingesteld */
+  wachtwoordIngesteld: boolean;
+  afzenderNaam: string;
+  afzenderAdres: string;
+}
+
+export interface Bewaartermijnen {
+  meldingenDagen: number;
+  verbruikMaanden: number;
+  magicLinkMinuten: number;
+}
+
+export interface IncidentVoorbeeld {
+  afzender: string;
+  mailtitel: string;
+  aantalOntvangers: number;
+  verstuurd: { aantal: number; op: string } | null;
+}
+
+export interface AuditRegel {
+  tijd: string;
+  wat: string;
+}
+
+export interface BeheerApi {
+  partner(): Promise<PartnerInfo>;
+  overzicht(): Promise<BeheerOverzicht>;
+  gezinnen(zoek: string): Promise<BeheerGezin[]>;
+  blokkeer(id: string, geblokkeerd: boolean): Promise<void>;
+  /** gezin wissen: login, versleutelde AI-sleutel, budgetten, tijden, instellingen, pushabonnementen */
+  verwijder(id: string, bevestiging: string): Promise<{ ok: boolean }>;
+  /** onthult het e-mailadres en schrijft een auditregel */
+  toonEmail(id: string): Promise<{ email: string }>;
+  auditlog(): Promise<AuditRegel[]>;
+  koppelingen(): Promise<BeheerKoppelingen>;
+  bewaarKoppelingen(k: BeheerKoppelingen): Promise<void>;
+  huisstijl(): Promise<Huisstijl>;
+  bewaarHuisstijl(h: Huisstijl): Promise<{ ok: true } | { ok: false; uitleg: string }>;
+  smtp(): Promise<SmtpInstelling>;
+  bewaarSmtp(s: SmtpInstelling, wachtwoord: string | null): Promise<void>;
+  testmail(): Promise<{ ok: boolean; melding: string }>;
+  bewaartermijnen(): Promise<Bewaartermijnen>;
+  bewaarBewaartermijnen(t: Bewaartermijnen): Promise<{ ok: true } | { ok: false; uitleg: string }>;
+  incident(): Promise<IncidentVoorbeeld>;
+  /** alle ouders waarschuwen om hun OpenRouter-sleutel in te trekken */
+  verstuurIncident(wat: string, bevestiging: string): Promise<{ ok: boolean; aantal: number; op: string }>;
+}

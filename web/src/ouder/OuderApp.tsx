@@ -1,19 +1,33 @@
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { Gezin, NieuwKind, OuderApi } from '../gemeen/ouder-api.ts';
+import type { PartnerAuthApi, PartnerInfo } from '../gemeen/partner-api.ts';
 import { Dashboard, Kopbalk } from './dashboard.tsx';
 import { Gezinslaag, Proefgesprek, Volledig } from './gezinslaag.tsx';
 import { Gesprek } from './gesprek.tsx';
 import { Instellingen } from './instellingen.tsx';
 import { Melding } from './melding.tsx';
 import { MeldingenRegel, PushUitleg } from './meldingen.tsx';
-import { AiLimiet, AiUitleg, LEGE_CONCEPT, Onboarding, Toestemming } from './onboarding.tsx';
+import { AiLimiet, AiUitleg, LEGE_CONCEPT, Onboarding, PRIVACY_VERSIE, Toestemming } from './onboarding.tsx';
+import { CheckMail, Email, Ingelogd, LinkFout, Voornaam, Welkom } from './partner.tsx';
+import { Backup, HerstelKaart, HerstelUitleg, SleutelKoppelen } from './sleutel.tsx';
 
 type Scherm =
+  | { s: 'welkom' }
+  | { s: 'email'; modus: 'beginnen' | 'inloggen' }
+  | { s: 'check-mail'; email: string }
+  | { s: 'link-fout'; fout: 'verlopen' | 'gebruikt' }
+  | { s: 'ingelogd' }
+  | { s: 'voornaam' }
   | { s: 'toestemming' }
+  | { s: 'kind-toestemming' }
   | { s: 'ai-uitleg' }
   | { s: 'ai-limiet' }
   | { s: 'onboarding'; stap: number }
+  | { s: 'sleutel' }
+  | { s: 'herstel-uitleg' }
+  | { s: 'herstel-kaart' }
+  | { s: 'backup' }
   | { s: 'dashboard' }
   | { s: 'melding'; id: string }
   | { s: 'gesprek'; id: string }
@@ -23,48 +37,130 @@ type Scherm =
   | { s: 'instellingen' }
   | { s: 'push' };
 
-/** Eerste scherm volgens de stand van het gezin: toestemming → AI → eerste kind → dashboard. */
-function startScherm(g: Gezin): Scherm {
+/** Partnermodus: inloggen met passkey of magic link, onder de naam van de partner. */
+export interface PartnerContext {
+  auth: PartnerAuthApi;
+  info: PartnerInfo;
+  /** wachttijd voor "Opnieuw sturen" in seconden */
+  wachtS: number;
+}
+
+/** Eerste scherm volgens de stand van het gezin: toestemming → AI → eerste kind → sleutel → dashboard. */
+function startScherm(g: Gezin, partner: boolean): Scherm {
   if (!g.toestemmingVersie) return { s: 'toestemming' };
   if (g.ai.status === 'geen') return { s: 'ai-uitleg' };
   if (g.kinderen.length === 0) return { s: 'onboarding', stap: 1 };
+  if (partner && !g.sleutelOpTelefoon) return { s: 'sleutel' };
+  if (partner && !g.herstelkaartBevestigd) return { s: 'herstel-uitleg' };
   return { s: 'dashboard' };
 }
 
 /** `koppelFout`: de ouder kwam van OpenRouter terug zonder gelukte koppeling; main.tsx geeft dat door. */
-export function OuderApp({ api, koppelFout }: { api: OuderApi; koppelFout?: boolean }): JSX.Element {
+export function OuderApp({ api, koppelFout, partner }: { api: OuderApi; koppelFout?: boolean; partner?: PartnerContext }): JSX.Element {
   const [gezin, zetGezin] = useState<Gezin | null>(null);
-  const [scherm, zetScherm] = useState<Scherm>({ s: 'dashboard' });
+  const [scherm, zetScherm] = useState<Scherm>(partner ? { s: 'welkom' } : { s: 'dashboard' });
   const [kindId, zetKindId] = useState<string | null>(null);
   const [concept, zetConcept] = useState<NieuwKind>(LEGE_CONCEPT);
   const [pushTeller, zetPushTeller] = useState(0);
+  const [kindToestemming, zetKindToestemming] = useState<string | null>(null);
+  const [startDaarna, zetStartDaarna] = useState(false);
+  const aanbieder = partner?.info.naam ?? 'Waarom';
 
   const ververs = () => api.gezin().then((g) => { zetGezin(g); return g; });
+  const naarStart = (g: Gezin) => {
+    zetKindId((k) => k ?? g.kinderen[0]?.id ?? null);
+    zetScherm(startScherm(g, Boolean(partner)));
+  };
+
   useEffect(() => {
-    void ververs().then((g) => {
-      zetScherm(startScherm(g));
-      zetKindId(g.kinderen[0]?.id ?? null);
+    void (async () => {
+      // Partner: eerst de sessie. Zonder login halen we geen gezin op; het welkomstscherm blijft staan.
+      if (partner && !(await partner.auth.sessie()).ingelogd) return;
+      const g = await ververs();
+      naarStart(g);
       // een tik op een pushmelding opent /ouder/#melding=<id>
       const m = /(?:^|[#&])melding=([^&]+)/.exec(location.hash);
       if (m?.[1] && g.kinderen.length > 0) {
         history.replaceState(null, '', location.pathname + location.search);
         zetScherm({ s: 'melding', id: decodeURIComponent(m[1]) });
       }
-    });
+    })();
   }, []);
 
+  // Terugkeer uit de mail (#inlog=…) of van OpenRouter (#oauth=…). Een hash gaat niet naar de server.
+  useEffect(() => {
+    if (!partner) return;
+    const verwerk = () => {
+      const h = new URLSearchParams(location.hash.slice(1));
+      const token = h.get('inlog');
+      const code = h.get('oauth');
+      if (token === null && code === null) return;
+      history.replaceState(null, '', location.pathname + location.search);
+      if (token !== null) {
+        void partner.auth.verifieerLink(token).then((u) => {
+          if (!u.ok) return zetScherm({ s: 'link-fout', fout: u.fout });
+          zetStartDaarna(u.nieuw);
+          // nu er een sessie is, kan het gezin worden opgehaald
+          void ververs().then(() => zetScherm({ s: 'ingelogd' }));
+        });
+      } else if (code !== null) {
+        void partner.auth.rondOpenRouterAf(code).then((u) => {
+          if (!u.ok) return zetScherm({ s: 'ai-uitleg' });
+          zetScherm({ s: 'ai-limiet' });
+        });
+      }
+    };
+    verwerk();
+    window.addEventListener('hashchange', verwerk);
+    return () => window.removeEventListener('hashchange', verwerk);
+  }, [partner]);
+
+  if (partner) {
+    switch (scherm.s) {
+      case 'welkom':
+        return <Welkom partner={partner.info} onBegin={() => zetScherm({ s: 'email', modus: 'beginnen' })} onInloggen={() => zetScherm({ s: 'email', modus: 'inloggen' })} />;
+      case 'email':
+        return <Email auth={partner.auth} modus={scherm.modus} onTerug={() => zetScherm({ s: 'welkom' })} onVerstuurd={(email) => zetScherm({ s: 'check-mail', email })} />;
+      case 'check-mail':
+        return <CheckMail auth={partner.auth} email={scherm.email} wachtS={partner.wachtS} onAnder={() => zetScherm({ s: 'email', modus: 'beginnen' })} />;
+      case 'link-fout':
+        return <LinkFout fout={scherm.fout} onNieuw={() => zetScherm({ s: 'email', modus: 'inloggen' })} />;
+      case 'ingelogd':
+        return <Ingelogd auth={partner.auth} onKlaar={() => (startDaarna ? zetScherm({ s: 'voornaam' }) : void ververs().then(naarStart))} />;
+      default:
+    }
+  }
   if (!gezin) return <div class="telefoon" role="status">Laden…</div>;
   const kind = gezin.kinderen.find((k) => k.id === kindId) ?? gezin.kinderen[0] ?? null;
   const naarDashboard = () => void ververs().then(() => zetScherm({ s: 'dashboard' }));
   const naarKind = (id: string) => { zetKindId(id); zetScherm({ s: 'dashboard' }); };
+  const verder = () => void ververs().then((g) => naarStart(g));
+  const partnerInfo = partner ? { aanbieder } : {};
 
   switch (scherm.s) {
+    case 'welkom':
+    case 'email':
+    case 'check-mail':
+    case 'link-fout':
+    case 'ingelogd':
+      return <div />;
+    case 'voornaam':
+      return <Voornaam onKlaar={(naam) => void (naam ? api.zetNaam(naam) : Promise.resolve()).then(verder)} />;
     case 'toestemming':
-      return <Toestemming api={api} onKlaar={() => void ververs().then((g) => zetScherm(startScherm(g)))} />;
+      return <Toestemming api={api} {...partnerInfo} onKlaar={verder} />;
+    case 'kind-toestemming':
+      return <Toestemming api={api} {...partnerInfo} kind={{ bijnaam: concept.bijnaam.trim() }} onKlaar={() => { zetKindToestemming(PRIVACY_VERSIE); zetScherm({ s: 'onboarding', stap: 2 }); }} />;
     case 'ai-uitleg':
-      return <AiUitleg {...(gezin.kinderen.length > 0 ? { onTerug: naarDashboard } : {})} {...(koppelFout ? { koppelFout: true } : {})} onVerder={() => zetScherm({ s: 'ai-limiet' })} />;
+      return (
+        <AiUitleg
+          {...partnerInfo}
+          {...(gezin.kinderen.length > 0 ? { onTerug: naarDashboard } : {})}
+          {...(koppelFout ? { koppelFout: true } : {})}
+          onVerder={() => (partner ? void partner.auth.startOpenRouter().then((u) => { location.href = u.url; }) : zetScherm({ s: 'ai-limiet' }))}
+        />
+      );
     case 'ai-limiet':
-      return <AiLimiet api={api} onTerug={() => zetScherm({ s: 'ai-uitleg' })} onKlaar={() => void ververs().then((g) => zetScherm(startScherm(g)))} />;
+      return <AiLimiet api={api} onTerug={() => zetScherm({ s: 'ai-uitleg' })} onKlaar={verder} />;
     case 'onboarding':
       return (
         <Onboarding
@@ -72,10 +168,17 @@ export function OuderApp({ api, koppelFout }: { api: OuderApi; koppelFout?: bool
           stap={scherm.stap}
           concept={concept}
           zet={zetConcept}
-          naar={(stap) => zetScherm({ s: 'onboarding', stap })}
+          kindToestemming={kindToestemming}
+          naar={(stap) => {
+            // Partner: toestemming per kind (overdracht §8.7), zodra de bijnaam bekend is.
+            if (partner && stap === 2 && scherm.stap === 1 && !kindToestemming) zetScherm({ s: 'kind-toestemming' });
+            else zetScherm({ s: 'onboarding', stap });
+          }}
           klaar={() => void ververs().then(async (g) => {
             zetConcept(LEGE_CONCEPT);
+            zetKindToestemming(null);
             zetKindId(g.kinderen[g.kinderen.length - 1]?.id ?? null);
+            if (partner && !g.sleutelOpTelefoon) return zetScherm({ s: 'sleutel' });
             // push-uitleg na de laatste onboardingstap, alleen als de meldingen nog uit staan
             const st = await api.meldingenStatus().catch(() => 'aan' as const);
             zetScherm(st === 'uit' ? { s: 'push' } : { s: 'dashboard' });
@@ -84,12 +187,20 @@ export function OuderApp({ api, koppelFout }: { api: OuderApi; koppelFout?: bool
       );
     case 'push':
       return <PushUitleg api={api} apparaatNaam={`Telefoon ${gezin.ikBen.naam}`} onKlaar={() => { zetPushTeller((n) => n + 1); naarDashboard(); }} />;
+    case 'sleutel':
+      return <SleutelKoppelen api={api} aanbieder={aanbieder} onKlaar={() => void ververs().then(() => zetScherm({ s: 'herstel-uitleg' }))} />;
+    case 'herstel-uitleg':
+      return <HerstelUitleg aanbieder={aanbieder} {...(gezin.herstelkaartBevestigd ? { onTerug: naarDashboard } : {})} onVerder={() => zetScherm({ s: 'herstel-kaart' })} />;
+    case 'herstel-kaart':
+      return <HerstelKaart api={api} onKlaar={() => void ververs().then(() => zetScherm({ s: 'backup' }))} />;
+    case 'backup':
+      return <Backup api={api} aanbieder={aanbieder} onKlaar={naarDashboard} />;
     case 'gesprek':
       return kind ? <Gesprek api={api} kind={kind} id={scherm.id} onTerug={() => zetScherm({ s: 'dashboard' })} /> : <main class="telefoon">Geen kind.</main>;
     case 'melding':
       return <Melding api={api} id={scherm.id} onTerug={naarDashboard} />;
     case 'instellingen':
-      return <Instellingen api={api} gezinNaam={gezin.naam} rol={gezin.ikBen.rol} onTerug={naarDashboard} />;
+      return <Instellingen api={api} gezinNaam={gezin.naam} rol={gezin.ikBen.rol} aanbieder={aanbieder} partner={Boolean(partner)} onHerstel={() => zetScherm({ s: 'herstel-uitleg' })} onTerug={naarDashboard} />;
     case 'gezinslaag':
     case 'proef':
     case 'instructie': {
@@ -103,7 +214,7 @@ export function OuderApp({ api, koppelFout }: { api: OuderApi; koppelFout?: bool
       if (!kind) return <main class="telefoon">Geen kind.</main>;
       return (
         <>
-          <Kopbalk gezin={gezin} actief={kind.id} onKind={naarKind} onNieuwKind={() => { zetConcept(LEGE_CONCEPT); zetScherm({ s: 'onboarding', stap: 1 }); }} onInstellingen={() => zetScherm({ s: 'instellingen' })} />
+          <Kopbalk gezin={gezin} actief={kind.id} onKind={naarKind} onNieuwKind={() => { zetConcept(LEGE_CONCEPT); zetKindToestemming(null); zetScherm({ s: 'onboarding', stap: 1 }); }} onInstellingen={() => zetScherm({ s: 'instellingen' })} />
           <Dashboard
             api={api}
             gezin={gezin}
