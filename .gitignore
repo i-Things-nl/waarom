@@ -23,3 +23,6 @@ docs/spikes/c-whisper/opnames/
 
 # Testbouw van de webapp (met nep-API, alleen voor e2e)
 web/dist-test/
+
+# Thuis: standaardmap voor de back-up naast docker-compose.yml (versleutelde gezinsgegevens)
+/backup/

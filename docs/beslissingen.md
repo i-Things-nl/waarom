@@ -621,6 +621,25 @@ foutregel in het log over `WAAROM_VERTROUWDE_PROXIES`.
 - Alleen paden uit `WAAROM_BACKUP_PADEN` (wat de compose-file mount, standaard `/backup`) zijn te
   kiezen. Eén keer per dag na het gekozen uur; een mislukte back-up wordt niet dezelfde dag herhaald.
 
+### Compose: drie diensten, vaste Tailscale-versie
+- `voorbereiden` (eenmalig, geen netwerk, alleen CHOWN/FOWNER) geeft de gedeelde serve-map en
+  `/backup` aan uid 1000: de server kan dat zelf niet zonder rechten. Tailscale mount de serve-map
+  alleen lezen.
+- `tailscale/tailscale:v1.104.7` vast (geen `stable`): een update is een bewuste stap (bijwerken met
+  `git pull`). Userspace-netwerk: geen `/dev/net/tun`, geen `NET_ADMIN`.
+- Alleen de tailscale-dienst publiceert een poort (8080, voor de wizard op het LAN); de server heeft
+  geen eigen poort. Wat het LAN na de installatie nog krijgt, bewaakt de server (alleen een
+  doorverwijzing; `m5-wizard.test.ts`). De compose-test (`m5-compose.test.ts`) bewaakt read_only,
+  cap_drop, geen poort op de server, userspace en de vaste versie.
+- Geen `buildx` op de bouwmachine: geen multi-arch image gebouwd (W7). Op een Pi bouwt compose hem zelf.
+- Terugzetten gaat met `server/dist/terugzetten.js` (V27): de nieuwste back-up of een genoemde, de
+  herstelcode via stdin (niet in de shellgeschiedenis), weigert bij een bestaand gezin en zet een
+  verse lege installatie opzij in plaats van haar te wissen.
+- **Later, niet nu:** Umbrel- en Home Assistant-add-on (opdracht M5). Beide kunnen dezelfde image
+  gebruiken; Tailscale zit daar vaak al in het platform, dus de sidecar wordt dan optioneel.
+- **Niet gebouwd:** een melding aan de ouder bij een mislukte back-up (alleen het log en
+  "laatste back-up mislukt" in de wizard/backupstand).
+
 ## Regels voor later (uit de review van M0, 3 december 2026)
 
 Vastgelegd na de security-review (review-r2) en QA van M0. Ze gelden vanaf de genoemde mijlpaal.
