@@ -50,3 +50,17 @@ describe('Dockerfile-bouwstage kopieert wat de web-build van buiten web/ leest',
     expect(weg, `.dockerignore sluit uit wat de web-build nodig heeft: ${weg.join(', ')}`).toEqual([]);
   });
 });
+
+describe('basisimage op digest (M6, security-review O1)', () => {
+  const df = readFileSync(join(ROOT, 'deploy', 'Dockerfile'), 'utf8');
+
+  it('ARG NODE_IMAGE heeft een sha256-digest van 64 hex-tekens, naast een leesbare tag', () => {
+    expect(df).toMatch(/^ARG NODE_IMAGE=node:\d+-slim@sha256:[0-9a-f]{64}$/m);
+  });
+
+  it('elke FROM gebruikt NODE_IMAGE (geen losse, zwevende tag)', () => {
+    const vanaf = [...df.matchAll(/^FROM\s+(\S+)/gm)].map((m) => m[1]);
+    expect(vanaf.length).toBeGreaterThan(0);
+    expect(vanaf.filter((v) => v !== '${NODE_IMAGE}')).toEqual([]);
+  });
+});
