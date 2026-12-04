@@ -268,6 +268,33 @@ describe('tablet: back-up uploaden', () => {
     expect((await t.lees(t.uploads[1]!))!.gesprekken).toEqual([]);
     expect(t.o.getItem('waarom_backup_nodig')).toBeNull();
   });
+  it('na "Wis mijn gesprekken" begint er een nieuw gesprekId (r2-nit): een eerder, dichtgegaan gesprek komt niet terug', async () => {
+    const ids: string[] = [];
+    const api = maakServerApi({
+      opslag: opslag({ waarom_apparaat: 'tok' }) as unknown as Storage,
+      kluis: maakGeheugenKluis(),
+      backupControleMs: 0,
+      fetch: async (url, init) => {
+        if (String(url).endsWith('/vraag')) {
+          const b = JSON.parse(String(init?.body)) as { gesprekId: string; volgnummer: number };
+          ids.push(`${b.gesprekId}:${b.volgnummer}`);
+          return ndjson([{ soort: 'antwoord' }, { zin: 'x.' }, { meta: {} }, { einde: true, beurt: { tekst: 'a', verborgen: false, volgnummer: b.volgnummer + 1, handtekening: 'h' } }]);
+        }
+        return new Response(String(url).endsWith('/profiel') ? JSON.stringify(PROFIEL) : '{}');
+      },
+    });
+    for (const t of ['een', 'twee']) {
+      const x = await api.vraag(t);
+      if (x.soort === 'antwoord') for await (const z of x.zinnen) void z;
+    }
+    await api.wisGesprekken();
+    const x = await api.vraag('drie');
+    if (x.soort === 'antwoord') for await (const z of x.zinnen) void z;
+    const [a1, a2, a3] = ids.map((i) => i.split(':'));
+    expect(a1![0]).toBe(a2![0]);
+    expect(a3![0]).not.toBe(a1![0]);
+    expect(a3![1]).toBe('0');
+  });
   it('9+: "deel het laatste gesprek" zet gedeeld in de meta en vraagt een nieuwe back-up', async () => {
     const t = await opzet({ ...PROFIEL, leeftijdsgroep: '9-11' });
     await t.api.profiel();

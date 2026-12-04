@@ -426,6 +426,10 @@ export function maakServerApi(o: ServerApiOpties = {}): KindApi & { spraak: WebS
       // Eerst lokaal: "Wis mijn gesprekken" geldt ook voor wat op de tablet staat, ook als de server niet antwoordt.
       gesloten.clear();
       laatstBewaardGesprek = null;
+      // Een nieuw gesprek (zoals na de pauze): een eerder gesprekId, ook een dat om een crisis dicht ging, hergebruiken we niet.
+      gesprekId = nieuwGesprekId();
+      volgnummer = 0;
+      context = [];
       await (await kluis().catch(() => null))?.wisBeurten().catch(() => undefined);
       // De back-up op de server moet het ook vergeten: zodra het kan een nieuwe (lege) versie.
       if (ids) {
