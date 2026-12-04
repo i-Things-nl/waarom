@@ -107,5 +107,12 @@ test('hele installatie tegen de server: passkey → herstelkaart → toestemming
   await expect(page).toHaveURL(/\/ouder\/$/);
   await page.goto('/');
   await expect(page).toHaveURL(/\/ouder\/$/);
+
+  // Back-up beheren na de wizard: Instellingen → "Back-up beheren" → de back-uppagina, met de laatste back-up.
+  await page.getByTestId('naar-instellingen').click();
+  await page.getByTestId('backup-open').click();
+  await expect(page).toHaveURL(/\/wizard\/\?alleenbackup=1$/);
+  await expect(page.getByTestId('stap-backup')).toBeVisible();
+  await expect(page.getByTestId('laatste-ok')).toBeVisible();
   expect(fouten).toEqual([]);
 });
