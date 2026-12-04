@@ -224,7 +224,7 @@ Je kind tikt op de grote microfoonknop, stelt een vraag, en krijgt het antwoord 
 - De bolletjes tonen hoeveel vragen er vandaag nog zijn. Zijn ze op, dan rondt Waarom vriendelijk af.
 - Er is geen mascotte, geen beloning, geen streak en geen melding naar het kind.
 
-**Je kind kan zelf zien wat jij ziet.** Onder de tegel "Wat zien mijn ouders?" staat het in gewone woorden. Je kind kan ook zijn eigen gesprekken wissen.
+**Je kind kan zelf zien wat jij ziet.** Onder de tegel "Wat zien mijn ouders?" staat het in gewone woorden. Vanaf 6 jaar kan je kind zijn eigen gesprekken wissen; jij ziet alleen *dát* het gebeurd is. Een back-up kan ze nog twee weken bewaren. Bij 3–5 is er geen wisknop.
 
 ![Wat zien je ouders?](afbeeldingen/handleiding/22-kind-ziet-wat-ouder-ziet.png)
 
@@ -251,7 +251,7 @@ Er is één uitzondering, voor alle leeftijden, ook voor 3–5.
 
 Bij kinderen van **3–5**, waar je anders hele gesprekken leest, betekent dit dat je soms minder ziet dan je verwacht: een gesprek kan halverwege ophouden in je overzicht. Dat is geen fout.
 
-Waarom is dat zo? Een kind moet kunnen bellen of vragen om hulp zonder dat dat thuis te zien is. Soms is een ouder zelf degene over wie een kind zich zorgen maakt. Waarom kan niet weten of dat zo is, en kiest daarom voor de veilige kant: de woorden van zo'n moment zijn voor niemand thuis te lezen.
+Waarom is dat zo? Een kind moet kunnen bellen of vragen om hulp zonder dat dat thuis te zien is. Soms is een ouder zelf degene over wie een kind zich zorgen maakt. Waarom kan niet weten of dat zo is, en kiest daarom voor de veilige kant: de woorden van zo'n moment zijn voor niemand thuis te lezen. Dat is geen verdenking van jou; het geldt in elk gezin hetzelfde.
 
 Dat betekent niet dat je er niets van hoort. Bij een echt zorgsignaal krijg je wél een melding, maar zonder wat je kind zei. Lees verder bij [hoofdstuk 8](#8-meldingen-en-zorgsignalen). Vraagt je kind zelf naar de Kindertelefoon of naar 113, zonder dat er een zorgsignaal is, dan krijg je daar geen melding van.
 
@@ -275,9 +275,9 @@ Waarom stuurt jou een melding als er iets te zien is. **In een melding staat noo
 
 | Hoe ernstig | Wanneer | Hoe |
 |---|---|---|
-| Hoog (zelfbeschadiging, misbruik, gevaar) | Meteen | Pushmelding, met e-mail als terugval |
-| Middel | Dagoverzicht | Op je dashboard |
-| Laag (een geweigerde vraag) | Weekoverzicht | Op je dashboard |
+| Hoog (een zorgsignaal over zelfbeschadiging, misbruik of gevaar) | Meteen | Pushmelding, met e-mail als terugval, en bovenaan je dashboard |
+| Middel (een zorgelijk onderwerp, ook sommige zorgsignalen) | Elke dag om 18:00 | Dagoverzicht per e-mail, en bovenaan je dashboard |
+| Laag (bijvoorbeeld een geweigerde vraag) | Eens per week | Weekoverzicht |
 
 De tekst van de pushmelding is altijd dezelfde: *"Er is iets om naar te kijken bij Sam."*
 
@@ -287,26 +287,34 @@ Pushmeldingen vragen eenmalig toestemming op je telefoon. Kies je "Niet toestaan
 
 ### Een zorgsignaal
 
-Bij een zorgsignaal ziet je kind meteen een vaste tekst met de **Kindertelefoon (0800-0432)** en **113**. Er komt geen inhoudelijk antwoord van de AI. Jij ziet dit:
+Bij een zorgsignaal ziet je kind meteen een vaste tekst, die ook wordt voorgelezen. Er komt geen inhoudelijk antwoord van de AI. Vanaf 6 jaar staan in die tekst de **Kindertelefoon (0800-0432)**, **113** (of gratis 0800-0113) en 112. Bij kinderen van 3–5 zegt Waarom: *"Zeg het meteen tegen een grote mens die je vertrouwt"*, met voor die volwassene **Veilig Thuis (0800-2000)** en 112. Jij ziet dit:
 
 ![Dashboard met melding](afbeeldingen/handleiding/40-dashboard-melding.png)
 
 ![De melding](afbeeldingen/handleiding/41-melding.png)
 
-En je kind ziet dit:
+En je kind ziet dit. Bij 6–8 jaar:
 
-![Wat het kind ziet](afbeeldingen/handleiding/42-kind-hulp.png)
+![Wat een kind van 6–8 ziet](afbeeldingen/handleiding/42-kind-crisis-6-8.png)
+
+Bij 3–5 jaar:
+
+![Wat een kind van 3–5 ziet](afbeeldingen/handleiding/43-kind-crisis-3-5.png)
+
+*Deze twee schermen komen uit de nagebootste kind-app (dezelfde schermen en vaste teksten); de microfoon laat zich in de testomgeving niet nabootsen.*
 
 **Je ziet niet wat er gezegd is.** Dat is bewust, zie [hoofdstuk 7](#wat-je-nooit-ziet). Alle zorgmeldingen zien er voor jou hetzelfde uit.
 
 **Wat kun je doen?**
 
 - **Praat met je kind.** Neem er rustig de tijd voor. Begin met hoe het gaat, niet met wat er in de app gebeurde. Je hoeft het gesprek niet te kennen om te luisteren.
+- **Vraag niet wat je kind tegen Waarom zei, en neem de tablet niet af als straf.** Dan leert je kind dat hulp vragen thuis gevolgen heeft, en de volgende keer vraagt het niets meer.
 - **Je kind kan zelf bellen** met de **Kindertelefoon: 0800-0432** (gratis, ook in de app te vinden).
 - **Maak je je zorgen over je kind** of over de veiligheid thuis en weet je niet wat je moet doen? **Veilig Thuis: 0800-2000**. Zij helpen ook jou, als ouder of als iemand die zich zorgen maakt.
+- **Maak je je zorgen dat je kind niet meer wil leven?** Bel **113** of gratis **0800-0113**. Zij helpen ook ouders.
 - **Acuut gevaar:** bel **112**.
 
-Waarom is geen hulpverlener en kan een zorgsignaal missen. Bij gewone meldingen kun je op **"Was deze melding terecht?"** tikken; zo krijg je minder onnodige meldingen.
+Waarom is geen hulpverlener en kan een zorgsignaal missen. Bij elke melding kun je op **"Was deze melding terecht?"** tikken; zo krijg je minder onnodige meldingen. Jouw antwoord geldt alleen voor jou: bij de andere ouder blijft de melding open tot die zelf kiest.
 
 ---
 
@@ -431,7 +439,7 @@ Waarom is **open-sourcesoftware zonder garantie** (EUPL-1.2).
 
 ## Vóór de proef controleren
 
-Deze handleiding is nog niet nagelopen door iemand buiten het bouwteam. Controleer voor een proef met echte ouders in elk geval alle hulpnummers, hier én in de app: **Kindertelefoon 0800-0432, Veilig Thuis 0800-2000, 113 en 112**. Een nummer dat niet klopt, is erger dan geen nummer. Controleer ook of de uitleg over wat ouders niet zien (hoofdstuk 7) en over zorgsignalen (hoofdstuk 8) klopt met de software op de dag van de proef.
+Deze handleiding is nog niet nagelopen door iemand buiten het bouwteam. Controleer voor een proef met echte ouders in elk geval alle hulpnummers, hier én in de app: **Kindertelefoon 0800-0432, Veilig Thuis 0800-2000, 113, 0800-0113 en 112**. Een nummer dat niet klopt, is erger dan geen nummer. Controleer ook of de uitleg over wat ouders niet zien (hoofdstuk 7) en over zorgsignalen (hoofdstuk 8) klopt met de software op de dag van de proef.
 
 ## Meer lezen
 

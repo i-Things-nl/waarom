@@ -172,8 +172,19 @@ test('handleiding: alle schermen', async ({ browser }) => {
   await p.getByTestId('banner-melding').click();
   await expect(p.getByTestId('scherm-melding')).toBeVisible();
   await foto(p, '41-melding');
-  await t.reload();
-  await foto(t, '42-kind-hulp');
+  // Het crisisscherm van het kind, per leeftijd. Het komt uit de nagebootste kind-app (dezelfde schermen en vaste
+  // teksten als de echte); de microfoon laat zich hier niet nabootsen.
+  for (const [leeftijd, naam] of [['6-8', '42-kind-crisis-6-8'], ['3-5', '43-kind-crisis-3-5']] as const) {
+    const k = await tabletCtx.newPage();
+    await k.goto(`/kind/?intro=over&nep=crisis&leeftijd=${leeftijd}&zin=60&pauze=30&denk=150`);
+    await expect(k.getByTestId('scherm-start')).toBeVisible();
+    await k.getByTestId('mic-knop').click();
+    await k.getByTestId('mic-knop').click();
+    await k.getByTestId('ja').click();
+    await expect(k.getByTestId('scherm-crisis')).toBeVisible();
+    await foto(k, naam);
+    await k.close();
+  }
 
   await ctx.close();
   await tabletCtx.close();
