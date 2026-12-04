@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 // QA M4 in Docker (QA_DOCKER=1): ouderreis tegen de container op poort 18097.
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';

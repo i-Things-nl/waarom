@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 // QA (dev-qa) M4: de ouderreis tegen de echte server (apart proces, nep-AI, push/mail naar bestand), alles via fetch.
 // Onafhankelijk van de bouwer. Vereist `npm run build`.
 import { spawn, type ChildProcess } from 'node:child_process';

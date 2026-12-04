@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 /// <reference lib="dom" />
 // QA M4: ouderdashboard op de telefoon tegen de echte m4-server: zichtbaarheid per leeftijd in de UI,
 // kind deelt/niet deelt, verzorger ziet geen inhoud, melding-scherm zonder inhoud, geen paginafouten.
