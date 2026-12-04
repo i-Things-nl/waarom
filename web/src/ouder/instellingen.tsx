@@ -87,6 +87,14 @@ export function Instellingen(p: { api: OuderApi; gezinNaam: string; rol: Rol; on
       </section>
       )}
 
+      {p.rol === 'beheerder' && (
+        <section class="kaart" data-testid="backup">
+          <h2>Back-up</h2>
+          <span class="klein">Waarom maakt elke dag een versleutelde kopie van je gegevens op de map die je koos. Hier zie je of dat lukt, kies je een andere map of maak je nu een back-up.</span>
+          <a class="knop" style={{ alignSelf: 'flex-start', textDecoration: 'none' }} href="/wizard/?alleenbackup=1" data-testid="backup-open">Back-up beheren</a>
+        </section>
+      )}
+
       <section class="kaart" data-testid="gegevens">
         <h2>Jouw gegevens</h2>
         <span class="klein">Privacyverklaring (versie {PRIVACY_VERSIE}):</span>

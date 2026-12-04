@@ -5,7 +5,7 @@
  */
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { hashToken, nieuwToken } from './auth/tokens.js';
+import { hashToken, nieuweInstallatiecode } from './auth/tokens.js';
 import type { Modus } from './config.js';
 import type { Logger } from './logger.js';
 import type { Opslag } from './opslag/index.js';
@@ -22,6 +22,10 @@ import { maakBezorger } from './meldingen/bezorging.js';
 import { maakSmtpMailer } from './meldingen/smtp.js';
 import { maakWebPush, zorgVoorVapid } from './meldingen/web-push.js';
 import { planTaken } from './taken/nacht.js';
+import { backupTik, backupWacht } from './thuis/backup-taak.js';
+import { leesInstallatie, maakHttps } from './thuis/installatie.js';
+import { maakTailscale } from './thuis/tailscale.js';
+import { bewaakNetwerk } from './thuis/netwerk.js';
 import { maakStemmen } from './spraak/piper.js';
 import { maakLogger, type LogVelden } from './logger.js';
 import { openSqliteOpslag } from './opslag/index.js';
@@ -63,12 +67,53 @@ function start(): void {
   if (!mail) logger.waarschuwing('geen SMTP ingesteld: geen e-mail bij meldingen (wel push en dashboard)', {});
   // Testhaak (e2e): pushberichten naar een bestand in plaats van naar een pushdienst.
   const push = process.env['WAAROM_E2E_PUSH_LOG'] && config.nepAi ? maakBestandPush(process.env['WAAROM_E2E_PUSH_LOG'], vapid.publicKey) : maakWebPush(vapid, config.pushContact);
-  const bezorger = maakBezorger({ opslag, logger, origin: config.origin, nu: () => new Date(), push, pushDiensten: config.pushDiensten, ...(mail ? { mail } : {}) });
-  const taken = planTaken({ opslag, logger, tijdzone: config.tijdzone, nu: () => new Date(), serversleutel, bezorger, tegoedLaag: (id) => productie.tegoedLaag(id) });
+  // M5: Thuis met Tailscale. Het veilige adres (de origin) maakt de wizard; tot dan localhost.
+  const thuis = config.modus === 'thuis';
+  let origin = config.origin;
+  const vastAdres = config.tailscale ? leesInstallatie(config.dataMap).adres : null;
+  if (vastAdres) origin = vastAdres;
+  const bezorger = maakBezorger({ opslag, logger, origin: () => origin, nu: () => new Date(), push, pushDiensten: config.pushDiensten, ...(mail ? { mail } : {}) });
+  const taken = planTaken({
+    opslag,
+    logger,
+    tijdzone: config.tijdzone,
+    nu: () => new Date(),
+    serversleutel,
+    bezorger,
+    tegoedLaag: (id) => productie.tegoedLaag(id),
+    ...(thuis
+      ? {
+          backup: async () => {
+            backupTik({ opslag, dataMap: config.dataMap, serversleutel, nu: () => new Date(), tijdzone: config.tijdzone, logger });
+            await backupWacht({ opslag, dataMap: config.dataMap, bezorger, nu: () => new Date(), logger });
+          },
+        }
+      : {}),
+  });
   void taken.tik();
 
-  const app = maakApp({
-    config,
+  const { tekst: installatiecodeTekst, ...code } = installatie(config.modus, config.dataMap, opslag, logger);
+  // Het app-object hangt aan de origin (CSRF, WebAuthn, cookies): wordt het adres vastgesteld, dan
+  // bouwen we de app opnieuw. Wat in het geheugen stond (open passkey-uitdagingen, remmen) begint dan
+  // opnieuw; dat gebeurt alleen tijdens de installatie.
+  const https = config.tailscale
+    ? maakHttps({
+        tailscale: maakTailscale({ socket: config.tailscale.socket, serveMap: config.tailscale.serveMap, poort: config.poort }),
+        dataMap: config.dataMap,
+        logger,
+        opAdres: (adres) => {
+          origin = adres;
+          app = bouw();
+        },
+      })
+    : undefined;
+  if (config.tailscale) {
+    logger.info('Tailscale-modus: het LAN krijgt alleen de wizard tot de installatie klaar is', {});
+    // QA-B1: na een herstart van de tailscale-container zit de server in een dood netwerk; dan stoppen.
+    bewaakNetwerk({ logger, stop: (code) => process.exit(code) });
+  }
+  const bouw = () => maakApp({
+    config: { ...config, origin },
     logger,
     opslag,
     serversleutel,
@@ -78,10 +123,21 @@ function start(): void {
     aiSleutel: (id) => productie.sleutel(id),
     // Testhaak (e2e): de code-wissel van "AI koppelen" zonder echte OpenRouter.
     ...(nep ? { openRouterFetch: nepOpenRouterFetch } : {}),
-    ...installatie(config.modus, config.dataMap, opslag, logger),
+    ...code,
+    ...(thuis
+      ? {
+          thuis: {
+            dataMap: config.dataMap,
+            backupPaden: config.backupPaden,
+            ...(https ? { https } : {}),
+            ...(installatiecodeTekst ? { installatiecodeTekst } : {}),
+          },
+        }
+      : {}),
   });
+  let app = bouw();
 
-  const server = serve({ fetch: app.fetch, port: config.poort, hostname: config.host }, (adres) => {
+  const server = serve({ fetch: (req, env) => app.fetch(req, env), port: config.poort, hostname: config.host }, (adres) => {
     logger.info('Waarom gestart', { versie: VERSIE, modus: config.modus, poort: adres.port });
   });
 
@@ -106,13 +162,15 @@ function start(): void {
 function installatie(modus: Modus, dataMap: string, opslag: Opslag, logger: Logger) {
   if (modus !== 'thuis' || opslag.gezinnen.aantal() > 0) return {};
   const pad = join(dataMap, 'installatiecode');
-  if (!existsSync(pad)) writeFileSync(pad, `${nieuwToken()}\n`, { mode: 0o600 });
+  if (!existsSync(pad)) writeFileSync(pad, `${nieuweInstallatiecode()}\n`, { mode: 0o600 });
   logger.info('installatiecode klaar voor de eerste ouder', { bestand: pad });
   return {
     installatiecode: {
       hash: () => (existsSync(pad) ? hashToken(readFileSync(pad, 'utf8').trim()) : undefined),
       gebruikt: () => rmSync(pad, { force: true }),
     },
+    /** De code zelf, voor de wizard op het LAN (Tailscale-modus); nooit in een log. */
+    tekst: () => (existsSync(pad) && opslag.gezinnen.aantal() === 0 ? readFileSync(pad, 'utf8').trim() : undefined),
   };
 }
 

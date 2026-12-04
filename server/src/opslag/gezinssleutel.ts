@@ -50,3 +50,16 @@ export function gezinssleutelLeesbaar(g: GezinOpslag, serversleutel: Uint8Array)
   }
   return false;
 }
+
+/** Voor het testen van een back-up (M5): is deze ingepakte gezinssleutel met deze serversleutel te openen? */
+export function gezinssleutelBlobLeesbaar(blob: Uint8Array, gezinId: string, serversleutel: Uint8Array): boolean {
+  for (const [sleutel, ctx] of [[subsleutel(serversleutel), context(gezinId)], [serversleutel, oudeContext(gezinId)]] as const) {
+    try {
+      ontsleutel(sleutel, blob, ctx);
+      return true;
+    } catch {
+      /* volgende vorm */
+    }
+  }
+  return false;
+}

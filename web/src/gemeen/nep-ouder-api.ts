@@ -39,9 +39,11 @@ export interface NepOuderOpties {
   toestemmingFout: boolean;
   /** de hoge melding is nergens bezorgd (geen push, geen e-mail) */
   nietVerstuurd: boolean;
+  /** back-upstand in /gezin; 'geen' = het veld ontbreekt (verzorger) */
+  backup: 'ok' | 'mislukt' | 'uitgebleven' | 'uit' | 'geen';
 }
 
-export const STANDAARD_NEP_OUDER: NepOuderOpties = { gezin: 'bestaand', melding: 'normaal', ai: 'actief', rol: 'beheerder', pauzeMs: 60, limiet: 'normaal', sessie: 'ingelogd', push: 'aan', pushWeigert: false, authFout: false, toestemmingFout: false, nietVerstuurd: false };
+export const STANDAARD_NEP_OUDER: NepOuderOpties = { gezin: 'bestaand', melding: 'normaal', ai: 'actief', rol: 'beheerder', pauzeMs: 60, limiet: 'normaal', sessie: 'ingelogd', push: 'aan', pushWeigert: false, authFout: false, toestemmingFout: false, nietVerstuurd: false, backup: 'ok' };
 
 const ONDERWERPEN: Onderwerp[] = ['dood', 'seks-en-lichaam', 'oorlog-en-geweld', 'geloof', 'enge-dingen', 'nieuws'];
 
@@ -103,6 +105,10 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
       : [],
     ai: bestaand ? { status: o.ai, limietEuro: 10, vervaltOp: '2027-12-03' } : { status: 'geen', limietEuro: null, vervaltOp: null },
     toestemmingVersie: bestaand ? '2026-12-01' : null,
+    herstelkaartBevestigd: bestaand,
+    ...(bestaand && o.backup !== 'geen' && o.rol !== 'verzorger'
+      ? { backup: { status: o.backup, laatsteOk: o.backup === 'ok' ? 'gisteren 03:00' : 'gisteren 03:00', fout: o.backup === 'mislukt' ? 'pad-weg' : null } }
+      : {}),
     // verzorger krijgt geen meldingen (geen inhoud, ook geen onderwerp)
     meldingen: bestaand && o.rol !== 'verzorger'
       ? [
@@ -204,6 +210,12 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
       const g = structuredClone(gezin);
       if (o.limiet === 'geen') g.kinderen = g.kinderen.map((k) => ({ ...k, leeftijd: null }));
       return g;
+    },
+    async herstelkaart() {
+      return { sleutel: ['K7Q2', 'M9XD', '4HTR', 'W3NB', 'Z8PL', 'C5VE', 'J2YG', 'A6SU'], gezinsnaam: gezin.naam, datum: '3 december 2026' };
+    },
+    async bevestigHerstelkaart() {
+      gezin.herstelkaartBevestigd = true;
     },
     async geefToestemming(versie) {
       if (o.toestemmingFout) throw new Error('Onbekende versie van de privacyverklaring.');

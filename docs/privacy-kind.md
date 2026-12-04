@@ -44,7 +44,7 @@ Soms krijgt een ouder een bericht dat er iets is om naar te kijken. Er staat dan
 
 **Als je 3, 4 of 5 bent:** je gesprekken gaan na een tijd vanzelf weg.
 
-**Als je 6 of ouder bent:** ja. Kies **"Wis mijn gesprekken"**. Wat je wist is weg. Je ouders zien alleen *dat* je hebt gewist, niet wat erin stond.
+**Als je 6 of ouder bent:** ja. Kies **"Wis mijn gesprekken"**. Wat je wist is weg uit Waarom. Een reservekopie kan het nog twee weken bewaren. Je ouders zien alleen *dat* je hebt gewist, niet wat erin stond.
 
 ## Wat als ik het niet snap?
 

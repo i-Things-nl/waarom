@@ -4,7 +4,8 @@ import { useEffect, useState } from 'preact/hooks';
 import type { Leeftijdsgroep } from '../gemeen/api.ts';
 import type { NieuwKind, OuderApi } from '../gemeen/ouder-api.ts';
 import { aanbevolenVragenPerDag, vragenPerDagTekst } from '../gemeen/ouder-regels.ts';
-import { Bovenrij, Keuzes, QrPlaceholder, Radios, Voortgang } from './onderdelen.tsx';
+import { Bovenrij, Keuzes, Radios, Voortgang } from './onderdelen.tsx';
+import { KoppelBlok } from './koppelblok.tsx';
 
 export { PRIVACY_VERSIE };
 
@@ -306,55 +307,31 @@ export function Onboarding(p: OnbProps): JSX.Element {
 }
 
 function TabletKoppelen(p: OnbProps & { kop: JSX.Element }): JSX.Element {
-  const [code, zetCode] = useState<{ code: string; verlooptOpMs: number } | null>(null);
+  const [kindId, zetKindId] = useState<string | null>(null);
   const [apparaat, zetApparaat] = useState<string | null>(null);
-  const [rest, zetRest] = useState(300);
 
   useEffect(() => {
     let leeft = true;
-    void (async () => {
-      const nieuw = await p.api.maakKind(p.concept);
-      const c = await p.api.koppelCode(nieuw.id);
-      if (!leeft) return;
-      zetCode(c);
-      const a = await p.api.wachtOpTablet(nieuw.id);
-      if (leeft) zetApparaat(a.apparaat);
-    })();
+    void p.api.maakKind(p.concept).then((nieuw) => { if (leeft) zetKindId(nieuw.id); });
     return () => {
       leeft = false;
     };
     // bewust één keer per bezoek aan deze stap
   }, []);
 
-  useEffect(() => {
-    if (!code) return;
-    const t = setInterval(() => zetRest(Math.max(0, Math.round((code.verlooptOpMs - Date.now()) / 1000))), 1000);
-    zetRest(Math.max(0, Math.round((code.verlooptOpMs - Date.now()) / 1000)));
-    return () => clearInterval(t);
-  }, [code]);
-
-  const mm = `${Math.floor(rest / 60)}:${String(rest % 60).padStart(2, '0')}`;
   return (
     <div class="telefoon" data-testid="onb-5">
       {p.kop}
       <h1>Koppel de tablet</h1>
-      <p class="uitleg">Open Waarom op de tablet en scan deze code. Hij werkt 5 minuten en maar één keer.</p>
-      {code && !apparaat && (
-        <>
-          <QrPlaceholder code={code.code} />
-          <span class="code" data-testid="koppelcode">{code.code}</span>
-          {/* Resterende tijd staat alleen op het ouderscherm; het kind ziet nooit een afteller. */}
-          <span class="klein" style={{ textAlign: 'center' }} data-testid="resttijd">Nog {mm}</span>
-        </>
-      )}
-      {apparaat && (
-        <div class="kaart" role="status" data-testid="gekoppeld">
-          <b>Gekoppeld: {apparaat}.</b>
-          <span class="uitleg">Dit is de koppeling van {p.concept.bijnaam.trim()}. Je kunt apparaten later intrekken op het dashboard.</span>
-        </div>
-      )}
-      <div style={{ marginTop: 'auto' }}>
+      {kindId && <KoppelBlok api={p.api} kindId={kindId} naam={p.concept.bijnaam.trim()} onGekoppeld={zetApparaat} />}
+      <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: '8px' }}>
         <button type="button" class="hoofdknop" disabled={!apparaat} data-testid="onb-klaar" onClick={p.klaar}>Klaar</button>
+        {!apparaat && (
+          <>
+            <button type="button" class="knop" data-testid="onb-later" onClick={p.klaar}>Later koppelen</button>
+            <span class="klein" style={{ textAlign: 'center' }}>Geen tablet bij de hand? Je koppelt hem later op het dashboard, bij Apparaten. Tot dan kan {p.concept.bijnaam.trim()} nog niets vragen.</span>
+          </>
+        )}
       </div>
     </div>
   );

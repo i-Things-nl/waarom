@@ -2,6 +2,7 @@ import { render } from 'preact';
 import type { NepOuderOpties } from '../gemeen/nep-ouder-api.ts';
 import { maakServerOuderApi, verwerkAiTerugkeer } from '../gemeen/server-ouder-api.ts';
 import { OuderApp } from './OuderApp.tsx';
+import { WizardTerug } from './wizard-terug.tsx';
 import { Toegang } from './toegang.tsx';
 import './ouder.css';
 
@@ -11,10 +12,11 @@ import './ouder.css';
 //   ?limiet=geen  geen daglimiet, geen maandmaximum en alleen de leeftijdsgroep
 //   ?rol=beheerder|ouder|verzorger   ?ai=weg|laag-tegoed|geen                 ?pauze=0  geen vertraging in het proefgesprek
 //   ?sessie=uit|installatie   ?push=uit|geweigerd|niet-mogelijk   ?pushweigert=1   ?authfout=1
+//   ?backup=mislukt|uitgebleven|uit|geen  back-upstand in het gezin
 //   ?koppelfout=1  melding "Koppelen is niet gelukt" op de AI-uitleg   ?nep  nep zonder verdere opties
 // OpenRouter komt na "AI koppelen" terug met ?code=…&state=…: dat is géén nep-parameter.
 const q = new URLSearchParams(location.search);
-const NEP_PARAMS = ['nep', 'gezin', 'melding', 'ai', 'rol', 'limiet', 'pauze', 'koppelfout', 'sessie', 'push', 'pushweigert', 'authfout', 'toestemmingfout', 'nietverstuurd'];
+const NEP_PARAMS = ['nep', 'gezin', 'melding', 'ai', 'rol', 'limiet', 'pauze', 'koppelfout', 'sessie', 'push', 'pushweigert', 'authfout', 'toestemmingfout', 'nietverstuurd', 'backup'];
 const metNep = __NEP__ && NEP_PARAMS.some((p) => q.has(p));
 
 async function nepApi() {
@@ -35,6 +37,8 @@ async function nepApi() {
   if (q.get('authfout') === '1') opties.authFout = true;
 if (q.get('toestemmingfout') === '1') opties.toestemmingFout = true;
 if (q.get('nietverstuurd') === '1') opties.nietVerstuurd = true;
+  const backup = q.get('backup');
+  if (backup === 'ok' || backup === 'mislukt' || backup === 'uitgebleven' || backup === 'uit' || backup === 'geen') opties.backup = backup;
   const pauze = Number(q.get('pauze'));
   if (q.has('pauze') && Number.isFinite(pauze)) opties.pauzeMs = pauze;
   return maakNepOuderApi(opties);
@@ -44,6 +48,6 @@ async function start() {
   const koppelFout = metNep ? q.get('koppelfout') === '1' : await verwerkAiTerugkeer();
   const api = metNep ? await nepApi() : maakServerOuderApi();
   const wortel = document.getElementById('app');
-  if (wortel) render(<Toegang api={api}><OuderApp api={api} {...(koppelFout ? { koppelFout: true } : {})} /></Toegang>, wortel);
+  if (wortel) render(<Toegang api={api}>{!metNep && <WizardTerug api={api} />}<OuderApp api={api} {...(koppelFout ? { koppelFout: true } : {})} /></Toegang>, wortel);
 }
 void start();

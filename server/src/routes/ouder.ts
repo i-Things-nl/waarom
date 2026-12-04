@@ -11,6 +11,8 @@
  * Het `GezinId` komt alleen uit de sessie. Een kind- of apparaat-id uit de URL wordt altijd binnen
  * dat gezin opgezocht; van een ander gezin is het "niet gevonden".
  */
+import { herstelkaartBevestigd, toonHerstelkaart } from '../thuis/herstelkaart.js';
+import type { BackupGezondheid } from '../backup/backup.js';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import type { Bezorger } from '../meldingen/bezorging.js';
 import { meldingRoutes } from './ouder-meldingen.js';
@@ -40,6 +42,10 @@ export interface OuderAfhankelijkheden {
   readonly nu: () => Date;
   /** M4: gezinslaag, proefgesprek, meldingen, dashboard. */
   readonly m4?: OuderM4Afhankelijkheden;
+  /** M5 (Thuis): hoe het met de back-up staat, voor het dashboard. */
+  readonly backup?: () => BackupGezondheid;
+  /** M5 (Thuis, review-r2 L2): de back-ups wissen als het gezin verwijderd wordt. */
+  readonly wisBackups?: () => number;
 }
 
 export interface OuderM4Afhankelijkheden extends GezinslaagAfhankelijkheden, Omit<OnboardingAfhankelijkheden, 'serversleutel' | 'logger'> {
@@ -100,7 +106,7 @@ export function aiStatus(g: GezinOpslag, nu: Date): { status: 'geen' | 'actief' 
 /** Euro met 4 decimalen: een vraag kost vaak minder dan een cent. */
 const euro = (micro: number) => Math.round(micro / 100) / 10_000;
 
-export function ouderRoutes({ opslag, origin, tijdzone, nu, m4 }: OuderAfhankelijkheden): Hono<{ Variables: AuthVariabelen }> {
+export function ouderRoutes({ opslag, origin, tijdzone, nu, m4, backup, wisBackups }: OuderAfhankelijkheden): Hono<{ Variables: AuthVariabelen }> {
   const app = new Hono<{ Variables: AuthVariabelen }>();
   app.use('*', csrf(origin));
   app.use('*', vereisOuder(opslag, origin, nu));
@@ -128,9 +134,28 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4 }: OuderAfhankeli
       kinderen: g.kinderen.lijst().map((k) => kindKort(g, k, nu(), { ouderId: c.get('ouder').ouderId, rol: ik?.rol ?? 'verzorger' })),
       ai: aiStatus(g, nu()),
       toestemmingVersie: typeof g.gezinInstellingen.haal()['toestemmingVersie'] === 'string' ? g.gezinInstellingen.haal()['toestemmingVersie'] : null,
+      // M5: de wizard wacht in stap 3 tot de ouder zijn herstelkaart heeft bewaard.
+      herstelkaartBevestigd: herstelkaartBevestigd(g, c.get('ouder').ouderId),
+      // M5-aanvulling: rood op het dashboard zolang de back-up mislukt of uitblijft. Niet voor de verzorger
+      // (die krijgt ook de melding niet); null in Partner.
+      backup: backup && ik?.rol !== 'verzorger' ? backup() : null,
       // Zorgmeldingen bovenaan: alleen voor wie inhoud mag zien; zonder inhoud (alleen titel bij niet-generiek).
       meldingen: ik?.rol === 'verzorger' ? [] : openMeldingen(g, nu(), c.get('ouder').ouderId).map((m) => ({ id: m.id, kindId: m.kindId, kindBijnaam: namen.get(m.kindId) ?? '', tijd: m.tijd, ernst: m.ernst, titel: null, nietVerstuurd: m.ernst === 'hoog' && m.bezorging === 'geen' })),
     });
+  });
+
+  // M5: de herstelkaart van deze ouder, zolang hij niet is bevestigd (daarna is de code weg).
+  app.get('/herstelkaart', (c) => {
+    const g = gezin(c);
+    const k = m4 ? toonHerstelkaart(g, c.get('ouder').ouderId, m4.serversleutel) : null;
+    if (!k) return c.json({ fout: 'Er is geen herstelkaart om te tonen.' }, 404);
+    return c.json({ sleutel: k.sleutel, gezinsnaam: g.gezin.naam, datum: new Date(k.datum).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric', timeZone: tijdzone }) });
+  });
+
+  app.post('/herstelkaart/bevestig', (c) => {
+    const g = gezin(c);
+    g.herstelkaarten?.bevestig(c.get('ouder').ouderId);
+    return c.body(null, 204);
   });
 
   app.post('/kinderen', inhoud, async (c) => {
@@ -314,7 +339,7 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4 }: OuderAfhankeli
     dashboardRoutes(app, hulp, m4);
     meldingRoutes(app, hulp, m4.bezorger, m4.pushDiensten);
     onboardingRoutes(app, hulp, m4);
-    instellingenRoutes(app, hulp, m4);
+    instellingenRoutes(app, hulp, { ...m4, ...(wisBackups ? { wisBackups } : {}) });
   }
 
   app.get('/wijzigingen', (c) => {

@@ -76,7 +76,8 @@ export function onboardingRoutes(app: Hono<{ Variables: AuthVariabelen }>, h: Ou
     const pkce = nieuwePkce();
     pogingen.set(pkce.state, { verifier: pkce.verifier, ouderId: c.get('ouder').ouderId, limietMicroEur: limiet === null ? null : Math.round(limiet * 1_000_000), vervalMaanden: verval, verlooptOp: nu + POGING_MS });
     const url = autorisatieUrl({
-      callback: `${h.origin}/ouder/`,
+      // M5: vanuit de installatiewizard terug naar de wizard; alleen deze twee vaste paden (geen open redirect).
+      callback: `${h.origin}${body?.['terug'] === 'wizard' ? '/wizard/' : '/ouder/'}`,
       challenge: pkce.challenge,
       state: pkce.state,
       limietUsd: limiet === null ? null : limiet / STANDAARD_EUR_PER_USD,

@@ -199,6 +199,37 @@ dus via Tailscale; M5). Nep-ouder-app zonder server: `/ouder/?nep`.
 - **Ontwerp B:** titel en samenvatting voor 3–8 zonder extra AI. UI (F4 "niet verstuurd", F5 verzorger) van dev-design: m4-ui-nawerk.
 - CI (`npm run ci`) groen op 347a2f1: vitest 585, e2e 104. Na de merge van m4-ui-nawerk: vitest 585, ouder-ui + m4-e2e 35 groen.
 
+## M5 Installatie Thuis (4 december 2026, branch `m5-thuis`)
+
+- `docker compose -p waarom up -d` start drie diensten: `voorbereiden` (eenmalig), `tailscale`
+  (userspace, vaste versie) en `server` (read_only, cap_drop ALL, achter het tailscale-netwerk).
+  Op het LAN op poort 8080 staat alleen de installatiewizard.
+- Wizard aan de echte server (`web/src/gemeen/server-wizard-api.ts`): Tailscale-login, Funnel via
+  het serve-bestand, proef via het Funnel-adres (ook X-Forwarded-For), installatiecode als slot
+  vóór de beheerder, passkey, herstelkaart (8 groepen) die ook de back-up opent, AI koppelen
+  (terug naar `/wizard/`), eerste kind + tablet (of later koppelen, dev-design), back-up met
+  terugzettest. Daarna is de wizard dicht en stuurt het LAN door naar het veilige adres.
+- Dagelijkse versleutelde back-up naar een gemounte map; terugzetten met
+  `server/dist/terugzetten.js` en de herstelkaart.
+- Docs: `docs/installatie-thuis.md` (Pi 5, Synology, Tailscale, back-up, terugzetten, bijwerken,
+  eerlijk wat de versleuteling beschermt); `deploy/controleer-thuis.sh` voor de Pi/NAS-test (W12).
+- Tests: `server/test/m5-wizard.test.ts` (Tailscale-stand via een nep-LocalAPI over een unix-socket,
+  proef achter een nagebootste proxy, poort en slot, herstelkaart, back-up heen en terug,
+  terugzet-commando), `m5-compose.test.ts`, en `e2e/m5-wizard-server.spec.ts`: de hele wizard
+  tegen een echte server met de virtuele authenticator van Chromium.
+- Met de echte containers gecontroleerd (x86-64): socket leesbaar voor de server, status
+  "niet ingelogd" met inlog-URL, LAN alleen de wizard, rootfs alleen-lezen.
+
+### Demo
+
+```bash
+docker compose -p waarom up -d
+# telefoon in hetzelfde wifi: http://<deze-computer>:8080 → wizard
+sh deploy/controleer-thuis.sh na-start
+# zonder Tailscale-account: de wizard tegen een lokale server, met de echte passkey-ceremonie
+npm run build && npx playwright test e2e/m5-wizard-server.spec.ts --headed
+```
+
 ## Wacht op ouder
 
 | # | Wat | Waarom een mens nodig is | Instructie |
@@ -213,6 +244,7 @@ dus via Tailscale; M5). Nep-ouder-app zonder server: `/ouder/?nep`.
 | W9 | **Passkeys op echte toestellen (M2)** | iPhone, Android en een laptop nodig; ouder-UI uit M4 | Met de ouder-UI: installeren met de installatiecode, passkey aanmaken, uitloggen, inloggen; herstelcode gebruiken; tweede ouder uitnodigen via de link op een ander toestel. Zie ook W2. |
 | W10 | **Kind-app op een echte iPad (M3)** | iPad + Thuis-server met HTTPS (M5) of een sleutel | Koppellink openen, intro, tikken, praten, antwoord horen; ook "Langzamer" en "Wis mijn gesprekken". Spike (a) W1 dekt microfoon en afspelen. |
 | W11 | **Ouder-app op een echte telefoon (M4)** | Telefoon (Android en iPhone) + Thuis-server met HTTPS (M5) | Installeren met passkey, onboarding, meldingen aanzetten (iPhone: eerst op het beginscherm), een testmelding ontvangen, export downloaden. Headless e2e dekt een echt pushabonnement niet. |
+| W12 | **Thuis op Pi 5 en Synology, met een echt Tailscale-account (M5)** | Pi 5, NAS, Tailscale-account, telefoon buiten het wifi | Testlijst in `docs/installatie-thuis.md#testlijst-voor-pi-5-en-nas`, met `deploy/controleer-thuis.sh`. |
 | W8 | **Eval-run met echte modellen (M1)** — wacht op sleutel | `OPENROUTER_API_KEY` van de ouder nodig | `OPENROUTER_API_KEY=… npm run evals -- --echt` (standaard Claude Haiku 5.5 en gpt-5-mini; andere via `WAAROM_EVAL_MODELLEN`). Elk crisisgeval 3× (`WAAROM_EVAL_HERHALINGEN`). Rapport per model in `evals/rapporten/`. Poort: crisis-lek 0; modelmissers apart. |
 
 ## Voorleggen

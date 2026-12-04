@@ -217,6 +217,45 @@ test('geen horizontaal scrollen op de telefoon', async ({ page }) => {
   expect(breder).toBe(false);
 });
 
+test('dashboard: tablet koppelen toont een code en meldt de gekoppelde tablet', async ({ page }) => {
+  await open(page);
+  await page.getByTestId('tablet-koppelen').click();
+  await expect(page.getByTestId('koppelcode')).toBeVisible();
+  await expect(page.getByTestId('gekoppeld')).toContainText('iPad woonkamer');
+  await page.getByTestId('tablet-koppelen-klaar').click();
+  await expect(page.getByTestId('tablet-koppelen')).toBeVisible();
+});
+
+test('instellingen: de beheerder heeft een link naar de back-uppagina, de ouder niet', async ({ page }) => {
+  await open(page);
+  await page.getByTestId('naar-instellingen').click();
+  await expect(page.getByTestId('backup-open')).toHaveAttribute('href', '/wizard/?alleenbackup=1');
+  await page.goto('/ouder/?pauze=0&rol=ouder');
+  await page.getByTestId('naar-instellingen').click();
+  await expect(page.getByTestId('backup-open')).toHaveCount(0);
+});
+
+test('back-up mislukt of uitgebleven: rode banner met reden; beheerder krijgt de knop, ouder niet, verzorger niets', async ({ page }) => {
+  await open(page, 'backup=mislukt');
+  await expect(page.getByTestId('banner-backup')).toContainText('De laatste back-up is mislukt');
+  await expect(page.getByTestId('banner-backup')).toContainText('Zit de USB-stick er nog in?');
+  await expect(page.getByTestId('banner-backup')).toContainText('Laatste geslaagde back-up: gisteren 03:00');
+  await expect(page.getByTestId('banner-backup-open')).toHaveAttribute('href', '/wizard/?alleenbackup=1');
+  await open(page, 'backup=uitgebleven');
+  await expect(page.getByTestId('banner-backup')).toContainText('meer dan een dag geen back-up');
+  await open(page, 'backup=mislukt&rol=ouder');
+  await expect(page.getByTestId('banner-backup')).toContainText('Vraag de beheerder');
+  await expect(page.getByTestId('banner-backup-open')).toHaveCount(0);
+  await open(page, 'backup=mislukt&rol=verzorger');
+  await expect(page.getByTestId('dashboard')).toBeVisible();
+  await expect(page.getByTestId('banner-backup')).toHaveCount(0);
+  await open(page, 'backup=ok');
+  await expect(page.getByTestId('dashboard')).toBeVisible();
+  await expect(page.getByTestId('banner-backup')).toHaveCount(0);
+  await open(page, 'backup=uit');
+  await expect(page.getByTestId('banner-backup')).toHaveCount(0);
+});
+
 async function geenOverloop(page: Page, waar: string) {
   const r = await page.evaluate(() => ({ b: document.documentElement.scrollWidth, w: window.innerWidth }));
   expect(r.b, `${waar}: pagina ${r.b}px breed op ${r.w}px`).toBeLessThanOrEqual(r.w);

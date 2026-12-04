@@ -148,7 +148,7 @@ describe('QA M2 via HTTP', () => {
     const ps = await bb.vraag('POST', '/api/auth/passkey/start', {});
     const pv = await bb.vraag('POST', '/api/auth/passkey/voltooi', { uitdagingId: ps.json['uitdagingId'], antwoord: nieuweSleutel.registreer(ps.json['opties'] as never) });
     expect(pv.status).toBe(200);
-    expect(pv.json['herstelcode']).toMatch(/^[0-9A-Z]{4}(-[0-9A-Z]{4}){4}$/);
+    expect(pv.json['herstelcode']).toMatch(/^[0-9A-Z]{4}(-[0-9A-Z]{4}){7}$/);
     expect((await bb.vraag('GET', '/api/ouder/gezin')).status).toBe(200);
     void b2;
   });

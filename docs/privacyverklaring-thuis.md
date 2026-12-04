@@ -25,13 +25,13 @@ Waarschijnlijk valt het gebruik door een ouder voor het eigen gezin onder de **h
 | Instellingen (tijden, budget, onderwerpen, afspraken) | Op je computer, **niet versleuteld** in de database. Dat geldt ook voor de vrije tekst die je bij de afspraken schrijft | Bestandsrechten: alleen de server zelf kan erbij | gebouwd |
 | Pushabonnementen en je e-mailadres (als je terugval aanzet) | Op je computer, **niet versleuteld** in de database | Bestandsrechten: alleen de server zelf kan erbij | gebouwd |
 | Herstelkaart | **Alleen bij jou** (papier of pdf) | Door jou bewaard | gebouwd |
-| Back-up | Op de USB-stick of NAS-map die je kiest | Versleuteld | **nog niet gebouwd** (volgt) |
+| Back-up | Op de USB-stick of NAS-map die je kiest | Versleuteld (AES-256-GCM); alleen te openen met een herstelkaart | Elke dag één, standaard 14 bewaard |
 
 Op de **tablet** van je kind staat een apparaattoken en wat de browser nodig heeft voor de app. **De AI-sleutel staat nooit op de tablet.**
 
 **Wat de versleuteling wel en niet beschermt.** Ze beschermt tegen iemand die alleen een kopie van het databasebestand heeft, bijvoorbeeld een gestolen schijf of een back-up zonder de gegevensmap. Ze beschermt **niet** tegen iemand die toegang heeft tot de draaiende server of tot de hele gegevensmap: daar staat de serversleutel naast. Houd je computer dus zelf veilig.
 
-**Herstelkaart en gesprekken.** Met je herstelkaart kom je weer in je gezin als je je passkey kwijt bent. Het terugzetten van gesprekken uit een back-up komt pas als de back-up er is. Tot dan zijn gesprekken niet terug te halen als de gegevensmap verloren gaat.
+**Herstelkaart en back-up.** Met je herstelkaart kom je weer in je gezin als je je passkey kwijt bent, en dezelfde kaart opent je back-ups op een nieuwe computer. In elke back-up zit de sleutel van Waarom, ingepakt per herstelkaart van de beheerder en de ouders (**nooit** van een verzorger). Wie een back-up én zo'n kaart heeft, kan alles lezen, ook gesprekken die je kind niet deelde. Bewaar de kaart dus niet bij de USB-stick. De kaart van een ouder die later uit het gezin gaat, blijft de back-ups openen die gemaakt zijn toen hij nog ouder was; nieuwe back-ups niet meer. Een back-up zonder kaart is voor niemand te openen, ook niet voor de makers.
 
 ## 3. Wat er naar buiten gaat
 
@@ -78,15 +78,17 @@ Bij een zorgsignaal krijgt het kind een vaste tekst met de **Kindertelefoon (080
 | Meldingen | 90 dagen | Ja (Instellingen) |
 | Verbruik (zonder inhoud) | 13 maanden | Nee |
 | Inloglink en koppelcodes | Minuten tot dagen; verlopen rijen worden opgeruimd | Nee |
-| Back-ups | Zo lang als je ze bewaart | Ja (volgt met de back-up) |
+| Back-ups | Het aantal dat je kiest (standaard 14 dagen, hooguit 90) | Ja: bij "Gezin verwijderen" gaan ook de back-ups in de gekozen map weg |
 
 Elke nacht wist een opruimtaak wat verlopen is. Wissen betekent dat de gegevens uit de database gaan. Kopieën kunnen daarna nog kort in een logbestand van de database staan tot de volgende opruiming. Je kind kan ook zelf alle eigen gesprekken wissen; jij ziet dan alleen *dat* dat gebeurd is.
+
+**Wissen en back-ups.** Wat gewist is (door je kind, door jou of door de opruimtaak), is weg uit Waarom. In de back-ups van de dagen daarvoor staat het nog, tot die back-ups zijn opgeruimd: standaard na 14 dagen, of zoveel als je koos. Zet je een oudere back-up terug, dan komt wat daarna gewist is dus terug. Bij "Gezin verwijderen" wist Waarom ook de back-ups in de gekozen map; kopieën die je zelf ergens anders zette, ziet Waarom niet.
 
 ## 8. Je rechten
 
 Omdat je zelf beheerder bent, kun je alles zelf: **exporteren** (Instellingen → Jouw gegevens), wijzigen, **wissen** en toestemming **intrekken**. Dat laatste doe je per kind; daarna stopt Waarom voor dat kind. Wil je een klacht indienen over OpenRouter, Tailscale of Apple/Google, dan doe je dat bij hen en bij de Autoriteit Persoonsgegevens.
 
-**Herstelkaart kwijt = gesprekken mogelijk kwijt.** Zonder de herstelkaart kom je zonder passkey niet meer binnen, en zonder back-up kunnen de gesprekken niet worden teruggehaald, ook niet door de makers. Dat heb je vooraf gelezen.
+**Herstelkaart kwijt = gesprekken mogelijk kwijt.** Zonder de herstelkaart kom je zonder passkey niet meer binnen, en een back-up gaat zonder herstelkaart niet open: dan kunnen de gesprekken niet worden teruggehaald, ook niet door de makers. Dat heb je vooraf gelezen.
 
 ## 9. Beveiliging
 
