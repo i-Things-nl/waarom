@@ -43,6 +43,10 @@ export interface NepOuderOpties {
   toestemmingFout: boolean;
   /** de hoge melding is nergens bezorgd (geen push, geen e-mail) */
   nietVerstuurd: boolean;
+  /** Partner-nep: er zijn ongeziene beveiligingsberichten (e-maillink, AI-koppeling gewijzigd) */
+  beveiliging?: boolean;
+  /** Partner-nep: deze ouder heeft geen passkey, dus de e-maillink kan niet uit */
+  zonderPasskey?: boolean;
   /** back-upstand in /gezin; 'geen' = het veld ontbreekt (verzorger) */
   backup: 'ok' | 'mislukt' | 'uitgebleven' | 'uit' | 'geen';
 }
@@ -115,7 +119,12 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
       : {}),
     // M7 (Partner): alleen in de partner-nep; de Thuis-server levert deze velden niet
     ...(o.modus === 'partner'
-      ? { privacyVersieNu: o.privacy === 'nieuw' ? '2027-01-15' : '2026-12-01', gezinId: 'nep-gezin' }
+      ? {
+          privacyVersieNu: o.privacy === 'nieuw' ? '2027-01-15' : '2026-12-01',
+          gezinId: 'nep-gezin',
+          beveiliging: o.beveiliging && o.rol !== 'verzorger' ? [{ soort: 'inloglink' as const, tijd: '2026-12-04T07:55:00.000Z' }, { soort: 'koppeling' as const, tijd: '2026-12-03T20:10:00.000Z' }] : [],
+          inloglink: { aan: true, magUit: !o.zonderPasskey },
+        }
       : {}),
     // verzorger krijgt geen meldingen (geen inhoud, ook geen onderwerp)
     meldingen: bestaand && o.rol !== 'verzorger'
@@ -246,6 +255,13 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
       verval.setMonth(verval.getMonth() + vervalMaanden);
       gezin.ai = { status: 'actief', limietEuro, vervaltOp: verval.toISOString().slice(0, 10) };
       return { ...gezin.ai };
+    },
+    async beveiligingGezien() {
+      gezin.beveiliging = [];
+    },
+    async zetInloglink(aan) {
+      if (!aan && !(gezin.inloglink?.magUit ?? false)) throw new Error('Maak eerst een passkey, anders kom je er niet meer in.');
+      gezin.inloglink = { aan, magUit: gezin.inloglink?.magUit ?? false };
     },
     async trekAiSleutelIn() {
       gezin.ai = { status: 'weg', limietEuro: gezin.ai.limietEuro, vervaltOp: gezin.ai.vervaltOp };

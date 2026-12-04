@@ -424,3 +424,48 @@ test.describe('beheer', () => {
     }
   });
 });
+
+async function loginBekend(page: Page, params: string) {
+  await startPartner(page, `account=bekend&${params}`);
+  await page.getByTestId('heb-account').click();
+  await page.getByTestId('email').fill('ouder@voorbeeld.nl');
+  await page.getByTestId('stuur-link').click();
+  await openLink(page);
+  await page.getByTestId('passkey-later').click();
+  await expect(page.getByTestId('dashboard')).toBeVisible();
+}
+
+test('beveiligingsbanner (r2-B1): e-maillink en gewijzigde AI-koppeling zichtbaar; "Ja, dat was ik" haalt hem weg; intrekken kan vanuit de banner', async ({ page }) => {
+  await loginBekend(page, 'beveiliging=1');
+  const banner = page.getByTestId('banner-beveiliging');
+  await expect(banner).toContainText('Er is ingelogd met een e-maillink');
+  await expect(banner).toContainText('De AI-koppeling is gewijzigd');
+  await page.getByTestId('beveiliging-ja').click();
+  await expect(banner).toHaveCount(0);
+});
+
+test('beveiligingsbanner: "Sleutel intrekken" trekt in en wist de banner', async ({ page }) => {
+  await loginBekend(page, 'beveiliging=1');
+  await page.getByTestId('beveiliging-intrek').click();
+  await expect(page.getByTestId('banner-beveiliging')).toHaveCount(0);
+  await expect(page.getByTestId('dashboard')).toBeVisible();
+  await expect(page.getByTestId('ai-status')).toHaveCount(0);
+});
+
+test('inloggen met een e-maillink: uitzetten kan met een passkey, zonder passkey eerst uitleg (r2-B1)', async ({ page }) => {
+  await loginBekend(page, '');
+  await page.getByTestId('naar-instellingen').click();
+  const vink = page.getByTestId('inloglink-aan');
+  await expect(vink).toBeChecked();
+  await vink.uncheck();
+  await expect(page.getByTestId('inloglink-kaart')).toContainText('staat uit');
+  await vink.check();
+  await expect(page.getByTestId('inloglink-kaart')).toContainText('staat aan');
+});
+
+test('inloggen met een e-maillink zonder passkey: knop uit, uitleg erbij', async ({ page }) => {
+  await loginBekend(page, 'passkey=niet');
+  await page.getByTestId('naar-instellingen').click();
+  await expect(page.getByTestId('inloglink-aan')).toBeDisabled();
+  await expect(page.getByTestId('inloglink-eerst-passkey')).toBeVisible();
+});

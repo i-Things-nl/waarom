@@ -32,6 +32,7 @@ export function Gesprek(p: { api: OuderApi; kind: KindKort; id: string; onTerug:
               <span>{p.kind.bijnaam} ziet in de app dat je dit gesprek hebt gelezen. Zo blijft het eerlijk.</span>
             </div>
           )}
+          {!u.kindZietDit && <div class="slot" data-testid="gesprek-kind-ziet-niet"><Slot /><span>{p.kind.bijnaam} ziet niet dat je dit leest.</span></div>}
           <section class="kaart" data-testid="gesprek-beurten" style={{ gap: '14px' }}>
             {u.beurten.map((b, i) => (
               <div key={i} data-rol={b.rol} data-testid={`beurt-${i}`} style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>

@@ -115,6 +115,22 @@ export function Dashboard(p: {
           {!alleenBudget && <button type="button" data-testid="toestemming-opnieuw" onClick={() => void api.toestemmingKind(kind.id, p.gezin.privacyVersieNu ?? p.gezin.toestemmingVersie ?? '').then(() => p.onGezinVernieuw())}>Opnieuw toestemming geven</button>}
         </div>
       )}
+      {(p.gezin.beveiliging?.length ?? 0) > 0 && (
+        <div class="banner rood" role="alert" data-testid="banner-beveiliging">
+          <Waarschuwing />
+          <span>
+            <strong>Was jij dit?</strong>
+            {p.gezin.beveiliging?.map((b) => (
+              <span key={`${b.soort}-${b.tijd}`} style={{ display: 'block' }} data-testid={`beveiliging-${b.soort}`}>
+                {b.soort === 'inloglink' ? 'Er is ingelogd met een e-maillink' : 'De AI-koppeling is gewijzigd'} · {tijdTekst(b.tijd)}
+              </span>
+            ))}
+            <span style={{ display: 'block' }}>Was jij dit niet? Trek dan de sleutel in en log opnieuw in met je passkey.</span>
+          </span>
+          <button type="button" data-testid="beveiliging-ja" onClick={() => void api.beveiligingGezien().then(() => p.onGezinVernieuw())}>Ja, dat was ik</button>
+          {rol === 'beheerder' && <button type="button" class="gevaar" data-testid="beveiliging-intrek" onClick={() => void api.trekAiSleutelIn().then(() => api.beveiligingGezien()).then(() => p.onGezinVernieuw())}>Sleutel intrekken</button>}
+        </div>
+      )}
       {melding && (
         <a class="banner" href="#melding" data-testid="banner-melding" onClick={(e) => { e.preventDefault(); p.onMelding(melding.id); }}>
           <Waarschuwing />
@@ -169,7 +185,7 @@ export function Dashboard(p: {
             </Kaart>
 
             <Kaart titel="Gesprekken" groot testid="gesprekken">
-              <span class="klein" style={{ marginTop: '-12px' }}>Worden na de bewaartermijn gewist (die stel je in bij Instellingen)</span>
+              <span class="klein" style={{ marginTop: '-12px' }} data-testid="gesprekken-bewaar">{d.overzicht ? `De gesprekken staan versleuteld op de tablet van ${kind.bijnaam}. Hier staat wat in de laatste back-up zit; wist ${kind.bijnaam} gesprekken op de tablet, dan verdwijnen ze hier bij de volgende back-up.` : 'Worden na de bewaartermijn gewist (die stel je in bij Instellingen)'}</span>
               {d.overzicht && <OverzichtStand o={d.overzicht} tablet={kind.bijnaam} />}
               {d.gesprekken.map((g) => {
                 const kanLezen = d.zichtbaarheid !== 'onderwerpen-en-gedeeld' || g.gedeeld;
@@ -229,6 +245,7 @@ export function Dashboard(p: {
                 <div class="balk" role="img" aria-label={`${Math.round((d.kosten.totaalEuro / d.kosten.maxEuro) * 100)} procent van het budget gebruikt`}><div style={{ width: `${Math.min(100, (d.kosten.totaalEuro / d.kosten.maxEuro) * 100)}%` }} /></div>
               )}
               <span class="klein">{d.kosten.perKind.map((k) => `${k.naam} € ${k.euro.toFixed(2).replace('.', ',')}`).join(' · ')}. Betaald via je eigen OpenRouter-account.</span>
+              {!alleenBudget && d.kosten.maxEuro !== null && p.gezin.ai.limietEuro !== null && p.gezin.ai.limietEuro !== d.kosten.maxEuro && <span class="klein" data-testid="kosten-uitleg">€ {d.kosten.maxEuro.toFixed(2).replace('.', ',')} is het budget dat jij {kind.bijnaam} gaf. € {p.gezin.ai.limietEuro} is het maximum voor je hele OpenRouter-account: dat stopt de AI altijd.</span>}
               {ai === 'actief' && <span class="klein goed" data-testid="ai-status">✓ Gekoppeld · maximum € {p.gezin.ai.limietEuro ?? '—'} per maand</span>}
               {rol === 'beheerder' && (
                 <div class="rij">

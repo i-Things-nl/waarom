@@ -37,6 +37,7 @@ async function metNepApi() {
     wisFout: q.get('wisfout') === '1',
     metaLeeg: q.get('meta') === 'leeg',
     bekeken: q.get('bekeken') === '1',
+    partner: q.get('modus') === 'partner',
     deelFout: q.get('deelfout') === '1',
     bekekenFout: q.get('bekekenfout') === '1',
   });
