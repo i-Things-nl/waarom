@@ -179,6 +179,20 @@ for (const f of FORMATEN) {
       await expect(page.getByTestId('wz-stap')).toContainText('stap 3 van 6');
     });
 
+    test('tablet later koppelen: de wizard gaat door en zegt eerlijk dat het kind nog niets kan vragen', async ({ page }) => {
+      await start(page, 'stap=kind');
+      await page.getByTestId('bijnaam').fill('Sam');
+      await page.getByTestId('onb-verder').click();
+      for (const n of [2, 3, 4]) {
+        await expect(page.getByTestId(`onb-${n}`)).toBeVisible();
+        await page.getByTestId('onb-verder').click();
+      }
+      await expect(page.getByTestId('onb-5')).toContainText('Tot dan kan Sam nog niets vragen');
+      await expect(page.getByTestId('onb-later')).toBeVisible();
+      await page.getByTestId('onb-later').click();
+      await expect(page.getByTestId('wz-stap')).toContainText('stap 6 van 6: Back-up');
+    });
+
     test('back-up: pad op dezelfde schijf waarschuwt, back-up maken en de test van terugzetten', async ({ page }) => {
       await start(page, 'stap=backup');
       await expect(page.getByTestId('backup-bewaar')).toBeDisabled();
