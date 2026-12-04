@@ -49,7 +49,7 @@ import { STEMMEN, type Stem, type Stemmen } from '../spraak/piper.js';
 import type { GesprekBeurt } from '../veiligheid/controle.js';
 import { crisisSignaal } from '../veiligheid/lokaal.js';
 import { vasteTekst, verwerkVraag, type ModelVerbruik, type PijplijnAfhankelijkheden, type PijplijnResultaat, type Toegang } from '../veiligheid/pijplijn.js';
-import { GROEP_NAAR_UI } from './ouder.js';
+import { GROEP_NAAR_UI, MAX_TABLETS_PARTNER } from './ouder.js';
 
 /** Na zoveel stilte begint een nieuw gesprek (en dus een nieuwe context voor de AI). */
 export const GESPREK_PAUZE_MS = 30 * 60_000;
@@ -165,6 +165,52 @@ export const ZINNEN_PER_TABLET = 2;
  * antwoord meteen op (spraak-wachtrij.ts); een harde 429 vanaf de derde zin maakte die zin stil. Daarboven 429.
  */
 export const ZINNEN_WACHTEND_PER_TABLET = 12;
+/** Review-r2 M2: zoveel zinnen tegelijk per gezin (over alle tablets); de stem (Piper) is gedeeld met alle gezinnen. */
+export const ZINNEN_PER_GEZIN = 4;
+export const ZINNEN_WACHTEND_PER_GEZIN = 24;
+
+/**
+ * Plekken per sleutel: `max` tegelijk, daarachter tot `maxWacht` in volgorde. `neem` geeft true (plek), of false
+ * (te veel wachtend, of afgebroken). Een vrijgekomen plek gaat direct over op de volgende wachter.
+ */
+export function maakPlekken(max: number, maxWacht: number) {
+  const plekken = new Map<string, { bezig: number; wacht: (() => void)[] }>();
+  return {
+    neem(id: string, signal: AbortSignal): Promise<boolean> {
+      // Al afgebroken vóór we luisteren: 'abort' komt dan nooit meer (review-r2).
+      if (signal.aborted) return Promise.resolve(false);
+      const p = plekken.get(id) ?? { bezig: 0, wacht: [] };
+      plekken.set(id, p);
+      if (p.bezig < max) {
+        p.bezig += 1;
+        return Promise.resolve(true);
+      }
+      if (p.wacht.length >= maxWacht) return Promise.resolve(false);
+      return new Promise((klaar) => {
+        const beurt = () => {
+          signal.removeEventListener('abort', weg);
+          klaar(true); // de plek is al doorgegeven door geef()
+        };
+        const weg = () => {
+          const i = p.wacht.indexOf(beurt);
+          if (i >= 0) p.wacht.splice(i, 1);
+          klaar(false);
+        };
+        p.wacht.push(beurt);
+        signal.addEventListener('abort', weg, { once: true });
+      });
+    },
+    geef(id: string): void {
+      const p = plekken.get(id);
+      if (!p) return;
+      const volgende = p.wacht.shift();
+      if (volgende) volgende(); // bezig blijft gelijk
+      else if (--p.bezig <= 0) plekken.delete(id);
+    },
+    /** Voor tests: hoeveel lopen er voor deze sleutel. */
+    bezig: (id: string) => plekken.get(id)?.bezig ?? 0,
+  };
+}
 
 export function kindRoutes({
   opslag,
@@ -211,10 +257,14 @@ export function kindRoutes({
     const naam = typeof body?.['naam'] === 'string' && body['naam'].trim() ? body['naam'].trim().slice(0, 40) : 'Tablet';
     if (!isTokenVorm(code)) return c.json({ fout: 'Deze code werkt niet (meer). Vraag je ouder om een nieuwe.' }, 410);
     const apparaattoken = nieuwToken();
-    const rij = opslag.toegang.gebruikKoppelcode(hashToken(code), nu().toISOString(), hashToken(apparaattoken), naam);
+    const rij =
+      opslag.modus === 'partner'
+        ? opslag.toegang.gebruikKoppelcodeBegrensd(hashToken(code), nu().toISOString(), hashToken(apparaattoken), naam, MAX_TABLETS_PARTNER)
+        : opslag.toegang.gebruikKoppelcode(hashToken(code), nu().toISOString(), hashToken(apparaattoken), naam);
     if (!rij) return c.json({ fout: 'Deze code werkt niet (meer). Vraag je ouder om een nieuwe.' }, 410);
     // De blokkade wordt in dezelfde transactie gecontroleerd, vóór er een apparaat is (review-r2 L3).
     if (rij === 'geblokkeerd') return c.json({ fout: 'Dit gezin is geblokkeerd.' }, 403);
+    if (rij === 'te-veel') return c.json({ fout: `Er zijn al ${MAX_TABLETS_PARTNER} tablets gekoppeld. Vraag je ouder om er een te ontkoppelen.` }, 409);
     opslag.voorGezin(rij.gezinId).wijzigingen.log(`Tablet gekoppeld: ${naam}`, { kindId: rij.kindId }, { voorVerzorger: true });
     return c.json({ apparaattoken });
   });
@@ -416,40 +466,9 @@ export function kindRoutes({
     }
   });
 
-  /** Per tablet: hoeveel zinnen lopen, en wie er (in volgorde) op een plek wacht. */
-  const zinPlekken = new Map<string, { bezig: number; wacht: (() => void)[] }>();
-  /** Een plek voor een zin van deze tablet: meteen, na wachten, of false (te veel wachtend of afgebroken). */
-  const neemZinPlek = (id: string, signal: AbortSignal): Promise<boolean> => {
-    // Al afgebroken vóór we luisteren: 'abort' komt dan nooit meer (review-r2).
-    if (signal.aborted) return Promise.resolve(false);
-    const p = zinPlekken.get(id) ?? { bezig: 0, wacht: [] };
-    zinPlekken.set(id, p);
-    if (p.bezig < ZINNEN_PER_TABLET) {
-      p.bezig += 1;
-      return Promise.resolve(true);
-    }
-    if (p.wacht.length >= ZINNEN_WACHTEND_PER_TABLET) return Promise.resolve(false);
-    return new Promise((klaar) => {
-      const beurt = () => {
-        signal.removeEventListener('abort', weg);
-        klaar(true); // de plek is al doorgegeven door geefZinPlek
-      };
-      const weg = () => {
-        const i = p.wacht.indexOf(beurt);
-        if (i >= 0) p.wacht.splice(i, 1);
-        klaar(false);
-      };
-      p.wacht.push(beurt);
-      signal.addEventListener('abort', weg, { once: true });
-    });
-  };
-  const geefZinPlek = (id: string) => {
-    const p = zinPlekken.get(id);
-    if (!p) return;
-    const volgende = p.wacht.shift();
-    if (volgende) volgende(); // de plek gaat direct over: bezig blijft gelijk
-    else if (--p.bezig <= 0) zinPlekken.delete(id);
-  };
+  /** Per tablet en per gezin: hoeveel zinnen lopen, en wie er (in volgorde) op een plek wacht. */
+  const perTablet = maakPlekken(ZINNEN_PER_TABLET, ZINNEN_WACHTEND_PER_TABLET);
+  const perGezin = maakPlekken(ZINNEN_PER_GEZIN, ZINNEN_WACHTEND_PER_GEZIN);
   /** Eén zin als WAV (Piper). Langzaam = echt langzamer gesproken. */
   app.post('/zin', async (c) => {
     const x = kindVan(c);
@@ -459,10 +478,14 @@ export function kindRoutes({
     const zin = body?.['zin'];
     if (typeof zin !== 'string' || !zin.trim() || zin.length > 400) return c.json({ fout: 'Ongeldige zin.' }, 400);
     if (!zinRem.probeer(x.k.apparaatId)) return c.json({ fout: 'Even wachten en opnieuw proberen.' }, 429);
-    // Review-r2 O4: hoogstens ZINNEN_PER_TABLET tegelijk per tablet naar Piper, zodat één tablet de stem niet vult;
-    // de rest wacht op zijn beurt (in volgorde), tot ZINNEN_WACHTEND_PER_TABLET.
-    if (!(await neemZinPlek(x.k.apparaatId, c.req.raw.signal))) {
-      if (c.req.raw.signal.aborted) return c.body(null, 499 as 400);
+    // Review-r2 O4 en M2: hoogstens ZINNEN_PER_TABLET tegelijk per tablet en ZINNEN_PER_GEZIN per gezin naar
+    // Piper, zodat één tablet of één gezin de stem niet vult; de rest wacht op zijn beurt (in volgorde).
+    const signal = c.req.raw.signal;
+    const tabletPlek = await perTablet.neem(x.k.apparaatId, signal);
+    const gezinPlek = tabletPlek && (await perGezin.neem(x.k.gezinId, signal));
+    if (!gezinPlek) {
+      if (tabletPlek) perTablet.geef(x.k.apparaatId);
+      if (signal.aborted) return c.body(null, 499 as 400);
       return c.json({ fout: 'Even wachten en opnieuw proberen.' }, 429);
     }
     const gekozen = x.g.instellingen.haal(x.kind.id)['stem'];
@@ -475,7 +498,8 @@ export function kindRoutes({
       logger.waarschuwing('stem mislukt', {});
       return c.json({ fout: 'De stem werkt nu niet.' }, 503);
     } finally {
-      geefZinPlek(x.k.apparaatId);
+      perGezin.geef(x.k.gezinId);
+      perTablet.geef(x.k.apparaatId);
     }
   });
 

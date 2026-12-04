@@ -435,6 +435,8 @@ export interface Toegang {
    */
   /** `'geblokkeerd'`: het gezin is geblokkeerd; de code blijft ongebruikt en er komt geen apparaat (review-r2 L3). */
   gebruikKoppelcode(codeHash: string, nu: string, apparaatTokenHash: string, naam: string): ApparaatRij | 'geblokkeerd' | undefined;
+  /** Zelfde, met een plafond (Partner, review-r2 M2): zoveel actieve tablets per gezin; daarboven 'te-veel' (de code blijft geldig). */
+  gebruikKoppelcodeBegrensd(codeHash: string, nu: string, apparaatTokenHash: string, naam: string, maxTablets: number): ApparaatRij | 'geblokkeerd' | 'te-veel' | undefined;
   koppelStatus(gezinId: GezinId, kindId: KindId, sinds: string): { apparaatId: ApparaatId; naam: string } | undefined;
 
   /** Op het huidige token, of op het vorige zolang dat na een vernieuwing nog geldt (`nu` < vorige_tot). */

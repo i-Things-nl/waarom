@@ -38,6 +38,9 @@ export const STANDAARD_EXTRA_PER_DAG = 3;
 const UI_NAAR_GROEP: Readonly<Record<string, Leeftijdsgroep>> = { '3-5': '3-6', '6-8': '6-9', '9-11': '9-12', '12+': '12+', '3-6': '3-6', '6-9': '6-9', '9-12': '9-12' };
 export const GROEP_NAAR_UI: Readonly<Record<Leeftijdsgroep, string>> = { '3-6': '3-5', '6-9': '6-8', '9-12': '9-11', '12+': '12+' };
 
+/** Review-r2 M2 (Partner): zoveel gekoppelde tablets per gezin. */
+export const MAX_TABLETS_PARTNER = 10;
+
 export interface OuderAfhankelijkheden {
   readonly opslag: Opslag;
   readonly origin: string;
@@ -240,6 +243,8 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4, backup, wisBacku
     // Review-r2 S1 (M7): in Partner eerst de gezinssleutel. Anders krijgt de tablet geen sleutels en heeft
     // een melding geen inhoud die een ouder kan openen.
     if (opslag.partner && !opslag.partner.pk(k.g.gezinId)) return fout(c, 409, 'Maak eerst je herstelkaart. Daarna kun je een tablet koppelen.');
+    // Review-r2 M2: hooguit MAX_TABLETS_PARTNER tablets per gezin (ook bij het koppelen zelf gecontroleerd).
+    if (opslag.partner && k.g.apparaten.lijst().filter((a) => !a.ingetrokkenOp).length >= MAX_TABLETS_PARTNER) return fout(c, 409, `Er zijn al ${MAX_TABLETS_PARTNER} tablets gekoppeld. Ontkoppel er eerst een.`);
     const code = nieuwToken();
     const sinds = nu();
     const verlooptOp = new Date(sinds.getTime() + KOPPELCODE_MS);
