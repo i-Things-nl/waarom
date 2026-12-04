@@ -106,10 +106,9 @@ Elke dag (standaard om 03:00) maakt Waarom een versleutelde kopie van alle gegev
   de wizard zegt het erbij.
 - **USB-stick:** formatteer hem bij voorkeur als ext4. Op FAT/exFAT kan Waarom vaak niet schrijven
   (dan zegt de wizard "niet beschrijfbaar").
-- **Instellen en controleren na de wizard:** open `https://waarom.<jouw-naam>.ts.net/wizard/?alleenbackup=1`
-  (als beheerder). Daar kun je de map en het uur wijzigen, nu een back-up maken, en "Controleer de laatste
-  back-up" opent hem in een tijdelijke map en telt kinderen en gesprekken. (Een knop hiervoor in de
-  ouderomgeving komt nog.)
+- **Instellen en controleren na de wizard:** in de ouderomgeving onder Instellingen → **Back-up beheren**
+  (alleen de beheerder). Daar kun je de map en het uur wijzigen, nu een back-up maken, en "Controleer de
+  laatste back-up" opent hem in een tijdelijke map en telt kinderen en gesprekken.
 
 ### Wat de versleuteling beschermt (eerlijk)
 
@@ -152,7 +151,7 @@ git pull
 docker compose -p waarom up -d --build
 ```
 
-Je gegevens staan in Docker-volumes en blijven staan. Maak vooraf een back-up (`…/wizard/?alleenbackup=1` →
+Je gegevens staan in Docker-volumes en blijven staan. Maak vooraf een back-up (Instellingen → Back-up beheren →
 "Nu een back-up maken").
 
 ## Stoppen en verwijderen
