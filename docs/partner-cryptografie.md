@@ -1,7 +1,7 @@
 # Partnermodus: cryptografie
 
-Status: **ontwerp v2, na review-r2** (qitem-20261204063046: goedgekeurd met wijzigingen A, B, D en kleinere
-punten; alles overgenomen). Punt C (crisisvervolg) ligt nog bij r1. Hoort bij OPENRIG-OPDRACHT M7 punt 4 en 5.
+Status: **ontwerp v3**, na review-r2 (qitem-20261204063046: A, B, D en kleinere punten overgenomen) en review-r1
+(qitem-20261204063250: C1–C3, M1 en O overgenomen; geen crisis-token). Hoort bij OPENRIG-OPDRACHT M7 punt 4 en 5.
 Doel: de partnerserver bewaart geen leesbare gesprekken, en wat hij bewaart kan hij zelf niet openen.
 
 ## 1. Sleutels
@@ -55,17 +55,32 @@ handleiding.)
 - De server filtert, roept het model aan (`zdr: true`, `data_collection: "deny"`, geen fallbacks), geeft het
   antwoord met handtekening terug en **schrijft niets weg**: geen tabel, geen log (alleen route, status en duur),
   geen tijdelijk bestand. Getest met een log- en DB-scan na een gesprek.
-- Verborgen beurten (crisis/hulplijn): de server zegt `verborgen: true`; de tablet toont ze, maar bewaart ze niet
-  en zet ze nooit in een back-up. **Crisisvervolg (review-r2 C, ligt bij r1):** de server geeft dan een kort
-  crisis-token terug, `HMAC(beurtsleutel, gezinId|kindId|gesprekId|"crisis"|tot)`, enkele uren geldig, zonder
-  inhoud; de tablet stuurt het bij de volgende vraag mee (niet in de back-up), zodat crisis_vervolg blijft werken.
+- **Crisistoestand op de server, in het geheugen (review-r1 C1).** Per kind, TTL 30 minuten (= gesprekspauze),
+  zonder inhoud: `gemeldNiveau` (null/middel/hoog), `smalSignaalOp` + `kindbeurtenSinds` (voor crisis_vervolg,
+  geteld in beurten zoals Thuis), `besmet` (er was een verborgen crisis- of hulplijnbeurt) en een hash van het
+  gesprekId. Niets hiervan wordt weggeschreven. Na een herstart van de server komt `gemeldNiveau` terug uit de
+  meldingtabel (zorgsignaal van dit kind in de laatste 30 minuten); vervolg en besmetting zijn dan weg, net als K5
+  in Thuis. **De server beslist `verborgen: true`**, niet de tablet: bij crisistekst, crisis_vervolg of
+  hulplijntekst, bij een antwoord dat een hulplijn noemt, en bij elke beurt zolang `besmet`. Een kind dat de app
+  of tablet herstart, maakt dat dus niet ongedaan. Er is geen crisis-token.
+- **Verborgen beurten op de tablet (review-r1 C2):** alleen in het geheugen, voor het lopende gesprek; nooit in
+  IndexedDB, nooit in een back-up, nooit op een geschiedenisscherm. Ze gaan als context mee bij de volgende vraag
+  (drift: "en hoeveel pillen dan?"), met de gewone beurt-HMAC waarin ook de vlag `verborgen` zit. Na een herstart
+  van de tablet zijn ze weg; C1 vangt vervolg en besmetting dan op.
+- Tests (review-r1 C3, Partner, nep-AI): crisis → tablet herstart (geen context) → vervolgvraag: vervolgtekst,
+  `verborgen: true`, niets in de back-up; hulplijnvraag → gewone vraag: `verborgen: true`; crisis middel →
+  modelcrisis hoog in hetzelfde gesprek: één nieuwe melding hoog; hoog → hoog: geen tweede melding; beurten of
+  context van een ander kind of gesprek doen niets. Plus: een test die een back-up opent en bewijst dat er geen
+  verborgen beurt in zit.
 
 ## 4. Wat de server wel bewaart (punt 5)
 
 Login (ouder, passkeys, hashes van magic links en sessies), de versleutelde AI-sleutel, budgetten en verbruik,
 tijden, instellingen (ook de bijnaam van het kind), pushabonnementen, pk, apparaten (hash van het token), open
 relais (5 minuten), back-ups (zie onder) en **meldingen**: id, kind, tijd en ernst leesbaar; categorie en
-onderwerp in een **sealed box** naar pk. De server kent de categorie alleen op het moment zelf (de pushmelding
+onderwerp in een **sealed box** naar pk. **Bij ernst hoog of een crisis staat in de box alleen "zorgsignaal"**
+(review-r1 M1; zoals Thuis, omdat een ouder de dader kan zijn); een hulplijnvraag geeft nooit een melding; lage en
+middelzware meldingen houden categorie en onderwerp. De server kent de categorie alleen op het moment zelf (de pushmelding
 heeft een vaste tekst zonder naam of categorie). De privacyverklaring zegt precies dit: kind, tijd en ernst van
 een melding staan leesbaar op de server; categorie en onderwerp niet.
 
@@ -104,6 +119,10 @@ verplicht bevestigen, en de app vraagt om "blijvende opslag".
   pk-controle zit in die code. Versleuteling helpt tegen een **lek van de database of de back-ups**, een
   **nieuwsgierige beheerder** met alleen het beheerscherm en de database, en (met B) tegen nep-back-ups van wie
   alleen in de database kan schrijven. Dit staat zo in de privacyverklaring.
+- **Crisis- en hulplijnbeurten ziet een ouder nooit**: ze staan nergens blijvend (niet op de tablet, niet in een
+  back-up, niet in een melding). De eerlijke grens: wie de JavaScript van de server kan aanpassen (de partner of een
+  indringer), of de ontgrendelde tablet tijdens het gesprek in handen heeft, ziet meer. Die zin en die grens
+  komen zo in de privacyverklaring voor Partner.
 - Wat de server op het moment zelf ziet: elke vraag, de recente beurten en het antwoord (anders kan hij niet
   filteren). Een server die logt, of een geheugendump, ziet dat. Daarom: geen logs met inhoud, getest.
 - De AI-sleutels: wie de server en `/data/secret` heeft, kan ze ontsleutelen. Daarom de incidentknop "alle
