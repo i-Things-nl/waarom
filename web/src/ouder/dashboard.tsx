@@ -1,4 +1,4 @@
-import type { JSX } from 'preact';
+import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { Dashboard as DashboardData, Gezin, KindKort, OuderApi } from '../gemeen/ouder-api.ts';
 import { isLeeftijd, kindZietInzage, leeftijdTekst, tijdTekst } from '../gemeen/ouder-regels.ts';
@@ -45,6 +45,8 @@ export function Dashboard(p: {
   onGezinslaag: () => void;
   onAi: () => void;
   onGezinVernieuw: () => void;
+  /** plek direct onder de zorgmelding (bijv. de regel dat meldingen uit staan) */
+  naMelding?: ComponentChildren;
 }): JSX.Element {
   const [d, zetD] = useState<DashboardData | null>(null);
   const [intrekken, zetIntrekken] = useState<string | null>(null);
@@ -90,6 +92,8 @@ export function Dashboard(p: {
           <span style={{ flex: 'none', minWidth: 0, fontWeight: 600, textDecoration: 'underline' }}>Bekijken</span>
         </a>
       )}
+      {/* de oranje regel over meldingen komt ná een zorgsignaal: dat is het belangrijkste */}
+      {p.naMelding}
 
       <div class="kopregel" style={{ justifyContent: 'flex-start', gap: '16px' }}>
         <h1 style={{ fontSize: '30px' }}>{kind.bijnaam}</h1>
