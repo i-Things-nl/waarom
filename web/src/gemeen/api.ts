@@ -25,6 +25,11 @@ export interface KindProfiel {
   laatsteGesprekGedeeld: boolean;
   /** 6–8: de ouder opende een heel gesprek; het kind ziet dat één keer (daarna `bevestigBekeken`) */
   bekekenDoorOuder: { door: string; tijd: string } | null;
+  /**
+   * Thuis: een ouder die een heel gesprek opent, laat het kind dat zien (6–8). Partner: dat gebeurt niet (de server
+   * weet niet wat de ouder opent). `false` = de eerlijke tekst "je ouders kunnen je hele gesprekken lezen". Ontbreekt = true.
+   */
+  ouderLeesMelding?: boolean;
 }
 
 export interface HoeWeetJeDat {
@@ -71,8 +76,11 @@ export type VraagUitkomst =
 
 /** Er is geen (geldig) apparaattoken: de tablet moet eerst door een ouder worden gekoppeld. */
 export class NietGekoppeld extends Error {
-  constructor() {
+  /** `token-verlopen`: de server zegt dat het apparaattoken te oud is (401 met `verlopen: true`) */
+  readonly reden: 'geen' | 'token-verlopen';
+  constructor(reden: 'geen' | 'token-verlopen' = 'geen') {
     super('niet-gekoppeld');
+    this.reden = reden;
     this.name = 'NietGekoppeld';
   }
 }
@@ -91,7 +99,7 @@ export interface KindApi {
    * Koppelt deze tablet met de code uit `#koppel=<code>`. De implementatie bewaart zelf het apparaattoken;
    * de UI raakt het nooit aan. Daarna weigert `profiel()` niet meer met `NietGekoppeld`.
    */
-  koppel(code: string): Promise<KoppelUitkomst>;
+  koppel(code: string, relais?: string): Promise<KoppelUitkomst>;
   /** wist alle gesprekken van dit kind ("Wis mijn gesprekken"); weigert bij een fout */
   wisGesprekken(): Promise<void>;
   /** zet het laatste gesprek op gedeeld of weer privé (alleen 9–11/12+); weigert bij een fout */

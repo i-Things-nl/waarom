@@ -1,0 +1,66 @@
+{
+  "toelichting": "Zie server/src/partner/sleutels.ts. Bytes: base64 (standaard, met =) of _hex. nonce = de eerste 24 bytes van elke \"bytes\"/\"c\".",
+  "invoer": {
+    "s_hex": "00112233445566778899aabbccddeeff01234567",
+    "gezinId": "11111111-2222-4333-8444-555555555555",
+    "tabletId": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+    "kindId": "99999999-8888-4777-8666-555555555555",
+    "gesprekId": "gesprek-0001",
+    "volgnummer": 3,
+    "r": "ABCDEFGHJKMNPQRSTVWX",
+    "nonce_hex": "000102030405060708090a0b0c0d0e0f1011121314151617",
+    "tijdstip": "2026-12-04T07:00:00.000Z",
+    "beurt": "Een egel eet insecten.",
+    "backup": {
+      "versie": 1,
+      "kindId": "99999999-8888-4777-8666-555555555555",
+      "tijdstip": "2026-12-04T07:00:00.000Z",
+      "gesprekken": [
+        {
+          "id": "gesprek-0001",
+          "start": "2026-12-04T06:50:00.000Z",
+          "gedeeld": false,
+          "onderwerpen": [
+            "egels"
+          ],
+          "beurten": [
+            {
+              "rol": "kind",
+              "tekst": "Wat eet een egel?",
+              "tijd": "2026-12-04T06:50:00.000Z"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "uitkomst": {
+    "kaart": "008J-4CT4-ANK7-F24S-NAXW-SQFE-ZW0J-6HB7",
+    "m_hex": "178fe143c25ea6e68173a7631e3a24b615f47936ee768b67968ba00456308e29",
+    "pk": "l8w9GUNzN6M/p1rFxN265H1sDOb1EYE9bGwPMPflGU4=",
+    "sk": "XxJBJorjp2mABTmnJ9YH51ylnujwEaBNyeX9yu9WhvA=",
+    "g_t_hex": "7f5e575b9593089b57be3d1273467e6c12fee19c15c720e0e5ef7ff4d79dcbf9",
+    "b_t_hex": "09c5a1ab8570ac416d6037885f29f0d2bc76eafb4aac3f3ff56cecfcda38fdf9",
+    "beurt_lokaal": {
+      "aad": "waarom-beurt-lokaal-v1|99999999-8888-4777-8666-555555555555|gesprek-0001|3",
+      "bytes": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXczpplij7QrM47S3+zbLdnkfuBlFChuzykH16pbxVYoTExNZc9co="
+    },
+    "relais": {
+      "id": "eX0DWKRxq08uzO6k5Q4jjg",
+      "sleutel_hex": "8616cda676192634a5ed26b3666ae5445d0b5be649c36f9004edae9658841fce",
+      "telefoon": {
+        "aad": "waarom-relais-v1|11111111-2222-4333-8444-555555555555|telefoon",
+        "c": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXS1/fVUgFg3oEH7T+gtI3pYs8MO/vAoq48vKxEvLcIkcsipk6"
+      },
+      "tablet": {
+        "aad": "waarom-relais-v1|11111111-2222-4333-8444-555555555555|tablet",
+        "c": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXNBCqPZnD7ZbbOCNXPUmnNpjhlBStSNh+lHz7JE62fJV4A6IYwwg2EhyIn7bh8mhBcEEo+9gJ0t8ZKXwsO4kKCvK3LYWXRRyiZrcOcZMGNU0="
+      }
+    },
+    "backup": {
+      "aad": "waarom-backup-v1|11111111-2222-4333-8444-555555555555|aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee|2026-12-04T07:00:00.000Z",
+      "bytes": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXwkp1zYWTPcq2QiQYVtIU2gx3Ndf51L4/iNHaulPQxASgDm+lYouitHU5hMdi9Av3+/Qp7uEVFzIZV11miy/MD5ZwgyxDusWFQqu/ce7olfaNyqOTB75KM/Xa+BtT6gNHVLV9Ed7AJ+D0Y1l+MVgpqcjI5qg1JSxWmk+HAQhLbZPm2mJD0PtfU3niHRLhuJC1A1ubqlcoiYd69mgx0YqCkv5TsrY76/AQGlQkW0lSI6+CpNGj0hYlXZCOJmh0V4ZURDjslWjGLmHvHQc9aJ7Lh2GluOMMC3pVvCjYQzjYsibHlhfmwzpsxt0VGCaAH2ZmS68E7bSAnUGKGdwzr4FAefz7B7Ju8/Ts1AnyQ8wN14ePj2lsFw0/P8kyhOkCPv4umHvV43Q2zMlIbbnO7oLa22+5M3qyeSUf5fVo"
+    },
+    "meldingbox": "bU6Hv8MCZhqbIeJ0kW4PmFREMdshC2I5jPnetepXJnpN1RvDdmK/BZbhJLcGl1liC7R7E4nMKsVxVvTasLblOB3yCt8RZ+bnquV7rqdgKUnnd3EakO0="
+  }
+}

@@ -230,8 +230,10 @@ export function dashboardRoutes(app: Hono<{ Variables: AuthVariabelen }>, h: Oud
     const m = g.meldingen.haal(c.req.param('meldingId'));
     const kind = m ? g.kinderen.haal(m.kindId) : undefined;
     if (!m || !kind) return h.fout(c, 404, 'Niet gevonden.');
-    const generiek = m.categorie === 'zorgsignaal';
-    const inhoud = generiek ? { tekst: null, gesprekstip: null } : meldingInhoud(g, m);
+    // Partner (M7 punt 4): de server kan de box niet openen; de telefoon doet dat (met sk) en vult titel en tip.
+    const partner = h.opslag.modus === 'partner';
+    const generiek = !partner && m.categorie === 'zorgsignaal';
+    const inhoud = generiek || partner ? { tekst: null, gesprekstip: null } : meldingInhoud(g, m);
     return c.json({
       id: m.id,
       kindId: kind.id,
@@ -247,6 +249,7 @@ export function dashboardRoutes(app: Hono<{ Variables: AuthVariabelen }>, h: Oud
       // QA-F4: niemand kreeg een push of e-mail; de app zegt "zet meldingen of e-mail aan".
       nietVerstuurd: m.ernst === 'hoog' && m.bezorging === 'geen',
       beoordeeld: ((b) => (b === null ? null : b ? 'ja' : 'nee'))(g.meldingen.beoordelingVan(m.id, c.get('ouder').ouderId)),
+      ...(partner ? { box: m.samenvatting ? Buffer.from(m.samenvatting).toString('base64') : null } : {}),
     });
   });
 

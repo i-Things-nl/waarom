@@ -10,6 +10,7 @@ import { migreerAiSleutel } from './ai/koppeling.js';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
+import { maakRelais } from './partner/relais.js';
 import { routePath } from 'hono/route';
 import { secureHeaders } from 'hono/secure-headers';
 import type { Config } from './config.js';
@@ -21,18 +22,27 @@ import { MAX_AUDIO_BYTES } from './ai/stt.js';
 import { laadPrompts, type Prompts } from './ai/prompts.js';
 import { authRoutes, type AuthAfhankelijkheden } from './routes/auth.js';
 import { maakBezorger, type Bezorger } from './meldingen/bezorging.js';
-import { kindRoutes, type KindAfhankelijkheden } from './routes/kind.js';
+import { kindRoutes, MAX_BACKUP_BYTES, type KindAfhankelijkheden } from './routes/kind.js';
 import { ouderRoutes } from './routes/ouder.js';
 import { maakClientAdres, type ClientAdres } from './auth/client.js';
 import type { GezinOpslag, OuderId } from './opslag/types.js';
+import type { BeveiligingSoort } from './opslag/partner-sqlite.js';
 import { backupGezondheid, leesStand, wisAlleBackups } from './backup/backup.js';
 import { wizardRoutes } from './routes/wizard.js';
+import { partnerRoutes } from './routes/partner.js';
+import { beheerRoutes } from './routes/beheer.js';
+import { maakPartnerInstellingen } from './partner/instellingen.js';
+import { maakPartnerMailer } from './partner/mail.js';
+import { maakInloglinks } from './partner/inloglink.js';
+import type { Mailer } from './meldingen/bezorging.js';
 import { maakHerkomst, socketAdres, type SocketAdres } from './thuis/herkomst.js';
 import { bewaarHerstelkaart } from './thuis/herstelkaart.js';
 import { leesInstallatie, type Https } from './thuis/installatie.js';
 
 export interface AppAfhankelijkheden {
-  readonly config: Pick<Config, 'modus' | 'webMap'> & Partial<Pick<Config, 'origin' | 'tijdzone' | 'vertrouwdeProxies' | 'tijdslimieten' | 'pushDiensten'>>;
+  readonly config: Pick<Config, 'modus' | 'webMap'> & Partial<Pick<Config, 'origin' | 'tijdzone' | 'vertrouwdeProxies' | 'tijdslimieten' | 'pushDiensten' | 'beheerEmails'>>;
+  /** E-mail uit de omgeving (WAAROM_SMTP_URL); in Partner gaat de SMTP uit het beheerscherm voor. */
+  readonly mail?: Mailer;
   /** Tests: de client zelf bepalen (er is dan geen socket). */
   readonly clientAdres?: ClientAdres;
   readonly logger: Logger;
@@ -72,7 +82,7 @@ export function webappsVoorModus(modus: Config['modus']): readonly string[] {
   return modus === 'partner' ? ['kind', 'ouder', 'beheer'] : ['kind', 'ouder'];
 }
 
-export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts, ai, installatiecode, clientAdres, serversleutel, stemmen, deadlineMs, bezorger: gegevenBezorger, openRouterFetch, aiSleutel, thuis }: AppAfhankelijkheden): Hono {
+export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts, ai, installatiecode, clientAdres, serversleutel, stemmen, deadlineMs, bezorger: gegevenBezorger, openRouterFetch, aiSleutel, thuis, mail }: AppAfhankelijkheden): Hono {
   const client = clientAdres ?? maakClientAdres(config.vertrouwdeProxies ?? []);
   const origin = config.origin ?? 'http://localhost:8080';
   const tijdzone = config.tijdzone ?? 'Europe/Amsterdam';
@@ -101,7 +111,8 @@ export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts
       crossOriginEmbedderPolicy: false,
       contentSecurityPolicy: {
         defaultSrc: ["'self'"],
-        scriptSrc: ["'self'"],
+        // 'wasm-unsafe-eval': alleen WebAssembly (libsodium in de partner-app), geen eval() van tekst
+        scriptSrc: ["'self'", "'wasm-unsafe-eval'"],
         styleSrc: ["'self'", "'unsafe-inline'"],
         imgSrc: ["'self'", 'data:', 'blob:'],
         mediaSrc: ["'self'", 'blob:'],
@@ -153,7 +164,11 @@ export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts
   const teGroot = (c: Context) => c.json({ fout: 'Dit is te groot.' }, 413);
   const algemeen = bodyLimit({ maxSize: MAX_BODY_BYTES, onError: teGroot });
   const spraak = bodyLimit({ maxSize: MAX_AUDIO_BYTES, onError: teGroot });
-  app.use('/api/*', (c, next) => (c.req.path === '/api/kind/spraak' ? spraak(c, next) : algemeen(c, next)));
+  // M7 punt 4: een back-up van een tablet is hooguit 5 MB (als base64 in JSON iets meer).
+  const backupLimiet = bodyLimit({ maxSize: Math.ceil((MAX_BACKUP_BYTES * 4) / 3) + 1024, onError: teGroot });
+  app.use('/api/*', (c, next) => (c.req.path === '/api/kind/spraak' ? spraak(c, next) : c.req.path === '/api/kind/backup' && opslag.modus === 'partner' ? backupLimiet(c, next) : algemeen(c, next)));
+  // M7 punt 4 (Partner): het relais telefoon → apparaat, alleen in het geheugen.
+  const relais = opslag.modus === 'partner' ? maakRelais() : undefined;
 
   // Eén serversleutel voor alle routes; zonder (tests) een sleutel per proces.
   const sleutel = serversleutel ?? randomBytes(32);
@@ -229,9 +244,37 @@ export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts
   const p = prompts ?? laadPrompts();
   const pushDiensten = config.pushDiensten ?? STANDAARD_PUSH_DIENSTEN;
   const bezorger = gegevenBezorger ?? maakBezorger({ opslag, logger, origin, nu, pushDiensten });
+  // M7: instellingen van de partner (ook nodig voor de ouderroutes: welke koppeling mag).
+  const partnerInstellingen = config.modus === 'partner' && opslag.partner ? maakPartnerInstellingen(opslag.partner, sleutel) : undefined;
+  // Review-r2 B1 (Partner): elke login met een e-maillink en elke nieuwe AI-koppeling ziet het hele gezin
+  // (gebeurtenis voor de banner, en push; nooit via SMTP, want die kan de partnerbeheerder lezen).
+  const partnerOpslag = config.modus === 'partner' ? opslag.partner : undefined;
+  const meldBeveiliging = partnerOpslag
+    ? (gezinId: GezinId, soort: BeveiligingSoort, sessieHash: string) => {
+        partnerOpslag.beveiligingNieuw(gezinId, soort, nu().toISOString(), sessieHash);
+        void bezorger.beveiliging(gezinId, soort).catch(() => logger.waarschuwing('beveiligingspush mislukt', {}));
+      }
+    : undefined;
   const backupNu = thuis ? () => backupGezondheid(leesStand(thuis.dataMap), nu()) : undefined;
-  app.route('/api/ouder', ouderRoutes({ opslag, origin, tijdzone, nu, ...(backupNu && thuis ? { backup: backupNu, wisBackups: () => wisAlleBackups(thuis.dataMap) } : {}), m4: { prompts: p, logger, serversleutel: sleutel, bezorger, pushDiensten, ...(ai ? { ai } : {}), ...(openRouterFetch ? { openRouterFetch } : {}), ...(aiSleutel ? { aiSleutel } : {}), ...(stemmen ? { stemmen } : {}) } }));
-  app.route('/api/kind', kindRoutes({ opslag, logger, prompts: p, tijdzone, nu, clientAdres: client, serversleutel: sleutel, bezorger, ...(ai ? { ai } : {}), ...(stemmen ? { stemmen } : {}), ...(deadlineMs ? { deadlineMs } : config.tijdslimieten ? { deadlineMs: config.tijdslimieten.totaalMs } : {}), ...(config.tijdslimieten ? { tijdslimieten: config.tijdslimieten } : {}) }));
+  app.route('/api/ouder', ouderRoutes({ opslag, origin, tijdzone, nu, ...(relais ? { relais } : {}), ...(backupNu && thuis ? { backup: backupNu, wisBackups: () => wisAlleBackups(thuis.dataMap) } : {}), m4: { prompts: p, logger, serversleutel: sleutel, bezorger, pushDiensten, ...(partnerInstellingen ? { openRouterToegestaan: () => partnerInstellingen.koppelingen().openrouter } : {}), ...(meldBeveiliging ? { meldBeveiliging } : {}), ...(ai ? { ai } : {}), ...(openRouterFetch ? { openRouterFetch } : {}), ...(aiSleutel ? { aiSleutel } : {}), ...(stemmen ? { stemmen } : {}) } }));
+  app.route('/api/kind', kindRoutes({ ...(relais ? { relais } : {}), opslag, logger, prompts: p, tijdzone, nu, clientAdres: client, serversleutel: sleutel, bezorger, ...(ai ? { ai } : {}), ...(stemmen ? { stemmen } : {}), ...(deadlineMs ? { deadlineMs } : config.tijdslimieten ? { deadlineMs: config.tijdslimieten.totaalMs } : {}), ...(config.tijdslimieten ? { tijdslimieten: config.tijdslimieten } : {}) }));
+
+  // M7: partnermodus. Inloggen met een magic link (ouders en beheer) en het beheerscherm.
+  if (partnerInstellingen && opslag.partner) {
+    const instellingen = partnerInstellingen;
+    const pm = maakPartnerMailer(instellingen, mail);
+    const links = maakInloglinks({
+      partner: opslag.partner,
+      mail: pm.mailer,
+      logger,
+      origin,
+      nu,
+      minuten: () => instellingen.bewaartermijnen().magicLinkMinuten,
+      afzender: () => instellingen.huisstijl().naam,
+    });
+    app.route('/api/partner', partnerRoutes({ opslag, partner: opslag.partner, instellingen, links, logger, origin, nu, clientAdres: client, ...(meldBeveiliging ? { meldBeveiliging } : {}) }));
+    app.route('/api/beheer', beheerRoutes({ opslag, partner: opslag.partner, instellingen, links, mail: pm.mailer, logger, origin, nu, tijdzone, beheerders: config.beheerEmails ?? [], clientAdres: client }));
+  }
 
   app.all('/api/*', (c) => c.json({ fout: 'Niet gevonden.' }, 404));
 

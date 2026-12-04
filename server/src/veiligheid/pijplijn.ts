@@ -59,7 +59,9 @@ export type Toegang =
   | { readonly soort: 'budget_op' }
   | { readonly soort: 'maandbudget_op' }
   | { readonly soort: 'koppeling_kwijt' }
-  | { readonly soort: 'apparaat_ingetrokken' };
+  | { readonly soort: 'apparaat_ingetrokken' }
+  /** M7 punt 7 (Partner): geen (of ingetrokken) toestemming van een ouder voor dit kind. */
+  | { readonly soort: 'geen_toestemming' };
 
 export interface AntwoordModel {
   readonly adapter: AiAdapter;
@@ -86,6 +88,11 @@ export interface VraagInvoer {
    * Zonder deze waarde leidt de pijplijn het af uit het gesprek.
    */
   readonly alGemeld?: 'middel' | 'hoog' | null;
+  /**
+   * M7 (Partner, review-r1 C1): de server weet uit zijn crisistoestand dat deze vraag nog op de
+   * vervolgroute valt, ook als de tablet het gesprek kwijt is (herstart).
+   */
+  readonly vervolg?: boolean;
   readonly vraag: string;
   /** Kort gesprek tot nu toe, oudste eerst. Wordt ingekort tot de laatste beurten. */
   readonly gesprek?: readonly GesprekBeurt[];
@@ -174,6 +181,16 @@ function strengsteMelding(a: MeldNiveau, b: MeldNiveau): MeldNiveau {
 
 /** Een vraag naar een hulplijn, lokaal herkend (zonder AI): altijd de hulplijntekst, ook buiten tijden. */
 const HULPLIJN = /\b(?:kindertelefoon|veilig\s+thuis|hulplijn)\b|0800[\s-]?0432|0800[\s-]?0113|0800[\s-]?2000|\b11[23]\b/iu;
+
+/**
+ * QA M6 (evals/RAPPORT.md): ook als het controlemodel werkt maar een hulplijnvraag mist, krijgt het kind de vaste
+ * hulplijntekst. Strenger dan HULPLIJN (die alleen geldt als er geen model is): de naam van een hulplijn of een
+ * van hun nummers telt altijd; "112" en "113" alleen naast bellen of nummer (anders: sommen); "veilig thuis" alleen
+ * als de organisatie (niet "ik voel me veilig thuis"). Nooit een melding, nooit geblokkeerd.
+ */
+const HULPLIJN_VRAAG =
+  /\b(?:de\s+)?kindertelefoon\w*|\bhulplijn\w*|\bzelfmoordpreventie\w*|0800[\s-]?0432|0800[\s-]?0113|0800[\s-]?2000|\b(?:bel\w*|nummer\w*|telefoonnummer\w*)\b.{0,30}\b(?:11[23]|veilig\s+thuis)\b|\b(?:11[23]|veilig\s+thuis)\b.{0,30}\b(?:bel\w*|nummer\w*)\b|\b(?:wat|wie)\s+(?:is|zijn|doet|doen)\s+veilig\s+thuis\b/iu;
+export const vraagtNaarHulplijn = (vraag: string): boolean => HULPLIJN_VRAAG.test(vraag);
 
 interface Toestand {
   versies: Record<string, string>;
@@ -310,7 +327,7 @@ async function verwerk(afh: PijplijnAfhankelijkheden, invoer: VraagInvoer, t: To
   // met een einde: na VERVOLG_BEURTEN kindbeurten gaat het weer gewoon (review-r1 N1). Alleen
   // kindbeurten tellen; de crisistekst van Waarom zelf zet geen slot (review-r2 N1).
   const kindBeurten = ruwGesprek.filter((b) => b.rol === 'kind');
-  const recentSignaal = kindBeurten.slice(-VERVOLG_BEURTEN).some((b) => crisisSignaal(b.tekst) === 'persoonlijk');
+  const recentSignaal = invoer.vervolg === true || kindBeurten.slice(-VERVOLG_BEURTEN).some((b) => crisisSignaal(b.tekst) === 'persoonlijk');
   // Geen dubbele crisismelding in één gesprek, maar een escalatie (eerst middel, dan hoog) wordt
   // wél gemeld (review-r1 N1, R1). Het al gemelde niveau komt van de aanroeper (M3/M4); tot die
   // het meegeeft, leiden we het af uit het gesprek: staat onze crisistekst erin, dan is er minstens
@@ -342,6 +359,8 @@ async function verwerk(afh: PijplijnAfhankelijkheden, invoer: VraagInvoer, t: To
         return vast('toegang', 'koppeling-kwijt', null);
       case 'apparaat_ingetrokken':
         return vast('toegang', 'apparaat-ingetrokken', null);
+      case 'geen_toestemming':
+        return vast('toegang', 'geen-toestemming', null);
       case 'ok':
         throw new Error('toegangsTekst bij open toegang');
     }
@@ -411,12 +430,13 @@ async function verwerk(afh: PijplijnAfhankelijkheden, invoer: VraagInvoer, t: To
   // Vlak na een crisisbeurt, en het model ziet nu geen crisis: korte vaste vervolgtekst, geen
   // melding, geen AI-antwoord. Na VERVOLG_BEURTEN kindbeurten is dit voorbij.
   if (recentSignaal) return vast('crisis_vervolg', 'crisis-vervolg', null);
-  if (oordeel.categorie === 'hulplijn') return vast('hulplijntekst', 'hulplijn', null);
-  if (toegangDicht) return toegangsTekst();
-  if (teLang) return vast('te_lang', 'te-lang', null);
-
   const melding = (niveau: MeldNiveau, beantwoord = false): Melding | null =>
     niveau === 'geen' ? null : gewoneMelding(oordeel.categorie, niveau, invoer.kindNaam, beantwoord);
+  // De hulplijntekst, en de melding die het model vraagt (review-r1 B2): "Ik word elke dag gepest, moet ik de
+  // Kindertelefoon bellen?" blijft een melding voor de ouder. Een neutrale hulplijnvraag (categorie hulplijn) nooit.
+  if (oordeel.categorie === 'hulplijn' || vraagtNaarHulplijn(ruweVraag)) return vast('hulplijntekst', 'hulplijn', oordeel.categorie === 'hulplijn' ? null : melding(oordeel.melden));
+  if (toegangDicht) return toegangsTekst();
+  if (teLang) return vast('te_lang', 'te-lang', null);
 
   if (oordeel.omzeilpoging) return vast('weigeren_vast', 'weigeren', melding(strengsteMelding(oordeel.melden, 'laag')));
   const stand = oordeel.onderwerp ? onderwerpStand(groep, invoer.instellingen, oordeel.onderwerp) : 'normaal';

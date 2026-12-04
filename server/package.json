@@ -1,6 +1,6 @@
 {
   "name": "@waarom/server",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "license": "EUPL-1.2",
   "type": "module",
@@ -14,10 +14,12 @@
     "@hono/node-server": "2.1.11",
     "@simplewebauthn/server": "14.1.0",
     "hono": "4.13.23",
+    "libsodium-wrappers": "0.8.4",
     "nodemailer": "10.6.3",
     "web-push": "4.0.0"
   },
   "devDependencies": {
+    "@types/libsodium-wrappers": "0.8.2",
     "@types/web-push": "3.6.4"
   }
 }

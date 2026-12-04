@@ -13,6 +13,14 @@ import { hashToken, isTokenVorm, nieuwToken } from './tokens.js';
 
 export const SESSIE_VOLLEDIG_MS = 14 * 24 * 60 * 60_000;
 export const SESSIE_HERSTEL_MS = 15 * 60_000;
+/** Review-r2 O3: een apparaattoken werkt hooguit een jaar; na 300 dagen vraagt de server om een nieuw. */
+const DAG = 24 * 60 * 60_000;
+export const APPARAAT_TOKEN_MAX_MS = 365 * DAG;
+export const APPARAAT_TOKEN_VERNIEUW_MS = 300 * DAG;
+/** Na vernieuwen blijft het vorige token zo lang geldig (een verloren antwoord ontkoppelt de tablet niet). */
+export const APPARAAT_VORIGE_MS = 7 * DAG;
+/** Header in elk antwoord aan een tablet waarvan het token vernieuwd moet worden. */
+export const VERNIEUW_HEADER = 'x-waarom-token';
 
 export interface OuderContext {
   readonly gezinId: GezinId;
@@ -125,8 +133,11 @@ export function vereisApparaat(opslag: Opslag, nu: () => Date): MiddlewareHandle
     const kop = c.req.header('authorization') ?? '';
     const token = kop.startsWith('Bearer ') ? kop.slice(7).trim() : undefined;
     if (!isTokenVorm(token)) return c.json({ fout: 'Deze tablet is niet gekoppeld.' }, 401);
-    const apparaat = opslag.toegang.apparaat(hashToken(token));
+    const apparaat = opslag.toegang.apparaat(hashToken(token), nu().toISOString());
     if (!apparaat) return c.json({ fout: 'Deze tablet is niet gekoppeld.' }, 401);
+    const leeftijd = nu().getTime() - Date.parse(apparaat.tokenOp);
+    if (leeftijd >= APPARAAT_TOKEN_MAX_MS) return c.json({ fout: 'Deze tablet moet opnieuw gekoppeld worden. Vraag je ouder.', verlopen: true }, 401);
+    if (leeftijd >= APPARAAT_TOKEN_VERNIEUW_MS) c.header(VERNIEUW_HEADER, 'vernieuwen');
     const gezin = opslag.gezinnen.haal(apparaat.gezinId);
     if (!gezin) return c.json({ fout: 'Deze tablet is niet gekoppeld.' }, 401);
     if (!apparaat.ingetrokkenOp) opslag.toegang.zieApparaat(apparaat.apparaatId, nu().toISOString());

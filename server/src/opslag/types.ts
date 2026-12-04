@@ -133,6 +133,8 @@ export interface ApparaatRij {
   readonly kindId: KindId;
   readonly apparaatId: ApparaatId;
   readonly ingetrokkenOp: string | null;
+  /** Review-r2 O3: wanneer het huidige token is uitgegeven. */
+  readonly tokenOp: string;
 }
 
 export class OpslagFout extends Error {
@@ -224,8 +226,10 @@ export interface NieuweMelding {
   readonly categorie: string;
   readonly ernst: 'laag' | 'middel' | 'hoog';
   readonly gesprekId: GesprekId | null;
-  /** Versleuteld (Thuis: gezinssleutel); in partnermodus null tot de sealed box (M7). */
+  /** Versleuteld (Thuis: gezinssleutel); in partnermodus een sealed box naar pk (M7). */
   readonly samenvatting: Uint8Array | null;
+  /** Review-r1 L1: een zorgsignaal (crisisroute). Ook leesbaar in Partner, waar de categorie verzegeld is. */
+  readonly zorgsignaal?: boolean;
 }
 
 export interface MeldingRij {
@@ -239,6 +243,7 @@ export interface MeldingRij {
   readonly terecht: boolean | null;
   readonly bezorging: string | null;
   readonly bezorgdOp: string | null;
+  readonly zorgsignaal: boolean;
 }
 
 export interface Meldingen {
@@ -272,6 +277,8 @@ export interface Ouders {
   voegPasskeyToe(ouderId: OuderId, passkey: Omit<Passkey, 'ouderId' | 'gezinId'>): void;
   /** E-mail voor de terugval van meldingen; null wist. Uniek over alle gezinnen. */
   zetEmail(ouderId: OuderId, email: string | null): void;
+  /** Eigen weergavenaam (1–40 tekens). */
+  zetNaam(ouderId: OuderId, naam: string): void;
   passkeys(ouderId: OuderId): Passkey[];
   /** Zet de Argon2id-hash van de herstelcode (vervangt een oude). */
   zetHerstelcode(ouderId: OuderId, hash: string): void;
@@ -428,9 +435,17 @@ export interface Toegang {
    */
   /** `'geblokkeerd'`: het gezin is geblokkeerd; de code blijft ongebruikt en er komt geen apparaat (review-r2 L3). */
   gebruikKoppelcode(codeHash: string, nu: string, apparaatTokenHash: string, naam: string): ApparaatRij | 'geblokkeerd' | undefined;
+  /** Zelfde, met een plafond (Partner, review-r2 M2): zoveel actieve tablets per gezin; daarboven 'te-veel' (de code blijft geldig). */
+  gebruikKoppelcodeBegrensd(codeHash: string, nu: string, apparaatTokenHash: string, naam: string, maxTablets: number): ApparaatRij | 'geblokkeerd' | 'te-veel' | undefined;
   koppelStatus(gezinId: GezinId, kindId: KindId, sinds: string): { apparaatId: ApparaatId; naam: string } | undefined;
 
-  apparaat(tokenHash: string): ApparaatRij | undefined;
+  /** Op het huidige token, of op het vorige zolang dat na een vernieuwing nog geldt (`nu` < vorige_tot). */
+  apparaat(tokenHash: string, nu?: string): ApparaatRij | undefined;
+  /**
+   * Review-r2 O3: nieuw token. Met het huidige token: dat wordt het vorige (geldig tot `vorigeTot`). Met het
+   * vorige (het antwoord van een eerdere vernieuwing ging verloren): alleen het huidige wordt vervangen.
+   */
+  vernieuwApparaatToken(apparaatId: ApparaatId, oudeHash: string, nieuweHash: string, nu: string, vorigeTot: string): boolean;
   zieApparaat(apparaatId: ApparaatId, nu: string): void;
   /** Nachtelijke taak (review-r2 L1): verlopen sessies, uitnodigingen en koppelcodes weg. */
   ruimVerlopenOp(nu: string): number;
@@ -447,4 +462,6 @@ export interface Opslag {
   /** Consistente kopie van de hele database naar `pad` (bestaat nog niet), voor de back-up (M5). */
   kopieNaar(pad: string): void;
   sluit(): void;
+  /** Alleen in partnermodus (M7): magic links, partnerinstellingen, beheer. */
+  readonly partner?: import('./partner-sqlite.js').PartnerOpslag;
 }

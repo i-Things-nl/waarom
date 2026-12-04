@@ -1,4 +1,8 @@
-import type { ComponentChildren, JSX } from 'preact';
+import type { SleutelApi } from '../gemeen/partner-api.ts';
+import { createContext, type ComponentChildren, type JSX } from 'preact';
+import { useContext } from 'preact/hooks';
+import partnerTekst from '../../../docs/partner/privacyverklaring.md?raw';
+import type { PrivacyGegevens } from '../gemeen/partner-api.ts';
 import kindTekst from '../../../docs/privacy-kind.md?raw';
 import ouderTekst from '../../../docs/privacyverklaring-thuis.md?raw';
 import { Bovenrij } from './onderdelen.tsx';
@@ -14,7 +18,40 @@ export function versieUit(tekst: string): string {
 export const PRIVACY_VERSIE = versieUit(ouderTekst);
 export const PRIVACY_VERSIE_KIND = versieUit(kindTekst);
 
+export const PRIVACY_VERSIE_PARTNER = versieUit(partnerTekst);
+
+/** De versie waarvoor de ouder toestemming geeft: in Partner die van de partner-verklaring. */
+export const privacyVersie = (partner: boolean): string => (partner ? PRIVACY_VERSIE_PARTNER : PRIVACY_VERSIE);
+
 export type PrivacyKeuze = 'ouders' | 'kind';
+
+/** In Partner: wie de verklaring uitgeeft en de gegevens die de beheerder invulde. Zonder (Thuis): de Thuis-teksten. */
+/** De sleutelfuncties van de telefoon (Partner); null in Thuis. Voor het koppelen van een tablet. */
+export const PartnerSleutel = createContext<SleutelApi | null>(null);
+
+export const PartnerPrivacy = createContext<{ naam: string; gegevens?: PrivacyGegevens } | null>(null);
+
+/** Vult de velden van het sjabloon in. Een leeg veld blijft zoals het is (`[adres]`): beter zichtbaar leeg dan weggelaten. */
+export function vulPartnerVelden(tekst: string, naam: string, g?: PrivacyGegevens): string {
+  const vul = (t: string, veld: string, w: string | undefined) => (w?.trim() ? t.split(`\`[${veld}]\``).join(w.trim()).split(`[${veld}]`).join(w.trim()) : t);
+  let t = vul(tekst, 'Naam partner', naam);
+  t = vul(t, 'adres', g?.adres);
+  t = vul(t, 'contact', g?.contact);
+  t = vul(t, 'e-mailadres / telefoon', g?.contact);
+  t = vul(t, 'links', g?.links);
+  t = vul(t, 'contact bibliotheek', g?.contactBibliotheek);
+  // Redactionele noten voor de partner ([Beschrijf …], [Doorgifte …], [naam, land]) lees je als ouder niet als tekst.
+  // Lege velden (adres, contact, …) en [naam stichting] blijven zichtbaar: die ontbreken echt.
+  return t.replace(/`\[(?!naam stichting\]|adres\]|contact\]|links\]|contact bibliotheek\]|e-mailadres \/ telefoon\])[^\]`]+\]`/g, '*(Dit vult de partner nog in.)*');
+}
+
+/** Deel A is voor ouders, Deel B voor kinderen. */
+export function partnerDeel(tekst: string, deel: PrivacyKeuze): string {
+  const b = tekst.search(/^# Deel B/m);
+  if (b < 0) return tekst;
+  const a = tekst.search(/^# Deel A/m);
+  return deel === 'ouders' ? tekst.slice(a < 0 ? 0 : a, b) : tekst.slice(b);
+}
 
 /** Wat de ouder te zien krijgt: tot "Voor de jurist" (die sectie is voor de reviewer, niet voor de ouder). */
 export function zichtbareTekst(tekst: string): string {
@@ -87,7 +124,10 @@ export function Markdown(p: { tekst: string }): JSX.Element {
 /** Eén scherm met de tekst. `onTerug` brengt de ouder terug waar hij was, zonder voortgang te verliezen. */
 export function PrivacyPagina(p: { welke: PrivacyKeuze; onTerug: () => void }): JSX.Element {
   const ouders = p.welke === 'ouders';
-  const tekst = zichtbareTekst(ouders ? ouderTekst : kindTekst);
+  const partner = useContext(PartnerPrivacy);
+  const tekst = partner
+    ? vulPartnerVelden(partnerDeel(zichtbareTekst(partnerTekst), p.welke), partner.naam, partner.gegevens)
+    : zichtbareTekst(ouders ? ouderTekst : kindTekst);
   return (
     <div class="telefoon privacy" data-testid={`privacy-${p.welke}`}>
       <Bovenrij onTerug={p.onTerug} tekst={ouders ? 'Privacyverklaring' : 'Voor je kind'} />
@@ -95,7 +135,7 @@ export function PrivacyPagina(p: { welke: PrivacyKeuze; onTerug: () => void }): 
       <div class="md">
         <Markdown tekst={tekst.replace(/^Versie:.*$/m, '')} />
       </div>
-      <span class="klein" data-testid="privacy-versie-pagina">versie {versieUit(tekst)}</span>
+      <span class="klein" data-testid="privacy-versie-pagina">versie {partner ? PRIVACY_VERSIE_PARTNER : versieUit(tekst)}</span>
     </div>
   );
 }

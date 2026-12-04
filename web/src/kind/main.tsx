@@ -10,7 +10,7 @@ import { KindApp } from './KindApp.tsx';
 // tablets krijgen nooit een querystring (de koppellink gebruikt #koppel=), en de nep raakt de server niet.
 // De nep zit alleen in dev en de testbouw; de productiebundel heeft hem niet (__NEP__, review-r2).
 const q = new URLSearchParams(location.search);
-const NEP_PARAMS = ['denkhoud', 'bekekenfout', 'smal', 'leesfout', 'bekeken', 'deelfout', 'nep', 'leeftijd', 'dagbudget', 'gebruikt', 'intro', 'pauze', 'denk', 'metaMs', 'ongekoppeld', 'wisfout', 'herkend', 'mic', 'woord', 'haal', 'zin'];
+const NEP_PARAMS = ['denkhoud', 'bekekenfout', 'smal', 'leesfout', 'bekeken', 'deelfout', 'nep', 'leeftijd', 'dagbudget', 'gebruikt', 'intro', 'pauze', 'denk', 'metaMs', 'ongekoppeld', 'wisfout', 'herkend', 'mic', 'woord', 'haal', 'zin', 'ouder', 'modus'];
 const metNep = __NEP__ && NEP_PARAMS.some((p) => q.has(p));
 const getal = (naam: string, standaard: number) => {
   const n = Number(q.get(naam));
@@ -37,6 +37,7 @@ async function metNepApi() {
     wisFout: q.get('wisfout') === '1',
     metaLeeg: q.get('meta') === 'leeg',
     bekeken: q.get('bekeken') === '1',
+    partner: q.get('modus') === 'partner',
     deelFout: q.get('deelfout') === '1',
     bekekenFout: q.get('bekekenfout') === '1',
   });

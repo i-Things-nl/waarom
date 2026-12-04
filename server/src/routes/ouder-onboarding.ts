@@ -24,6 +24,10 @@ export interface OnboardingAfhankelijkheden {
   /** De huidige sleutel (voor de link naar OpenRouter bij intrekken). */
   readonly aiSleutel?: (gezinId: GezinId) => string | undefined;
   readonly stemmen?: Stemmen;
+  /** Partner (M7): staat de beheerder OpenRouter toe? Zonder: altijd. */
+  readonly openRouterToegestaan?: () => boolean;
+  /** Partner (review-r2 B1): een nieuwe AI-koppeling melden aan het hele gezin. */
+  readonly meldBeveiliging?: (gezinId: GezinId, soort: 'koppeling', sessieHash: string) => void;
 }
 
 export const VOORBEELDZIN = 'Hallo, ik ben een computerprogramma. Ik lees het antwoord voor.';
@@ -33,7 +37,7 @@ export const VOORBEELDZIN = 'Hallo, ik ben een computerprogramma. Ik lees het an
  * in docs/privacyverklaring-thuis.md (web/src/ouder/privacy.tsx); een nieuwe tekst = hier een nieuwe versie erbij
  * (de test in m4-onboarding.test.ts bewaakt dat). Oude versies blijven geldig voor bestaande toestemmingen.
  */
-export const TOESTEMMING_VERSIES = ['2026-12-01', '2026-12-04', '2026-12-05', '2026-12-06'] as const;
+export const TOESTEMMING_VERSIES = ['2026-12-01', '2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07'] as const;
 const POGING_MS = 10 * 60_000;
 const MAX_POGINGEN = 200;
 const MAX_POGINGEN_PER_OUDER = 5;
@@ -67,6 +71,7 @@ export function onboardingRoutes(app: Hono<{ Variables: AuthVariabelen }>, h: Ou
     if (typeof verval !== 'number' || !VERVAL_MAANDEN.includes(verval)) return h.fout(c, 400, 'Kies hoe lang de koppeling geldt.');
     const g = h.gezin(c);
     if (typeof g.gezinInstellingen.haal()['toestemmingVersie'] !== 'string') return h.fout(c, 409, 'Geef eerst toestemming.');
+    if (a.openRouterToegestaan && !a.openRouterToegestaan()) return h.fout(c, 409, 'Koppelen met OpenRouter staat op deze server uit. Vraag de beheerder.');
     const nu = h.nu().getTime();
     for (const [k, p] of pogingen) if (p.verlooptOp <= nu) pogingen.delete(k);
     if (pogingen.size >= MAX_POGINGEN) return h.fout(c, 409, 'Even wachten en opnieuw proberen.');
@@ -116,6 +121,7 @@ export function onboardingRoutes(app: Hono<{ Variables: AuthVariabelen }>, h: Ou
     });
     g.gezinInstellingen.zet({ ...g.gezinInstellingen.haal(), tegoedLaag: false });
     h.log(c, 'AI gekoppeld (OpenRouter)');
+    a.meldBeveiliging?.(g.gezinId, 'koppeling', c.get('ouder').tokenHash);
     return c.json(aiStatus(g, h.nu()));
   });
 

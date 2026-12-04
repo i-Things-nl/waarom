@@ -21,6 +21,7 @@ COPY web web
 # docs/ (?raw). Bewaakt door server/test/docker-bouwstage.test.ts.
 COPY prompts prompts
 COPY docs/privacy-kind.md docs/privacyverklaring-thuis.md docs/
+COPY docs/partner/privacyverklaring.md docs/partner/
 RUN npm run build --workspace web && npm run build --workspace server
 
 # --- 2. Alleen productie-afhankelijkheden ---

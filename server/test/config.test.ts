@@ -16,7 +16,13 @@ describe('leesConfig', () => {
     const thuis = leesConfig({ WAAROM_MODUS: 'thuis' });
     expect(thuis).toMatchObject({ modus: 'thuis', dataMap: '/data', poort: 8080, logNiveau: 'info' });
     expect(thuis.webMap).toBeUndefined();
-    expect(leesConfig({ WAAROM_MODUS: 'partner' }).modus).toBe('partner');
+    expect(leesConfig({ WAAROM_MODUS: 'partner', WAAROM_BEHEER_EMAILS: 'Beheer@Voorbeeld.nl' })).toMatchObject({ modus: 'partner', beheerEmails: ['beheer@voorbeeld.nl'] });
+  });
+
+  it('M7: partnermodus vereist beheerders met een geldig adres', () => {
+    expect(() => leesConfig({ WAAROM_MODUS: 'partner' })).toThrow(/WAAROM_BEHEER_EMAILS ontbreekt/);
+    expect(() => leesConfig({ WAAROM_MODUS: 'partner', WAAROM_BEHEER_EMAILS: 'geen-adres' })).toThrow(/geen e-mailadres/);
+    expect(leesConfig({ WAAROM_MODUS: 'thuis' }).beheerEmails).toEqual([]);
   });
 
   it('weigert een ongeldige poort of logniveau', () => {

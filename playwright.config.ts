@@ -22,7 +22,17 @@ if (PIPER) process.env['WAAROM_PIPER_MAP'] = PIPER;
 process.env['WAAROM_E2E_WIZARD_POORT'] ??= String(60001 + Math.floor(Math.random() * 4000));
 const WIZARD_POORT = Number(process.env['WAAROM_E2E_WIZARD_POORT']);
 process.env['WAAROM_E2E_WIZARD_URL'] ??= `http://127.0.0.1:${WIZARD_POORT}`;
+// Tweede server in partnermodus (M7): alleen daar bestaat /beheer. Aparte poort en datamap.
+process.env['WAAROM_E2E_PARTNER_POORT'] ??= String(40001 + Math.floor(Math.random() * 20000));
+const PARTNER_POORT = Number(process.env['WAAROM_E2E_PARTNER_POORT']);
+process.env['WAAROM_E2E_PARTNER_URL'] ??= `http://127.0.0.1:${PARTNER_POORT}`;
 // Elke run een verse datamap, zodat de rooktest ook de eerste start (sleutel, migraties) dekt.
+// M7 punt 10: een echte partnerserver met de echte web-build (web/dist), nep-AI, mail en push naar bestanden.
+process.env['WAAROM_E2E_PARTNER_ECHT_POORT'] ??= String(30001 + Math.floor(Math.random() * 9000));
+const PARTNER_ECHT_POORT = Number(process.env['WAAROM_E2E_PARTNER_ECHT_POORT']);
+const partnerEchtMap = process.env['WAAROM_E2E_PARTNER_ECHT_MAP'] ?? mkdtempSync(join(tmpdir(), 'waarom-e2e-partner-echt-'));
+process.env['WAAROM_E2E_PARTNER_ECHT_MAP'] = partnerEchtMap;
+
 const dataMap = process.env['WAAROM_E2E_DATA_MAP'] ?? mkdtempSync(join(tmpdir(), 'waarom-e2e-'));
 process.env['WAAROM_E2E_DATA_MAP'] = dataMap;
 
@@ -135,6 +145,40 @@ export default defineConfig({
       url: `http://127.0.0.1:${WIZARD_POORT}/wizard/`,
       reuseExistingServer: false,
       timeout: 30_000,
+    },
+    {
+      command: 'node server/dist/index.js',
+      url: `http://127.0.0.1:${PARTNER_POORT}/api/gezondheid`,
+      reuseExistingServer: false,
+      timeout: 30_000,
+      env: {
+        WAAROM_MODUS: 'partner',
+        WAAROM_BEHEER_EMAILS: 'beheer@voorbeeld.nl',
+        WAAROM_POORT: String(PARTNER_POORT),
+        WAAROM_HOST: '127.0.0.1',
+        WAAROM_DATA_MAP: mkdtempSync(join(tmpdir(), 'waarom-e2e-partner-')),
+        WAAROM_WEB_MAP: 'web/dist-test',
+        WAAROM_LOGNIVEAU: 'waarschuwing',
+      },
+    },
+    {
+      command: 'node server/dist/index.js',
+      url: `http://127.0.0.1:${PARTNER_ECHT_POORT}/api/gezondheid`,
+      reuseExistingServer: false,
+      timeout: 30_000,
+      env: {
+        WAAROM_MODUS: 'partner',
+        WAAROM_BEHEER_EMAILS: 'beheer@voorbeeld.nl',
+        WAAROM_POORT: String(PARTNER_ECHT_POORT),
+        WAAROM_HOST: '127.0.0.1',
+        WAAROM_ORIGIN: `http://localhost:${PARTNER_ECHT_POORT}`,
+        WAAROM_DATA_MAP: partnerEchtMap,
+        WAAROM_WEB_MAP: 'web/dist',
+        WAAROM_LOGNIVEAU: 'waarschuwing',
+        WAAROM_NEP_AI: '1',
+        WAAROM_E2E_MAIL_LOG: join(partnerEchtMap, 'mail.log'),
+        WAAROM_E2E_PUSH_LOG: join(partnerEchtMap, 'push.log'),
+      },
     },
   ],
 });

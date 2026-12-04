@@ -23,6 +23,11 @@ export const LENGTE_NORMAAL = 1.0;
 export const LENGTE_LANGZAAM = 1.4;
 export const MAX_ZIN_TEKENS = 400;
 const ZIN_TIJDSLIMIET_MS = 10_000;
+/**
+ * Review-r2 O4 (vóór Partner): hoogstens zoveel zinnen per Piper-proces in de rij. Daarboven meteen een
+ * SpraakFout (de route geeft 503 en de app toont alleen tekst) in plaats van een rij zonder einde.
+ */
+export const MAX_RIJ = 16;
 
 export class SpraakFout extends Error {
   override readonly name = 'SpraakFout';
@@ -39,7 +44,8 @@ interface Taak {
   reject: (fout: Error) => void;
   /** Afgebroken nadat de regel al naar Piper ging: het resultaat wordt weggegooid. */
   weg: boolean;
-  timer: NodeJS.Timeout;
+  /** Pas gezet als de zin aan de beurt is (review-r2 O4): wachten in de rij telt niet mee. */
+  timer: NodeJS.Timeout | null;
 }
 
 function isWisselbaar(tekst: string): string {
@@ -49,7 +55,7 @@ function isWisselbaar(tekst: string): string {
 }
 
 /** Stem uit `map` (layout: `<map>/piper/piper` en `<map>/<stem>.onnx`); undefined als die er niet is. */
-export function maakPiper(map: string, stem: Stem, logger: Logger, lengte = LENGTE_NORMAAL): Stembron | undefined {
+export function maakPiper(map: string, stem: Stem, logger: Logger, lengte = LENGTE_NORMAAL, tijdslimietMs = ZIN_TIJDSLIMIET_MS): Stembron | undefined {
   const binary = join(map, 'piper', 'piper');
   const model = join(map, `${stem}.onnx`);
   if (!existsSync(binary) || !existsSync(model) || !existsSync(`${model}.json`)) return undefined;
@@ -61,9 +67,20 @@ export function maakPiper(map: string, stem: Stem, logger: Logger, lengte = LENG
 
   const faalAlles = (fout: Error): void => {
     for (const t of wachtrij.splice(0)) {
-      clearTimeout(t.timer);
+      if (t.timer) clearTimeout(t.timer);
       t.reject(fout);
     }
+  };
+
+  /** De eerste zin in de rij krijgt nu pas zijn tijdslimiet. */
+  const startTimer = (p: ChildProcessWithoutNullStreams): void => {
+    const kop = wachtrij[0];
+    if (!kop || kop.timer) return;
+    kop.timer = setTimeout(() => {
+      // Vastgelopen: opnieuw starten (alle wachtende zinnen falen; de app toont dan alleen tekst).
+      logger.waarschuwing('piper te traag', { stem });
+      p.kill('SIGKILL');
+    }, tijdslimietMs);
   };
 
   const start = (): ChildProcessWithoutNullStreams => {
@@ -88,8 +105,9 @@ export function maakPiper(map: string, stem: Stem, logger: Logger, lengte = LENG
         buffer = buffer.subarray(lengte);
         const taak = wachtrij.shift();
         if (!taak) continue;
-        clearTimeout(taak.timer);
+        if (taak.timer) clearTimeout(taak.timer);
         if (!taak.weg) taak.resolve(wav);
+        startTimer(p);
       }
     });
     p.stderr.on('data', () => {
@@ -112,6 +130,7 @@ export function maakPiper(map: string, stem: Stem, logger: Logger, lengte = LENG
       if (gesloten) return Promise.reject(new SpraakFout('De stem is gesloten.'));
       if (!schoon) return Promise.reject(new SpraakFout('Lege zin.'));
       if (signal?.aborted) return Promise.reject(new DOMException('afgebroken', 'AbortError'));
+      if (wachtrij.length >= MAX_RIJ) return Promise.reject(new SpraakFout('De stem is te druk.'));
       proces ??= start();
       const p = proces;
       return new Promise<Buffer>((resolve, reject) => {
@@ -119,13 +138,10 @@ export function maakPiper(map: string, stem: Stem, logger: Logger, lengte = LENG
           resolve,
           reject,
           weg: false,
-          timer: setTimeout(() => {
-            // Vastgelopen: opnieuw starten (alle wachtende zinnen falen; de app toont dan alleen tekst).
-            logger.waarschuwing('piper te traag', { stem });
-            p.kill('SIGKILL');
-          }, ZIN_TIJDSLIMIET_MS),
+          timer: null,
         };
         wachtrij.push(taak);
+        startTimer(p);
         signal?.addEventListener(
           'abort',
           () => {

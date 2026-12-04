@@ -338,7 +338,7 @@ function WisBlok(p: { onWis: () => Promise<void> }): JSX.Element {
   );
 }
 
-export function Ouders(p: { leeftijd: Leeftijdsgroep; ouders: string; gedeeld: boolean; onTerug: () => void; onLeesVoor: () => void; onWis: () => Promise<void>; onDeel: (aan: boolean) => Promise<void> }): JSX.Element {
+export function Ouders(p: { leeftijd: Leeftijdsgroep; ouders: string; ouderLeesMelding?: boolean; gedeeld: boolean; onTerug: () => void; onLeesVoor: () => void; onWis: () => Promise<void>; onDeel: (aan: boolean) => Promise<void>}): JSX.Element {
   const jong = p.leeftijd === '3-5';
   const groot = p.leeftijd === '9-11' || p.leeftijd === '12+';
   const kop = `Wat zien ${p.ouders}?`;
@@ -360,7 +360,7 @@ export function Ouders(p: { leeftijd: Leeftijdsgroep; ouders: string; gedeeld: b
           <div class="kaart">
             <span class="t">{T.ouders.wel}</span>
             <p>Waar je vragen over gaan, zoals ruimte of dieren.</p>
-            {!groot && <p>Een korte samenvatting van je gesprek.</p>}
+            {!groot && p.ouderLeesMelding !== false && <p>Een korte samenvatting van je gesprek.</p>}
             <p>Hoeveel vragen je stelt.</p>
           </div>
           <div class="kolom">
@@ -368,6 +368,10 @@ export function Ouders(p: { leeftijd: Leeftijdsgroep; ouders: string; gedeeld: b
               <div class="kaart">
                 <span class="t">{T.ouders.niet}</span>
                 <p>Je gesprekken. Alleen als jij ze laat lezen.</p>
+              </div>
+            ) : p.ouderLeesMelding === false ? (
+              <div class="kaart" data-testid="ouders-lezen-eerlijk">
+                <span class="t">{p.ouders.charAt(0).toUpperCase() + p.ouders.slice(1)} kunnen je hele gesprekken lezen.</span>
               </div>
             ) : (
               <div class="kaart">
@@ -449,7 +453,7 @@ export function Vast(p: { reden: VasteReden; ouders: string; vanaf: string | und
 }
 
 /** Scherm voor een tablet die nog niet is gekoppeld: alleen tekst voor het kind, de ouder koppelt via de koppellink. */
-export function Koppelen(p: { reden: 'geen' | 'ongeldig' | 'verlopen' | 'storing'; onOpnieuw: () => void }): JSX.Element {
+export function Koppelen(p: { reden: 'geen' | 'ongeldig' | 'verlopen' | 'token-verlopen' | 'storing'; onOpnieuw: () => void }): JSX.Element {
   return (
     <div class="scherm midden vastscherm" data-testid="scherm-koppelen" data-reden={p.reden} style={{ justifyContent: 'center' }}>
       <div class="kaart vastkaart">

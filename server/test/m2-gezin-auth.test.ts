@@ -3,6 +3,7 @@
  * token-hergebruik en -verloop, ander gezin, verzorger vraagt inhoud, geblokkeerd gezin, CSRF.
  * Passkeys via een software-authenticator (echte WebAuthn-controle door SimpleWebAuthn).
  */
+import { TOESTEMMING_VERSIES } from '../src/routes/ouder-onboarding.js';
 import { describe, expect, it } from 'vitest';
 import { maakNepAdapter, soortVerzoek } from '../src/ai/nep-adapter.js';
 import { AiFout } from '../src/ai/types.js';
@@ -407,6 +408,8 @@ describe('aanval: ander gezin en geblokkeerd gezin (partnermodus)', () => {
   function gezinMetSessie(env: Omgeving, naam: string, rol: Rol = 'beheerder') {
     const gezin = env.opslag.gezinnen.maak(naam);
     const ouder = env.opslag.voorGezin(gezin.id).ouders.voegToe(rol, `Ouder ${naam}`);
+    // M7 (review-r2 S1): in Partner pas een tablet koppelen met een gezinssleutel.
+    env.opslag.partner?.zetPk(gezin.id, new Uint8Array(32).fill(1));
     const token = nieuwToken();
     env.opslag.toegang.maakSessie(hashToken(token), gezin.id, ouder.id, 'volledig', new Date(env.klok.nu.getTime() + 3600_000).toISOString());
     const b = browser(env);
@@ -567,13 +570,17 @@ describe('M2-nawerk r2 en QA', () => {
       const b = modus === 'thuis' ? (await installeer(env)).b : (() => {
         const gezin = env.opslag.gezinnen.maak('P');
         const ouder = env.opslag.voorGezin(gezin.id).ouders.voegToe('beheerder', 'O');
+        // M7 (review-r2 S1): in Partner pas een tablet koppelen met een gezinssleutel.
+        env.opslag.partner?.zetPk(gezin.id, new Uint8Array(32).fill(1));
         const token = nieuwToken();
         env.opslag.toegang.maakSessie(hashToken(token), gezin.id, ouder.id, 'volledig', new Date(env.klok.nu.getTime() + 3600_000).toISOString());
         const x = browser(env);
         x.zetCookie(`waarom_sessie=${token}`);
         return x;
       })();
-      const { token } = await kindMetTablet(env, b);
+      const { token, kindId } = await kindMetTablet(env, b);
+      // M7 punt 7: in Partner krijgt een kind pas AI met toestemming van een ouder.
+      if (modus === 'partner') expect((await b.vraag('PUT', `/api/ouder/kinderen/${kindId}/toestemming`, { versie: TOESTEMMING_VERSIES.at(-1) })).status).toBe(200);
       const verzoeken: string[] = [];
       const res = await env.app.request('/api/kind/vraag', {
         method: 'POST',

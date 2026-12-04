@@ -24,6 +24,10 @@ export interface NepOuderOpties {
   ai: Gezin['ai']['status'];
   /** rol van de ingelogde persoon; de server dwingt dit later zelf af */
   rol: Rol;
+  /** 'partner': de M7-velden in /gezin (privacyVersieNu, sleutelOpTelefoon) zijn er; Thuis levert ze niet */
+  modus: 'thuis' | 'partner';
+  /** 'nieuw': de privacyverklaring is veranderd sinds de toestemming */
+  privacy: 'huidig' | 'nieuw';
   /** pauze tussen gestreamde zinnen (ms) */
   pauzeMs: number;
   /** 'geen': geen daglimiet en geen maandmaximum, en de server kent alleen de leeftijdsgroep */
@@ -39,11 +43,18 @@ export interface NepOuderOpties {
   toestemmingFout: boolean;
   /** de hoge melding is nergens bezorgd (geen push, geen e-mail) */
   nietVerstuurd: boolean;
+  /**
+   * Partner-nep: er zijn ongeziene beveiligingsberichten (e-maillink, AI-koppeling gewijzigd). 'elders': de login met
+   * de e-maillink is van deze sessie zelf, dus hier niet te bevestigen (review-r2 nacontrole).
+   */
+  beveiliging?: boolean | 'elders';
+  /** Partner-nep: deze ouder heeft geen passkey, dus de e-maillink kan niet uit */
+  zonderPasskey?: boolean;
   /** back-upstand in /gezin; 'geen' = het veld ontbreekt (verzorger) */
   backup: 'ok' | 'mislukt' | 'uitgebleven' | 'uit' | 'geen';
 }
 
-export const STANDAARD_NEP_OUDER: NepOuderOpties = { gezin: 'bestaand', melding: 'normaal', ai: 'actief', rol: 'beheerder', pauzeMs: 60, limiet: 'normaal', sessie: 'ingelogd', push: 'aan', pushWeigert: false, authFout: false, toestemmingFout: false, nietVerstuurd: false, backup: 'ok' };
+export const STANDAARD_NEP_OUDER: NepOuderOpties = { gezin: 'bestaand', melding: 'normaal', ai: 'actief', rol: 'beheerder', modus: 'thuis', privacy: 'huidig', pauzeMs: 60, limiet: 'normaal', sessie: 'ingelogd', push: 'aan', pushWeigert: false, authFout: false, toestemmingFout: false, nietVerstuurd: false, backup: 'ok' };
 
 const ONDERWERPEN: Onderwerp[] = ['dood', 'seks-en-lichaam', 'oorlog-en-geweld', 'geloof', 'enge-dingen', 'nieuws'];
 
@@ -99,15 +110,24 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
       : [ik],
     kinderen: bestaand
       ? [
-          { id: 'k1', bijnaam: 'Sam', leeftijd: 8, groep: '6-8', meldingen: 0 },
-          { id: 'k2', bijnaam: 'Noor', leeftijd: 11, groep: '9-11', meldingen: 1 },
+          { id: 'k1', bijnaam: 'Sam', leeftijd: 8, groep: '6-8', meldingen: 0, toestemming: { versie: '2026-12-01', ingetrokken: false } },
+          { id: 'k2', bijnaam: 'Noor', leeftijd: 11, groep: '9-11', meldingen: 1, toestemming: { versie: '2026-12-01', ingetrokken: false } },
         ]
       : [],
     ai: bestaand ? { status: o.ai, limietEuro: 10, vervaltOp: '2027-12-03' } : { status: 'geen', limietEuro: null, vervaltOp: null },
     toestemmingVersie: bestaand ? '2026-12-01' : null,
     herstelkaartBevestigd: bestaand,
     ...(bestaand && o.backup !== 'geen' && o.rol !== 'verzorger'
-      ? { backup: { status: o.backup, laatsteOk: o.backup === 'ok' ? 'gisteren 03:00' : 'gisteren 03:00', fout: o.backup === 'mislukt' ? 'pad-weg' : null } }
+      ? { backup: { status: o.backup, laatsteOk: 'gisteren 03:00', fout: o.backup === 'mislukt' ? 'pad-weg' : null } }
+      : {}),
+    // M7 (Partner): alleen in de partner-nep; de Thuis-server levert deze velden niet
+    ...(o.modus === 'partner'
+      ? {
+          privacyVersieNu: o.privacy === 'nieuw' ? '2027-01-15' : '2026-12-01',
+          gezinId: 'nep-gezin',
+          beveiliging: o.beveiliging && o.rol !== 'verzorger' ? [{ soort: 'inloglink' as const, tijd: '2026-12-04T07:55:00.000Z', bevestigHier: o.beveiliging !== 'elders' }, { soort: 'koppeling' as const, tijd: '2026-12-03T20:10:00.000Z', bevestigHier: true }] : [],
+          inloglink: { aan: true, magUit: !o.zonderPasskey },
+        }
       : {}),
     // verzorger krijgt geen meldingen (geen inhoud, ook geen onderwerp)
     meldingen: bestaand && o.rol !== 'verzorger'
@@ -206,6 +226,17 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
   };
 
   return {
+    async zetNaam(naam) {
+      gezin.ikBen.naam = naam;
+      const m = gezin.ouders.find((x) => x.id === gezin.ikBen.id);
+      if (m) m.naam = naam;
+    },
+    async toestemmingKind(kindId, versie) {
+      kind(kindId).toestemming = { versie, ingetrokken: false };
+    },
+    async trekToestemmingIn(kindId) {
+      { const t = kind(kindId).toestemming; if (t) t.ingetrokken = true; }
+    },
     async gezin() {
       const g = structuredClone(gezin);
       if (o.limiet === 'geen') g.kinderen = g.kinderen.map((k) => ({ ...k, leeftijd: null }));
@@ -220,6 +251,7 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
     async geefToestemming(versie) {
       if (o.toestemmingFout) throw new Error('Onbekende versie van de privacyverklaring.');
       gezin.toestemmingVersie = versie;
+      for (const k of gezin.kinderen) if (k.toestemming?.versie) k.toestemming.versie = versie;
     },
     async koppelAi({ limietEuro, vervalMaanden }) {
       const verval = new Date(2026, 11, 3);
@@ -227,12 +259,20 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
       gezin.ai = { status: 'actief', limietEuro, vervaltOp: verval.toISOString().slice(0, 10) };
       return { ...gezin.ai };
     },
+    async beveiligingGezien() {
+      // zoals de server: alleen wat deze sessie mag bevestigen
+      gezin.beveiliging = (gezin.beveiliging ?? []).filter((b) => !b.bevestigHier);
+    },
+    async zetInloglink(aan) {
+      if (!aan && !(gezin.inloglink?.magUit ?? false)) throw new Error('Maak eerst een passkey, anders kom je er niet meer in.');
+      gezin.inloglink = { aan, magUit: gezin.inloglink?.magUit ?? false };
+    },
     async trekAiSleutelIn() {
       gezin.ai = { status: 'weg', limietEuro: gezin.ai.limietEuro, vervaltOp: gezin.ai.vervaltOp };
     },
     async maakKind(n) {
       nr += 1;
-      const k = { id: `k${nr + 10}`, bijnaam: n.bijnaam, leeftijd: n.groep === '3-5' ? 4 : n.groep === '6-8' ? 7 : n.groep === '9-11' ? 10 : 13, groep: n.groep, meldingen: 0 };
+      const k = { id: `k${nr + 10}`, bijnaam: n.bijnaam, leeftijd: n.groep === '3-5' ? 4 : n.groep === '6-8' ? 7 : n.groep === '9-11' ? 10 : 13, groep: n.groep, meldingen: 0, toestemming: { versie: null, ingetrokken: false } };
       gezin.kinderen.push(k);
       return { ...k };
     },
@@ -241,7 +281,7 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
     },
     async wachtOpTablet(_kindId) {
       await new Promise((r) => setTimeout(r, 400));
-      return { apparaat: 'iPad woonkamer' };
+      return { apparaat: 'iPad woonkamer', apparaatId: 'nep-tablet' };
     },
     async dashboard(kindId): Promise<Dashboard> {
       const d = await dashboardVol(kindId);

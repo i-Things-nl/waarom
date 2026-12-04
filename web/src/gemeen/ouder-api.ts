@@ -14,6 +14,9 @@ export interface KindKort {
   groep: Leeftijdsgroep;
   /** aantal openstaande zorgmeldingen */
   meldingen: number;
+  /** toestemming van de ouder voor dit kind (versie van de privacyverklaring); ingetrokken = Waarom staat stil voor dit kind */
+  /** M7 (Partner): per kind; Thuis levert dit niet (daar geldt de toestemming van het gezin) */
+  toestemming?: { versie: string | null; ingetrokken: boolean };
 }
 
 export interface OuderPersoon {
@@ -23,6 +26,8 @@ export interface OuderPersoon {
 }
 
 export interface Gezin {
+  /** Partner: het gezin-id (nodig voor de AAD van het relais). Thuis levert dit niet. */
+  gezinId?: string;
   naam: string;
   ikBen: OuderPersoon;
   ouders: OuderPersoon[];
@@ -35,9 +40,22 @@ export interface Gezin {
   /**
    * M5 (Thuis): hoe het met de dagelijkse back-up staat; rood tonen bij 'mislukt' of 'uitgebleven' tot er weer
    * een geslaagde is. null in Partner en voor de verzorger; ontbreekt in oudere nep-gegevens.
-   * fout: 'pad-weg' | 'geen-ruimte' | 'niet-beschrijfbaar' | 'versleutelen-mislukt' (alleen bij 'mislukt').
+   * fout: 'pad-weg' | 'geen-ruimte' | 'niet-beschrijfbaar' | 'versleutelen-mislukt' | 'beschadigd' (alleen bij 'mislukt').
    */
   backup?: { status: 'ok' | 'mislukt' | 'uitgebleven' | 'uit'; laatsteOk: string | null; fout: string | null } | null;
+  /** M7 (Partner): huidige versie van de privacyverklaring; wijkt die af van toestemmingVersie, dan vraagt het dashboard om opnieuw te bevestigen */
+  privacyVersieNu?: string;
+  /**
+   * Partner: wat het hele gezin moet weten over de beveiliging, ongezien en uit de laatste 30 dagen (nieuwste eerst);
+   * leeg voor de verzorger. `inloglink`: iemand logde in met een e-maillink; `koppeling`: de AI-koppeling veranderde.
+   */
+  /**
+   * `bevestigHier`: mag deze sessie hem als gezien markeren? Alleen een sessie die al bestond vóór de gebeurtenis en
+   * hem niet zelf veroorzaakte (review-r2 nacontrole: wie met een onderschepte link inlogde, kan hem niet wegklikken).
+   */
+  beveiliging?: { soort: 'inloglink' | 'koppeling'; tijd: string; bevestigHier: boolean }[];
+  /** Partner: mag deze ouder inloggen met een e-maillink? `magUit`: er is een passkey, dus uitzetten kan. */
+  inloglink?: { aan: boolean; magUit: boolean };
   /** onderwerp van de eerste zorgmelding die bovenaan moet staan (alleen kindId + id; geen inhoud) */
   meldingen: { id: string; kindId: string; kindBijnaam: string; tijd: string; ernst: Ernst; titel: string | null; nietVerstuurd?: boolean }[];
 }
@@ -80,6 +98,8 @@ export interface Dashboard {
   leermodus: string;
   apparaten: Apparaat[];
   wijzigingen: { wie: string; wat: string; wanneer: string }[];
+  /** Partner: de gesprekken hierboven komen uit de back-ups van de tablet; dit zegt hoe actueel en of er iets mis is */
+  overzicht?: { laatsteBackup: string | null; problemen: { tabletNaam: string; soort: 'onleesbaar' | 'ouder' | 'geen-sleutel' }[] };
 }
 
 export interface Melding {
@@ -197,15 +217,24 @@ export interface OuderApi {
   /** stuurt een testmelding naar alle ouderapparaten */
   testMeldingen(): Promise<{ apparaten: number; gelukt: number }>;
   zetEmail(email: string | null): Promise<void>;
+  /** M7 (Partner) */
+  zetNaam(naam: string): Promise<void>;
+  toestemmingKind(kindId: string, versie: string): Promise<void>;
+  trekToestemmingIn(kindId: string): Promise<void>;
   gezin(): Promise<Gezin>;
   /** voorlopig: toestemming vastleggen met de versie van de privacyverklaring */
   geefToestemming(versie: string): Promise<void>;
   koppelAi(opties: { limietEuro: number | null; vervalMaanden: number }): Promise<Gezin['ai']>;
   trekAiSleutelIn(): Promise<void>;
+  /** Partner: de ouder heeft de beveiligingsberichten gezien ("Ja, dat was ik"; ook na het intrekken van de sleutel). */
+  beveiligingGezien(): Promise<void>;
+  /** Partner: inloggen met een e-maillink aan of uit voor deze ouder. Zonder passkey weigert de server (409). */
+  zetInloglink(aan: boolean): Promise<void>;
   maakKind(kind: NieuwKind): Promise<KindKort>;
   /** eenmalige code voor de QR (5 minuten); de nep levert een tekst, de echte server een echte QR-inhoud */
   koppelCode(kindId: string): Promise<{ code: string; verlooptOpMs: number }>;
-  wachtOpTablet(kindId: string): Promise<{ apparaat: string }>;
+  /** `apparaatId` (Partner): het id van de net gekoppelde tablet, voor zijn relais met sleutels */
+  wachtOpTablet(kindId: string): Promise<{ apparaat: string; apparaatId?: string }>;
   dashboard(kindId: string): Promise<Dashboard>;
   /** weigert of geeft `totaal: null` als er geen daglimiet is */
   geefExtraVraag(kindId: string): Promise<{ gebruikt: number; totaal: number | null }>;

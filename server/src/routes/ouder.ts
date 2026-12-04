@@ -17,11 +17,14 @@ import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import type { Bezorger } from '../meldingen/bezorging.js';
 import { meldingRoutes } from './ouder-meldingen.js';
 import { instellingenRoutes } from './ouder-instellingen.js';
-import { onboardingRoutes, type OnboardingAfhankelijkheden } from './ouder-onboarding.js';
+import { onboardingRoutes, TOESTEMMING_VERSIES, type OnboardingAfhankelijkheden } from './ouder-onboarding.js';
+import { leesToestemming, privacyVersieNu, zetToestemming } from '../partner/toestemming.js';
+import type { Relais, RelaisDoel } from '../partner/relais.js';
 import { systeemMelding } from '../meldingen/systeem.js';
 import { dashboardRoutes, kindKort, openMeldingen } from './ouder-dashboard.js';
 import { gezinslaagRoutes, type GezinslaagAfhankelijkheden } from './ouder-gezinslaag.js';
 import { csrf, leesJson, vereisOuder, vereisRol, type AuthVariabelen } from '../auth/sessie.js';
+import { BEVEILIGING_DAGEN } from '../opslag/partner-sqlite.js';
 import { hashToken, nieuwToken } from '../auth/tokens.js';
 import { lokaalMoment, strengste } from '../budget/regels.js';
 import { STEMMEN } from '../spraak/piper.js';
@@ -35,6 +38,9 @@ export const STANDAARD_EXTRA_PER_DAG = 3;
 const UI_NAAR_GROEP: Readonly<Record<string, Leeftijdsgroep>> = { '3-5': '3-6', '6-8': '6-9', '9-11': '9-12', '12+': '12+', '3-6': '3-6', '6-9': '6-9', '9-12': '9-12' };
 export const GROEP_NAAR_UI: Readonly<Record<Leeftijdsgroep, string>> = { '3-6': '3-5', '6-9': '6-8', '9-12': '9-11', '12+': '12+' };
 
+/** Review-r2 M2 (Partner): zoveel gekoppelde tablets per gezin. */
+export const MAX_TABLETS_PARTNER = 10;
+
 export interface OuderAfhankelijkheden {
   readonly opslag: Opslag;
   readonly origin: string;
@@ -46,6 +52,8 @@ export interface OuderAfhankelijkheden {
   readonly backup?: () => BackupGezondheid;
   /** M5 (Thuis, review-r2 L2): de back-ups wissen als het gezin verwijderd wordt. */
   readonly wisBackups?: () => number;
+  /** M7 punt 4 (Partner): het relais telefoon → apparaat (gedeeld met de kindroutes). */
+  readonly relais?: Relais;
 }
 
 export interface OuderM4Afhankelijkheden extends GezinslaagAfhankelijkheden, Omit<OnboardingAfhankelijkheden, 'serversleutel' | 'logger'> {
@@ -106,7 +114,7 @@ export function aiStatus(g: GezinOpslag, nu: Date): { status: 'geen' | 'actief' 
 /** Euro met 4 decimalen: een vraag kost vaak minder dan een cent. */
 const euro = (micro: number) => Math.round(micro / 100) / 10_000;
 
-export function ouderRoutes({ opslag, origin, tijdzone, nu, m4, backup, wisBackups }: OuderAfhankelijkheden): Hono<{ Variables: AuthVariabelen }> {
+export function ouderRoutes({ opslag, origin, tijdzone, nu, m4, backup, wisBackups, relais }: OuderAfhankelijkheden): Hono<{ Variables: AuthVariabelen }> {
   const app = new Hono<{ Variables: AuthVariabelen }>();
   app.use('*', csrf(origin));
   app.use('*', vereisOuder(opslag, origin, nu));
@@ -123,6 +131,46 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4, backup, wisBacku
   const log = (c: C, wat: string, kindId?: KindId, voorVerzorger = false) => gezin(c).wijzigingen.log(wat, { ouderId: c.get('ouder').ouderId, ...(kindId ? { kindId } : {}) }, { voorVerzorger });
   const persoon = (o: { id: OuderId; weergavenaam: string; rol: Rol }) => ({ id: o.id, naam: o.weergavenaam, rol: o.rol });
 
+  /**
+   * Review-r2 B1 (Partner). `beveiliging`: logins met een e-maillink en nieuwe AI-koppelingen van de laatste
+   * 30 dagen die deze ouder nog niet zag (voor de banner "Was jij dit?"); niet voor de verzorger, die kan er
+   * niets aan doen. `inloglink`: staat inloggen met een e-maillink aan, en mag deze ouder het uitzetten (alleen
+   * met een passkey, anders sluit hij zichzelf buiten).
+   */
+  const partnerBeveiliging = (c: C, rol: Rol | undefined) => {
+    const p = opslag.partner;
+    const { gezinId, ouderId, tokenHash } = c.get('ouder');
+    if (!p) return {};
+    const sinds = new Date(nu().getTime() - BEVEILIGING_DAGEN * 86_400_000).toISOString();
+    return {
+      beveiliging: rol === 'verzorger' ? [] : p.beveiligingOngezien(gezinId, ouderId, sinds, tokenHash),
+      inloglink: { aan: !p.inloglinkUit(ouderId), magUit: gezin(c).ouders.passkeys(ouderId).length > 0 },
+    };
+  };
+
+  if (opslag.partner) {
+    const p = opslag.partner;
+    /**
+     * De banner is gezien ("Ja, dat was ik", of na het intrekken). Review-r2 nacontrole: alleen voor de gebeurtenissen
+     * die deze sessie mag bevestigen (ze bestond al ervoor en veroorzaakte ze niet); de rest blijft staan.
+     */
+    app.post('/beveiliging/gezien', (c) => {
+      const { gezinId, ouderId, tokenHash } = c.get('ouder');
+      const sinds = new Date(nu().getTime() - BEVEILIGING_DAGEN * 86_400_000).toISOString();
+      return c.json({ ok: true, gezien: p.zetBeveiligingGezien(gezinId, ouderId, sinds, tokenHash) });
+    });
+    /** Inloggen met een e-maillink aan of uit, per ouder; uit kan alleen met een passkey. */
+    app.put('/inloglink', async (c) => {
+      const aan = (await leesJson(c))?.['aan'];
+      if (typeof aan !== 'boolean') return fout(c, 400, 'Ongeldige keuze.');
+      const { ouderId } = c.get('ouder');
+      if (!aan && gezin(c).ouders.passkeys(ouderId).length === 0) return fout(c, 409, 'Maak eerst een passkey. Anders kun je niet meer inloggen.');
+      p.zetInloglinkUit(ouderId, !aan);
+      log(c, aan ? 'Inloggen met een e-maillink aangezet' : 'Inloggen met een e-maillink uitgezet');
+      return c.json({ ok: true });
+    });
+  }
+
   app.get('/gezin', (c) => {
     const g = gezin(c);
     const ik = g.ouders.haal(c.get('ouder').ouderId);
@@ -131,7 +179,14 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4, backup, wisBacku
       naam: g.gezin.naam,
       ikBen: ik ? persoon(ik) : null,
       ouders: g.ouders.lijst().map(persoon),
-      kinderen: g.kinderen.lijst().map((k) => kindKort(g, k, nu(), { ouderId: c.get('ouder').ouderId, rol: ik?.rol ?? 'verzorger' })),
+      kinderen: g.kinderen.lijst().map((k) => {
+        const kort = kindKort(g, k, nu(), { ouderId: c.get('ouder').ouderId, rol: ik?.rol ?? 'verzorger' });
+        if (opslag.modus !== 'partner') return kort;
+        const t = leesToestemming(g, k.id);
+        return { ...kort, toestemming: { versie: t?.versie ?? null, ingetrokken: Boolean(t?.ingetrokkenOp) } };
+      }),
+      // Partner: gezinId voor de AAD van het relais (waarom-relais-v1|gezin|doel); de ouder kent zijn gezin al.
+      ...(opslag.modus === 'partner' ? { privacyVersieNu: privacyVersieNu(), gezinId: c.get('ouder').gezinId, ...partnerBeveiliging(c, ik?.rol) } : {}),
       ai: aiStatus(g, nu()),
       toestemmingVersie: typeof g.gezinInstellingen.haal()['toestemmingVersie'] === 'string' ? g.gezinInstellingen.haal()['toestemmingVersie'] : null,
       // M5: de wizard wacht in stap 3 tot de ouder zijn herstelkaart heeft bewaard.
@@ -189,6 +244,11 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4, backup, wisBacku
   app.post('/kinderen/:kindId/koppelcode', inhoud, (c) => {
     const k = kindVan(c);
     if (!k) return fout(c, 404, 'Niet gevonden.');
+    // Review-r2 S1 (M7): in Partner eerst de gezinssleutel. Anders krijgt de tablet geen sleutels en heeft
+    // een melding geen inhoud die een ouder kan openen.
+    if (opslag.partner && !opslag.partner.pk(k.g.gezinId)) return fout(c, 409, 'Maak eerst je herstelkaart. Daarna kun je een tablet koppelen.');
+    // Review-r2 M2: hooguit MAX_TABLETS_PARTNER tablets per gezin (ook bij het koppelen zelf gecontroleerd).
+    if (opslag.partner && k.g.apparaten.lijst().filter((a) => !a.ingetrokkenOp).length >= MAX_TABLETS_PARTNER) return fout(c, 409, `Er zijn al ${MAX_TABLETS_PARTNER} tablets gekoppeld. Ontkoppel er eerst een.`);
     const code = nieuwToken();
     const sinds = nu();
     const verlooptOp = new Date(sinds.getTime() + KOPPELCODE_MS);
@@ -205,6 +265,86 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4, backup, wisBacku
     const status = opslag.toegang.koppelStatus(c.get('ouder').gezinId, k.kind.id, sinds);
     return c.json({ apparaat: status?.naam ?? null, apparaatId: status?.apparaatId ?? null });
   });
+
+  // M7 punt 7 (Partner): toestemming per kind, met de versie van de privacyverklaring. Ouder of beheerder.
+  if (opslag.modus === 'partner') {
+    app.put('/kinderen/:kindId/toestemming', inhoud, async (c) => {
+      const k = kindVan(c);
+      if (!k) return fout(c, 404, 'Onbekend kind.');
+      const versie = (await leesJson(c))?.['versie'];
+      if (typeof versie !== 'string' || !(TOESTEMMING_VERSIES as readonly string[]).includes(versie)) return fout(c, 400, 'Onbekende versie van de privacyverklaring.');
+      zetToestemming(k.g, k.kind.id, { versie, op: nu().toISOString(), door: c.get('ouder').ouderId, ingetrokkenOp: null });
+      log(c, `Toestemming gegeven voor ${k.kind.bijnaam} (privacyverklaring ${versie})`, k.kind.id);
+      return c.json({ ok: true });
+    });
+    // M7 punt 4: sleutels en back-ups. Alles alleen voor beheerder en ouder; een verzorger krijgt nooit S
+    // (review-r2) en ook geen back-up of pk. De server ziet alleen pk en cijfertekst.
+    const partner = opslag.partner;
+    if (partner && relais) {
+      app.get('/sleutel', inhoud, (c) => {
+        const pk = partner.pk(c.get('ouder').gezinId);
+        return c.json({ pk: pk ? Buffer.from(pk).toString('base64') : null });
+      });
+      app.put('/sleutel', beheer, async (c) => {
+        const ruw = (await leesJson(c))?.['pk'];
+        const pk = typeof ruw === 'string' && /^[A-Za-z0-9+/]{43}=$/.test(ruw) ? Buffer.from(ruw, 'base64') : null;
+        if (!pk || pk.length !== 32) return fout(c, 400, 'Ongeldige sleutel.');
+        if (!partner.zetPk(c.get('ouder').gezinId, pk)) return fout(c, 409, 'Dit gezin heeft al een sleutel.');
+        log(c, 'Gezinssleutel ingesteld');
+        return c.json({ ok: true });
+      });
+      app.post('/relais', inhoud, async (c) => {
+        const b = await leesJson(c);
+        const gezinId = c.get('ouder').gezinId;
+        let doel: RelaisDoel;
+        if (b?.['doel'] === 'telefoon') doel = { soort: 'telefoon', ouderId: c.get('ouder').ouderId };
+        else if (b?.['doel'] === 'tablet') {
+          const apparaatId = b['apparaatId'] ?? null;
+          if (apparaatId !== null && !(typeof apparaatId === 'string' && gezin(c).apparaten.lijst().some((a) => a.id === apparaatId && !a.ingetrokkenOp))) return fout(c, 404, 'Onbekende tablet.');
+          doel = { soort: 'tablet', apparaatId: apparaatId };
+        } else return fout(c, 400, 'Onbekend doel.');
+        const uit = relais.zet(gezinId, b?.['id'], b?.['c'], doel, nu().getTime());
+        if (uit === 'ongeldig') return fout(c, 400, 'Ongeldig relais.');
+        if (uit === 'te-veel') return fout(c, 429, 'Te veel open relais. Probeer het over 5 minuten opnieuw.');
+        return c.json({ ok: true });
+      });
+      app.post('/relais/ophalen', inhoud, async (c) => {
+        const inh = relais.haal(c.get('ouder').gezinId, (await leesJson(c))?.['id'], { soort: 'telefoon' }, nu().getTime());
+        if (!inh) return fout(c, 404, 'Deze code is verlopen of al gebruikt. Maak een nieuwe.');
+        return c.json({ c: Buffer.from(inh).toString('base64') });
+      });
+      app.get('/backups', inhoud, (c) => {
+        const g = gezin(c);
+        const apparaten = new Map(g.apparaten.lijst().map((a) => [a.id as string, a]));
+        return c.json(
+          partner.backups(g.gezinId).flatMap((b) => {
+            const a = apparaten.get(b.apparaatId);
+            return a ? [{ apparaatId: b.apparaatId, kindId: a.kindId, naam: a.naam, tijdstip: b.tijdstip, inhoud: Buffer.from(b.inhoud).toString('base64') }] : [];
+          }),
+        );
+      });
+      // Standaard aan; per kind uit. Uit = de back-ups van dat kind weg, en de tablet stuurt er geen meer.
+      app.put('/kinderen/:kindId/backup', inhoud, async (c) => {
+        const k = kindVan(c);
+        if (!k) return fout(c, 404, 'Onbekend kind.');
+        const aan = (await leesJson(c))?.['aan'];
+        if (typeof aan !== 'boolean') return fout(c, 400, 'Kies aan of uit.');
+        k.g.instellingen.zet(k.kind.id, { ...k.g.instellingen.haal(k.kind.id), backupUit: !aan });
+        if (!aan) for (const a of k.g.apparaten.lijst(k.kind.id)) partner.verwijderBackup(k.g.gezinId, a.id);
+        log(c, `Back-up voor ${k.kind.bijnaam} ${aan ? 'aan' : 'uit'}`, k.kind.id);
+        return c.json({ ok: true });
+      });
+    }
+
+    app.delete('/kinderen/:kindId/toestemming', inhoud, (c) => {
+      const k = kindVan(c);
+      if (!k) return fout(c, 404, 'Onbekend kind.');
+      const t = leesToestemming(k.g, k.kind.id);
+      if (t && !t.ingetrokkenOp) zetToestemming(k.g, k.kind.id, { ...t, ingetrokkenOp: nu().toISOString() });
+      log(c, `Toestemming ingetrokken voor ${k.kind.bijnaam}`, k.kind.id);
+      return c.json({ ok: true });
+    });
+  }
 
   app.put('/kinderen/:kindId/regels', async (c) => {
     const k = kindVan(c);
@@ -267,7 +407,7 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4, backup, wisBacku
     // Melding ontkoppeld apparaat (BOUWPLAN §7): de andere ouders zien het in het dagoverzicht.
     if (m4) {
       const wie = k.g.ouders.haal(c.get('ouder').ouderId)?.weergavenaam ?? 'een ouder';
-      systeemMelding(k.g, m4.serversleutel, k.kind.id, 'apparaat_ontkoppeld', 'middel', `De tablet van ${k.kind.bijnaam} is ontkoppeld door ${wie}.`);
+      systeemMelding(k.g, m4.serversleutel, k.kind.id, 'apparaat_ontkoppeld', 'middel', `De tablet van ${k.kind.bijnaam} is ontkoppeld door ${wie}.`, opslag.partner?.pk(k.g.gezinId));
     }
     return c.json({ ok: true });
   });

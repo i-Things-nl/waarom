@@ -1,8 +1,8 @@
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import type { OuderApi, OuderInstellingen, Rol } from '../gemeen/ouder-api.ts';
+import type { Gezin, OuderApi, OuderInstellingen, Rol } from '../gemeen/ouder-api.ts';
 import { Bovenrij, Keuzes } from './onderdelen.tsx';
-import { PRIVACY_VERSIE, PrivacyPagina, type PrivacyKeuze } from './privacy.tsx';
+import { PrivacyPagina, privacyVersie, type PrivacyKeuze } from './privacy.tsx';
 
 const ROLLEN: { waarde: Rol; tekst: string; uitleg: string }[] = [
   { waarde: 'beheerder', tekst: 'Beheerder', uitleg: 'Alles, ook de AI-sleutel en verwijderen' },
@@ -10,7 +10,10 @@ const ROLLEN: { waarde: Rol; tekst: string; uitleg: string }[] = [
   { waarde: 'verzorger', tekst: 'Verzorger', uitleg: 'Alleen tijden en het vragenbudget van vandaag, geen inhoud' },
 ];
 
-export function Instellingen(p: { api: OuderApi; gezinNaam: string; rol: Rol; onTerug: () => void }): JSX.Element {
+export function Instellingen(p: { api: OuderApi; gezinNaam: string; rol: Rol; aanbieder: string; partner: boolean; onHerstel: () => void; onTerug: () => void }): JSX.Element {
+  const [gezin, zetGezin] = useState<Gezin | null>(null);
+  const [ookSleutel, zetOokSleutel] = useState(true);
+  const [intrekKind, zetIntrekKind] = useState<string | null>(null);
   const [i, zetI] = useState<OuderInstellingen | null>(null);
   const [uitnodiging, zetUitnodiging] = useState<{ link: string } | null>(null);
   const [rolUitnodiging, zetRolUitnodiging] = useState<Rol>('ouder');
@@ -19,6 +22,7 @@ export function Instellingen(p: { api: OuderApi; gezinNaam: string; rol: Rol; on
   const [bevestig, zetBevestig] = useState('');
   const [verwijderFout, zetVerwijderFout] = useState(false);
   const [bewaard, zetBewaard] = useState(false);
+  const [inloglinkFout, zetInloglinkFout] = useState<string | null>(null);
   const [email, zetEmail] = useState<string | null>(null);
   const [emailBewaard, zetEmailBewaard] = useState(false);
   const [lees, zetLees] = useState<PrivacyKeuze | null>(null);
@@ -26,6 +30,7 @@ export function Instellingen(p: { api: OuderApi; gezinNaam: string; rol: Rol; on
 
   useEffect(() => {
     void p.api.instellingen().then((x) => { zetI(x); zetEmail(x.email ?? ''); });
+    void p.api.gezin().then(zetGezin);
   }, [p.api]);
   if (!i) return <div class="telefoon" role="status">Laden…</div>;
   const t = i.bewaartermijn;
@@ -62,6 +67,19 @@ export function Instellingen(p: { api: OuderApi; gezinNaam: string; rol: Rol; on
         {test && <span class="klein" role="status" data-testid="test-uitkomst">{test.gelukt === test.apparaten ? `Gelukt: de testmelding kwam aan op ${test.gelukt} ${test.gelukt === 1 ? 'apparaat' : 'apparaten'}.` : `Op ${test.gelukt} van de ${test.apparaten} apparaten kwam de testmelding aan. Open op het andere apparaat Waarom en zet meldingen aan.`}</span>}
       </section>
 
+      {p.partner && gezin?.inloglink && (
+        <section class="kaart" data-testid="inloglink-kaart">
+          <h2>Inloggen met een e-maillink</h2>
+          <span class="uitleg">Met een e-maillink kom je in Waarom als je je passkey kwijt bent. Maar wie jouw mail kan lezen, kan dan ook in jouw account. Zet het uit als je alleen met je passkey wilt inloggen.</span>
+          <label class="rij" style={{ gap: '12px', alignItems: 'center' }}>
+            <input type="checkbox" data-testid="inloglink-aan" checked={gezin.inloglink.aan} disabled={gezin.inloglink.aan && !gezin.inloglink.magUit} onChange={(e) => { const aan = (e.currentTarget as HTMLInputElement).checked; zetInloglinkFout(null); void p.api.zetInloglink(aan).then(() => p.api.gezin().then(zetGezin), (x) => zetInloglinkFout(x instanceof Error ? x.message : 'Dit lukte niet.')); }} />
+            <span>Inloggen met een e-maillink staat {gezin.inloglink.aan ? 'aan' : 'uit'}</span>
+          </label>
+          {gezin.inloglink.aan && !gezin.inloglink.magUit && <span class="klein" data-testid="inloglink-eerst-passkey">Maak eerst een passkey op dit toestel. Zonder passkey kun je de e-maillink niet uitzetten: dan kom je er niet meer in.</span>}
+          {inloglinkFout && <span class="klein" role="alert" data-testid="inloglink-fout">{inloglinkFout}</span>}
+        </section>
+      )}
+
       {p.rol === 'beheerder' && (
       <section class="kaart" data-testid="rollen">
         <h2>Wie hoort erbij</h2>
@@ -87,7 +105,7 @@ export function Instellingen(p: { api: OuderApi; gezinNaam: string; rol: Rol; on
       </section>
       )}
 
-      {p.rol === 'beheerder' && (
+      {p.rol === 'beheerder' && !p.partner && (
         <section class="kaart" data-testid="backup">
           <h2>Back-up</h2>
           <span class="klein">Waarom maakt elke dag een versleutelde kopie van je gegevens op de map die je koos. Hier zie je of dat lukt, kies je een andere map of maak je nu een back-up.</span>
@@ -95,9 +113,37 @@ export function Instellingen(p: { api: OuderApi; gezinNaam: string; rol: Rol; on
         </section>
       )}
 
+      {p.partner && (
+      <section class="kaart" data-testid="toestemmingen">
+        <h2>Toestemming</h2>
+        {(gezin?.kinderen ?? []).flatMap((k) => (k.toestemming ? [{ ...k, toestemming: k.toestemming }] : [])).map((k) => (
+          <div class="apparaat" key={k.id} data-testid={`toestemming-${k.id}`}>
+            <div class="naam">{k.bijnaam}<span>{k.toestemming.ingetrokken ? 'Ingetrokken: Waarom staat stil voor dit kind' : k.toestemming.versie ? `Gegeven · privacyverklaring versie ${k.toestemming.versie}` : 'Nog niet gegeven'}</span></div>
+            {!k.toestemming.ingetrokken && k.toestemming.versie && p.rol !== 'verzorger' && (
+              intrekKind === k.id ? (
+                <span class="rij">
+                  <button type="button" class="knop gevaar" data-testid={`intrek-ja-${k.id}`} onClick={() => void p.api.trekToestemmingIn(k.id).then(() => p.api.gezin().then((g) => { zetGezin(g); zetIntrekKind(null); }))}>Ja, intrekken</button>
+                  <button type="button" class="knop" onClick={() => zetIntrekKind(null)}>Nee</button>
+                </span>
+              ) : (
+                <button type="button" class="knop gevaar" data-testid={`intrek-${k.id}`} onClick={() => zetIntrekKind(k.id)}>Intrekken</button>
+              )
+            )}
+          </div>
+        ))}
+        <span class="klein">Na intrekken stopt Waarom voor dat kind. Je kunt later opnieuw toestemming geven.</span>
+      </section>
+      )}
+
+      <section class="kaart" data-testid="herstel">
+        <h2>Herstelkaart</h2>
+        <span class="klein">Je gesprekken zijn versleuteld. {p.aanbieder} kan ze niet terughalen: kwijt is kwijt.</span>
+        <button type="button" class="knop" style={{ alignSelf: 'flex-start' }} data-testid="naar-herstel" onClick={p.onHerstel}>Herstelkaart bekijken</button>
+      </section>
+
       <section class="kaart" data-testid="gegevens">
         <h2>Jouw gegevens</h2>
-        <span class="klein">Privacyverklaring (versie {PRIVACY_VERSIE}):</span>
+        <span class="klein">Privacyverklaring (versie {privacyVersie(p.partner)}):</span>
         <div class="rij">
           <button type="button" class="knop" data-testid="privacy-ouders-open" onClick={() => zetLees('ouders')}>Voor ouders</button>
           <button type="button" class="knop" data-testid="privacy-kind-open" onClick={() => zetLees('kind')}>Voor je kind</button>
@@ -107,13 +153,14 @@ export function Instellingen(p: { api: OuderApi; gezinNaam: string; rol: Rol; on
         {p.rol === 'beheerder' && <button type="button" class="knop gevaar" style={{ alignSelf: 'flex-start' }} data-testid="verwijder-start" onClick={() => zetVerwijder(true)}>Alles verwijderen…</button>}
         {verwijder && (
           <div class="waarsch" role="alertdialog" aria-label="Alles verwijderen" data-testid="verwijder-modaal">
-            Dit wist het hele gezin: kinderen, gesprekken, meldingen en de AI-sleutel. Dit kan niet ongedaan worden gemaakt. Typ de naam van het gezin (<b>{p.gezinNaam}</b>) om te bevestigen.
+            {p.partner ? `Dit wist je login, je versleutelde AI-sleutel en je instellingen op de server van ${p.aanbieder}. Gesprekken die op de tablet staan, blijven daar. Trek je sleutel ook in bij OpenRouter.` : 'Dit wist het hele gezin: kinderen, gesprekken, meldingen en de AI-sleutel. Dit kan niet ongedaan worden gemaakt.'} Typ de naam van het gezin (<b>{p.gezinNaam}</b>) om te bevestigen.
+            {p.partner && <label class="schakel"><input type="checkbox" checked={ookSleutel} onChange={(e) => zetOokSleutel(e.currentTarget.checked)} data-testid="ook-sleutel" /><span>Ook de sleutel intrekken</span></label>}
             <div class="veld" style={{ marginTop: '8px' }}>
               <input type="text" aria-label="Naam van het gezin" data-testid="verwijder-naam" value={bevestig} onInput={(e) => { zetBevestig(e.currentTarget.value); zetVerwijderFout(false); }} />
             </div>
             {verwijderFout && <div class="fout" role="alert" data-testid="verwijder-fout">Dat is niet de naam van het gezin. Er is niets verwijderd.</div>}
             <div class="rij" style={{ marginTop: '10px' }}>
-              <button type="button" class="knop gevaar" data-testid="verwijder-ja" disabled={bevestig.length === 0} onClick={() => void p.api.verwijderGezin(bevestig).then((r) => { if (r.ok) location.reload(); else zetVerwijderFout(true); })}>Definitief verwijderen</button>
+              <button type="button" class="knop gevaar" data-testid="verwijder-ja" disabled={bevestig.length === 0} onClick={() => void (ookSleutel && p.partner && bevestig === p.gezinNaam ? p.api.trekAiSleutelIn() : Promise.resolve()).then(() => p.api.verwijderGezin(bevestig)).then((r) => { if (r.ok) location.reload(); else zetVerwijderFout(true); })}>Definitief verwijderen</button>
               <button type="button" class="knop" onClick={() => { zetVerwijder(false); zetBevestig(''); }}>Annuleren</button>
             </div>
           </div>

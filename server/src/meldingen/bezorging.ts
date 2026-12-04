@@ -29,8 +29,15 @@ export interface Mailer {
   stuur(aan: string, onderwerp: string, tekst: string): Promise<void>;
 }
 
-export const pushTekst = (bijnaam: string) => `Er is iets om naar te kijken bij ${bijnaam}.`;
-export const mailOnderwerp = (bijnaam: string) => `Er is iets om naar te kijken bij ${bijnaam}`;
+/** Review-r2 B1: vaste teksten zonder inhoud (ook geen naam of tijdstip). */
+export const BEVEILIGING_TEKST = {
+  inloglink: 'Er is ingelogd in Waarom met een e-maillink. Was jij dit niet? Open Waarom.',
+  koppeling: 'De AI-koppeling van Waarom is gewijzigd. Was jij dit niet? Open Waarom.',
+} as const;
+
+/** `null` = Partner (M7 punt 4): een vaste tekst zonder naam; push en mail gaan via diensten van derden. */
+export const pushTekst = (bijnaam: string | null) => (bijnaam === null ? 'Er is iets om naar te kijken in Waarom.' : `Er is iets om naar te kijken bij ${bijnaam}.`);
+export const mailOnderwerp = (bijnaam: string | null) => (bijnaam === null ? 'Er is iets om naar te kijken in Waarom' : `Er is iets om naar te kijken bij ${bijnaam}`);
 
 export interface BezorgAfhankelijkheden {
   readonly opslag: Opslag;
@@ -50,6 +57,11 @@ export interface Bezorger {
   nieuweMelding(gezinId: GezinId, meldingId: string): Promise<void>;
   /** Dag- (middel) of weekoverzicht (laag) voor alle gezinnen. */
   overzicht(soort: 'dag' | 'week'): Promise<number>;
+  /**
+   * Review-r2 B1: een login met een e-maillink of een nieuwe AI-koppeling. Alleen push (nooit e-mail: wie de SMTP
+   * beheert, kan die lezen of tegenhouden), naar beheerders en ouders, vaste tekst zonder inhoud.
+   */
+  beveiliging(gezinId: GezinId, soort: 'inloglink' | 'koppeling'): Promise<void>;
   /** Systeemmelding zonder kind (tegoed laag): push + e-mail naar beheerders en ouders. */
   systeem(gezinId: GezinId, tekst: string): Promise<void>;
   /**
@@ -106,14 +118,15 @@ export function maakBezorger({ opslag, logger, origin, nu, push, mail, pushDiens
       if (!m || m.ernst !== 'hoog' || m.bezorgdOp) return;
       const kind = g.kinderen.haal(m.kindId);
       if (!kind) return;
-      const bericht: PushBericht = { titel: 'Waarom', tekst: pushTekst(kind.bijnaam), url: `/ouder/#melding=${m.id}` };
+      const naam = opslag.modus === 'partner' ? null : kind.bijnaam;
+      const bericht: PushBericht = { titel: 'Waarom', tekst: pushTekst(naam), url: `/ouder/#melding=${m.id}` };
       let pushOk = 0;
       let mailOk = 0;
       for (const o of ontvangers(g)) {
         const p = await pushNaar(g, o.id, bericht, true);
         pushOk += p.gelukt;
         // E-mail als terugval: alleen voor wie geen push ontving.
-        if (p.gelukt === 0 && (await mailNaar(o.email, mailOnderwerp(kind.bijnaam), `Open Waarom om te kijken: ${basis()}/ouder/`))) mailOk++;
+        if (p.gelukt === 0 && (await mailNaar(o.email, mailOnderwerp(naam), `Open Waarom om te kijken: ${basis()}/ouder/`))) mailOk++;
       }
       g.meldingen.markeerBezorgd([m.id], pushOk ? 'push' : mailOk ? 'mail' : 'geen', nu().toISOString());
       if (!pushOk && !mailOk) logger.waarschuwing('melding hoog niet bezorgd: geen werkende push of e-mail', {});
@@ -129,8 +142,9 @@ export function maakBezorger({ opslag, logger, origin, nu, push, mail, pushDiens
       for (const m of open) {
         const kind = g.kinderen.haal(m.kindId);
         if (!kind) continue;
-        const p = await pushNaar(g, o.id, { titel: 'Waarom', tekst: pushTekst(kind.bijnaam), url: `/ouder/#melding=${m.id}` }, true);
-        const ok = p.gelukt > 0 ? 'push' : (await mailNaar(o.email, mailOnderwerp(kind.bijnaam), `Open Waarom om te kijken: ${basis()}/ouder/`)) ? 'mail' : null;
+        const naam = opslag.modus === 'partner' ? null : kind.bijnaam;
+        const p = await pushNaar(g, o.id, { titel: 'Waarom', tekst: pushTekst(naam), url: `/ouder/#melding=${m.id}` }, true);
+        const ok = p.gelukt > 0 ? 'push' : (await mailNaar(o.email, mailOnderwerp(naam), `Open Waarom om te kijken: ${basis()}/ouder/`)) ? 'mail' : null;
         if (ok) {
           g.meldingen.markeerBezorgd([m.id], ok, nu().toISOString());
           bezorgd++;
@@ -149,7 +163,7 @@ export function maakBezorger({ opslag, logger, origin, nu, push, mail, pushDiens
         if (!open.length) continue;
         const namen = [...new Set(open.map((m: MeldingRij) => g.kinderen.haal(m.kindId)?.bijnaam).filter((x): x is string => !!x))];
         const onderwerp = soort === 'dag' ? 'Waarom: dagoverzicht' : 'Waarom: weekoverzicht';
-        const tekst = `Er ${open.length === 1 ? 'staat 1 melding' : `staan ${open.length} meldingen`} voor je klaar bij ${namen.join(' en ')}. Open Waarom om te kijken: ${basis()}/ouder/`;
+        const tekst = `Er ${open.length === 1 ? 'staat 1 melding' : `staan ${open.length} meldingen`} voor je klaar${opslag.modus === 'partner' ? '' : ` bij ${namen.join(' en ')}`}. Open Waarom om te kijken: ${basis()}/ouder/`;
         let verstuurd = 0;
         for (const o of ontvangers(g)) if (await mailNaar(o.email, onderwerp, tekst)) verstuurd++;
         g.meldingen.markeerBezorgd(
@@ -168,6 +182,12 @@ export function maakBezorger({ opslag, logger, origin, nu, push, mail, pushDiens
         const p = await pushNaar(g, o.id, { titel: 'Waarom', tekst, url: '/ouder/' }, false);
         if (p.gelukt === 0) await mailNaar(o.email, 'Waarom', `${tekst} ${basis()}/ouder/`);
       }
+    },
+
+    async beveiliging(gezinId, soort) {
+      const g = opslag.voorGezin(gezinId);
+      const tekst = BEVEILIGING_TEKST[soort];
+      for (const o of ontvangers(g)) await pushNaar(g, o.id, { titel: 'Waarom', tekst, url: '/ouder/' }, true);
     },
 
     async test(gezinId, ouderId) {

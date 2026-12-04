@@ -56,6 +56,12 @@ export function Dashboard(p: {
   const [intrekken, zetIntrekken] = useState<string | null>(null);
   const [sleutelIntrekken, zetSleutel] = useState(false);
   const [koppelen, zetKoppelen] = useState(false);
+  // Review-r2 nacontrole: zonder push is de beveiligingsbanner het enige signaal; zeg dat.
+  const [pushAan, zetPushAan] = useState(true);
+  const beveiliging = p.gezin.beveiliging ?? [];
+  useEffect(() => {
+    if (beveiliging.length > 0) void p.api.meldingenStatus().then((s) => zetPushAan(s === 'aan'), () => undefined);
+  }, [beveiliging.length]);
   const { api, kind } = p;
 
   const laad = () => void api.dashboard(kind.id).then(zetD);
@@ -99,6 +105,40 @@ export function Dashboard(p: {
           <Waarschuwing />
           <span>Je tegoed bij OpenRouter is bijna op. Daarna stopt Waarom.</span>
           <a class="l" href="https://openrouter.ai/credits" rel="noreferrer noopener" target="_blank">Tegoed bekijken</a>
+        </div>
+      )}
+      {!alleenBudget && p.gezin.toestemmingVersie && p.gezin.privacyVersieNu && p.gezin.toestemmingVersie !== p.gezin.privacyVersieNu && (
+        <div class="banner geel" data-testid="banner-privacy">
+          <Waarschuwing />
+          <span>De privacyverklaring is veranderd. Lees en bevestig opnieuw.</span>
+          <button type="button" data-testid="privacy-bevestig" onClick={() => void api.geefToestemming(p.gezin.privacyVersieNu ?? p.gezin.toestemmingVersie ?? '').then(() => p.onGezinVernieuw())}>Lezen en bevestigen</button>
+        </div>
+      )}
+      {kind.toestemming?.ingetrokken && (
+        <div class="banner rood" role="alert" data-testid="banner-toestemming">
+          <Waarschuwing />
+          <span><strong>Waarom staat stil voor {kind.bijnaam}:</strong> de toestemming is ingetrokken.</span>
+          {!alleenBudget && <button type="button" data-testid="toestemming-opnieuw" onClick={() => void api.toestemmingKind(kind.id, p.gezin.privacyVersieNu ?? p.gezin.toestemmingVersie ?? '').then(() => p.onGezinVernieuw())}>Opnieuw toestemming geven</button>}
+        </div>
+      )}
+      {(p.gezin.beveiliging?.length ?? 0) > 0 && (
+        <div class="banner rood" role="alert" data-testid="banner-beveiliging">
+          <Waarschuwing />
+          <span>
+            <strong>Was jij dit?</strong>
+            {p.gezin.beveiliging?.map((b) => (
+              <span key={`${b.soort}-${b.tijd}`} style={{ display: 'block' }} data-testid={`beveiliging-${b.soort}`}>
+                {b.soort === 'inloglink' ? 'Er is ingelogd met een e-maillink' : 'De AI-koppeling is gewijzigd'} · {tijdTekst(b.tijd)}
+              </span>
+            ))}
+            <span style={{ display: 'block' }}>Was jij dit niet? Trek dan de sleutel in en log opnieuw in met je passkey.</span>
+            {beveiliging.some((b) => !b.bevestigHier) && (
+              <span style={{ display: 'block' }} data-testid="beveiliging-ander-apparaat">Bevestig dit op een telefoon waar je al eerder was ingelogd. Doe je dat niet, dan blijft deze melding 30 dagen staan.</span>
+            )}
+            {!pushAan && <span style={{ display: 'block' }} data-testid="beveiliging-push-uit">Meldingen staan uit op dit apparaat, dus je hoort dit niet meteen. Zet ze aan bij Instellingen.</span>}
+          </span>
+          {beveiliging.some((b) => b.bevestigHier) && <button type="button" data-testid="beveiliging-ja" onClick={() => void api.beveiligingGezien().then(() => p.onGezinVernieuw())}>Ja, dat was ik</button>}
+          {rol === 'beheerder' && <button type="button" class="gevaar" data-testid="beveiliging-intrek" onClick={() => void api.trekAiSleutelIn().then(() => api.beveiligingGezien()).then(() => p.onGezinVernieuw())}>Sleutel intrekken</button>}
         </div>
       )}
       {melding && (
@@ -155,7 +195,8 @@ export function Dashboard(p: {
             </Kaart>
 
             <Kaart titel="Gesprekken" groot testid="gesprekken">
-              <span class="klein" style={{ marginTop: '-12px' }}>Worden na de bewaartermijn gewist (die stel je in bij Instellingen)</span>
+              <span class="klein" style={{ marginTop: '-12px' }} data-testid="gesprekken-bewaar">{d.overzicht ? `De gesprekken staan versleuteld op de tablet van ${kind.bijnaam}. Hier staat wat in de laatste back-up zit; wist ${kind.bijnaam} gesprekken op de tablet, dan verdwijnen ze hier bij de volgende back-up.` : 'Worden na de bewaartermijn gewist (die stel je in bij Instellingen)'}</span>
+              {d.overzicht && <OverzichtStand o={d.overzicht} tablet={kind.bijnaam} />}
               {d.gesprekken.map((g) => {
                 const kanLezen = d.zichtbaarheid !== 'onderwerpen-en-gedeeld' || g.gedeeld;
                 return (
@@ -176,7 +217,9 @@ export function Dashboard(p: {
               <div class="slot" style={{ background: '#f6f5f1' }} data-testid="inzage-uitleg">
                 <Slot />
                 <span>
-                  {kindZietInzage(kind.groep)
+                  {kindZietInzage(kind.groep) && d.overzicht
+                    ? `${kind.bijnaam} ${isLeeftijd(kind)}. Je kunt de gesprekken lezen die op de tablet zijn bewaard. Praat er ook met ${kind.bijnaam} over: in deze versie ziet ${kind.bijnaam} niet in de app dat je een gesprek las.`
+                    : kindZietInzage(kind.groep)
                     ? `Open je een heel gesprek, dan ziet ${kind.bijnaam} in de app dat je het gelezen hebt. Zo blijft het eerlijk.`
                     : d.zichtbaarheid === 'hele-gesprekken'
                       ? `${kind.bijnaam} gebruikt Waarom samen met jou. Je kunt de hele gesprekken lezen.`
@@ -212,6 +255,7 @@ export function Dashboard(p: {
                 <div class="balk" role="img" aria-label={`${Math.round((d.kosten.totaalEuro / d.kosten.maxEuro) * 100)} procent van het budget gebruikt`}><div style={{ width: `${Math.min(100, (d.kosten.totaalEuro / d.kosten.maxEuro) * 100)}%` }} /></div>
               )}
               <span class="klein">{d.kosten.perKind.map((k) => `${k.naam} € ${k.euro.toFixed(2).replace('.', ',')}`).join(' · ')}. Betaald via je eigen OpenRouter-account.</span>
+              {!alleenBudget && d.kosten.maxEuro !== null && p.gezin.ai.limietEuro !== null && p.gezin.ai.limietEuro !== d.kosten.maxEuro && <span class="klein" data-testid="kosten-uitleg">€ {d.kosten.maxEuro.toFixed(2).replace('.', ',')} is het budget dat jij {kind.bijnaam} gaf. € {p.gezin.ai.limietEuro} is het maximum voor je hele OpenRouter-account: dat stopt de AI altijd.</span>}
               {ai === 'actief' && <span class="klein goed" data-testid="ai-status">✓ Gekoppeld · maximum € {p.gezin.ai.limietEuro ?? '—'} per maand</span>}
               {rol === 'beheerder' && (
                 <div class="rij">
@@ -277,5 +321,31 @@ export function Dashboard(p: {
         </div>
       )}
     </main>
+  );
+}
+
+/**
+ * Partner: de gesprekken komen uit de back-up van de tablet, niet live van de server. Dit zegt eerlijk hoe actueel dat is,
+ * en wat er mis is als er iets mis is (anders lijkt een lege lijst op "geen gesprekken").
+ */
+function OverzichtStand(p: { o: NonNullable<DashboardData['overzicht']>; tablet: string }): JSX.Element {
+  const { o } = p;
+  return (
+    <div data-testid="overzicht-stand" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+      {o.laatsteBackup ? (
+        <span class="klein" data-testid="overzicht-laatste">Bijgewerkt met de back-up van {tijdTekst(o.laatsteBackup)}. Nieuwere gesprekken verschijnen na de volgende back-up (elke dag).</span>
+      ) : o.problemen.length === 0 ? (
+        <span class="klein" data-testid="overzicht-geen">Er is nog geen back-up van de tablet van {p.tablet}. Gesprekken verschijnen hier na de eerste back-up, die de tablet zelf maakt zolang Waarom open staat.</span>
+      ) : null}
+      {o.problemen.map((x) => (
+        <div class="waarsch" role="status" key={`${x.tabletNaam}-${x.soort}`} data-testid={`overzicht-probleem-${x.soort}`}>
+          {x.soort === 'geen-sleutel'
+            ? 'Deze telefoon heeft de herstelkaart niet, dus de gesprekken kunnen niet worden gelezen. Typ de herstelkaart in op deze telefoon.'
+            : x.soort === 'ouder'
+              ? `De server gaf een oudere back-up van ${x.tabletNaam} dan eerder. Die is genegeerd.`
+              : `De back-up van ${x.tabletNaam} kon niet worden gelezen: hij is beschadigd of hoort bij een andere herstelkaart.`}
+        </div>
+      ))}
+    </div>
   );
 }

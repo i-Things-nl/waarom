@@ -1,0 +1,39 @@
+# Waarom Partner (M7 punt 9): de reverse proxy voor HTTPS. Zie deploy/docker-compose.partner.yml.
+#
+# WAAROM_TLS=internal (standaard): Caddy maakt een eigen lokale CA en een certificaat voor WAAROM_DOMEIN.
+#   Goed voor een proef; browsers vertrouwen het pas als je het root-certificaat importeert (zie de compose).
+# WAAROM_TLS=<e-mailadres>: een echt certificaat via Let's Encrypt (WAAROM_DOMEIN moet in DNS naar deze
+#   server wijzen, poort 80 en 443 open).
+{
+	# Geen beheer-API van Caddy.
+	admin off
+}
+
+# Van http naar https, naar WAAROM_ORIGIN (dus met een afwijkende poort erbij; QA M7 L1). Caddy beantwoordt
+# hier ook de ACME-controle van Let's Encrypt (die gaat voor op deze regels).
+http://{$WAAROM_DOMEIN:waarom.localhost} {
+	log {
+		output discard
+	}
+	redir {$WAAROM_ORIGIN:https://waarom.localhost}{uri} 308
+}
+
+{$WAAROM_DOMEIN:waarom.localhost} {
+	tls {$WAAROM_TLS:internal}
+
+	# Geen toegangslog: daarin staan IP-adressen en tijden van kinderen en ouders, en de server logt zelf
+	# al wat nodig is (route, status, duur; nooit inhoud).
+	log {
+		output discard
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	# Geen compressie (de antwoorden zijn klein) en direct doorgeven: antwoorden stromen (NDJSON).
+	reverse_proxy server:8080 {
+		flush_interval -1
+	}
+}

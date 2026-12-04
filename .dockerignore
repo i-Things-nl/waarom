@@ -18,5 +18,6 @@ docs
 # Wel: de privacyteksten die de web-build inleest (?raw); zie deploy/Dockerfile.
 !docs/privacy-kind.md
 !docs/privacyverklaring-thuis.md
+!docs/partner/privacyverklaring.md
 e2e
 **/dist-test

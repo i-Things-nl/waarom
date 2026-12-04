@@ -11,6 +11,7 @@ import { lokaalMoment } from '../budget/regels.js';
 import type { Bezorger } from '../meldingen/bezorging.js';
 import { systeemMelding } from '../meldingen/systeem.js';
 import type { GezinId, GezinOpslag, Opslag } from '../opslag/types.js';
+import { controleerBewaartermijnen, STANDAARD as STANDAARD_PARTNER } from '../partner/instellingen.js';
 
 export const STANDAARD_BEWAARTERMIJN = { gesprekkenDagen: 30, meldingenDagen: 90, verbruikMaanden: 13 } as const;
 export type Bewaartermijn = { gesprekkenDagen: number; meldingenDagen: number; verbruikMaanden: number };
@@ -25,6 +26,12 @@ export function bewaartermijn(g: GezinOpslag): Bewaartermijn {
     meldingenDagen: getal(w?.meldingenDagen, 7, 730, STANDAARD_BEWAARTERMIJN.meldingenDagen),
     verbruikMaanden: getal(w?.verbruikMaanden, 1, 36, STANDAARD_BEWAARTERMIJN.verbruikMaanden),
   };
+}
+
+/** Partner: de termijnen van de beheerder zijn een plafond (korter dan het gezin kiest, nooit langer). */
+function partnerPlafond(x: unknown): { meldingenDagen: number; verbruikMaanden: number } {
+  const b = controleerBewaartermijnen(x ?? STANDAARD_PARTNER.bewaartermijnen);
+  return typeof b === 'string' ? STANDAARD_PARTNER.bewaartermijnen : b;
 }
 
 export interface TaakAfhankelijkheden {
@@ -51,9 +58,13 @@ export interface NachtUitkomst {
 export async function nachtTaak(a: TaakAfhankelijkheden): Promise<NachtUitkomst> {
   const nu = a.nu();
   const uit: NachtUitkomst = { verlopen: a.opslag.toegang.ruimVerlopenOp(nu.toISOString()), gesprekken: 0, meldingen: 0, verbruikDagen: 0, stil: 0 };
+  // M7 (Partner): verlopen inloglinks en beheersessies weg; de beheerder stelt maximale bewaartermijnen in.
+  if (a.opslag.partner) uit.verlopen += a.opslag.partner.ruimOp(nu.toISOString());
+  const plafond = a.opslag.partner ? partnerPlafond(a.opslag.partner.instelling('bewaartermijnen')) : null;
   for (const gezinId of a.opslag.gezinnen.lijstIds()) {
     const g = a.opslag.voorGezin(gezinId);
-    const t = bewaartermijn(g);
+    const eigen = bewaartermijn(g);
+    const t = plafond ? { ...eigen, meldingenDagen: Math.min(eigen.meldingenDagen, plafond.meldingenDagen), verbruikMaanden: Math.min(eigen.verbruikMaanden, plafond.verbruikMaanden) } : eigen;
     uit.gesprekken += g.gesprekken?.verwijderOuderDan(new Date(nu.getTime() - t.gesprekkenDagen * DAG_MS).toISOString()) ?? 0;
     uit.meldingen += g.meldingen.verwijderOuderDan(new Date(nu.getTime() - t.meldingenDagen * DAG_MS).toISOString());
     const grens = new Date(nu);
@@ -69,7 +80,7 @@ export async function nachtTaak(a: TaakAfhankelijkheden): Promise<NachtUitkomst>
       if (app.ingetrokkenOp || Date.parse(sinds) > nu.getTime() - STIL_NA_DAGEN * DAG_MS || gemeld[app.id] === sinds) continue;
       const kind = g.kinderen.haal(app.kindId);
       if (!kind) continue;
-      systeemMelding(g, a.serversleutel, kind.id, 'apparaat_stil', 'laag', `De tablet van ${kind.bijnaam} (${app.naam}) is al een week niet gebruikt.`);
+      systeemMelding(g, a.serversleutel, kind.id, 'apparaat_stil', 'laag', `De tablet van ${kind.bijnaam} (${app.naam}) is al een week niet gebruikt.`, a.opslag.partner?.pk(gezinId));
       gemeld[app.id] = sinds;
       gewijzigd = true;
       uit.stil++;

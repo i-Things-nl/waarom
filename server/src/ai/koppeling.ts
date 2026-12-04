@@ -93,6 +93,17 @@ export interface ProductieAiOpties {
   readonly nu?: () => Date;
   readonly eurPerUsd?: number;
   readonly fetch?: Fetch;
+  /**
+   * Partner (M7 punt 3/6): wat de beheerder toestaat. Niet toegestaan = geen AI; modellen = een deel van
+   * TOEGESTANE_MODELLEN_OPENROUTER, per aanroep afgedwongen door de adapter.
+   */
+  readonly partnerRegels?: () => { readonly openrouter: boolean; readonly modellen: readonly string[] };
+}
+
+/** Het opgeslagen model als het mag, anders het eerste toegestane (de voorkeur eerst). */
+export function kiesModel(gewenst: string | null, standaard: string, toegestaan: readonly string[]): string | undefined {
+  for (const m of [gewenst, standaard, ...toegestaan]) if (m && toegestaan.includes(m)) return m;
+  return undefined;
 }
 
 export interface ProductieAi {
@@ -103,9 +114,10 @@ export interface ProductieAi {
   tegoedLaag(gezinId: GezinId): Promise<boolean | undefined>;
 }
 
-export function maakProductieAi({ opslag, serversleutel, logger, nu = () => new Date(), eurPerUsd = STANDAARD_EUR_PER_USD, fetch: f }: ProductieAiOpties): ProductieAi {
+export function maakProductieAi({ opslag, serversleutel, logger, nu = () => new Date(), eurPerUsd = STANDAARD_EUR_PER_USD, fetch: f, partnerRegels }: ProductieAiOpties): ProductieAi {
   const doeFetch: Fetch = f ?? ((url, init) => fetch(url, init));
   const cache = new Map<string, AiKoppeling>();
+  const perGezin = new Map<GezinId, string>();
 
   const geldig = (gezinId: GezinId): KoppelingRij | undefined => {
     const k = opslag.voorGezin(gezinId).koppelingen.actief();
@@ -129,21 +141,33 @@ export function maakProductieAi({ opslag, serversleutel, logger, nu = () => new 
     ai(gezinId) {
       const k = geldig(gezinId);
       if (!k) return undefined;
-      const bewaard = cache.get(k.id);
+      const regels = partnerRegels?.();
+      if (regels && !regels.openrouter) return undefined;
+      const toegestaan = regels ? TOEGESTANE_MODELLEN_OPENROUTER.filter((m) => regels.modellen.includes(m)) : TOEGESTANE_MODELLEN_OPENROUTER;
+      const controleModel = kiesModel(k.modelControle, STANDAARD_CONTROLEMODEL, toegestaan);
+      const antwoordModel = kiesModel(k.modelAntwoord, STANDAARD_ANTWOORDMODEL, toegestaan);
+      if (!controleModel || !antwoordModel) return undefined;
+      const sleutelCache = `${k.id}|${toegestaan.join(',')}`;
+      const bewaard = cache.get(sleutelCache);
       if (bewaard) return bewaard;
       const s = sleutel(gezinId);
       if (!s) return undefined;
-      const adapter = maakOpenAiAdapter({ soort: 'openrouter', sleutel: s, toegestaneModellen: TOEGESTANE_MODELLEN_OPENROUTER, fetch: doeFetch });
+      const adapter = maakOpenAiAdapter({ soort: 'openrouter', sleutel: s, toegestaneModellen: toegestaan, fetch: doeFetch });
       const koppeling: AiKoppeling = {
-        controle: { adapter, model: k.modelControle ?? STANDAARD_CONTROLEMODEL },
-        antwoord: { adapter, model: k.modelAntwoord ?? STANDAARD_ANTWOORDMODEL },
+        controle: { adapter, model: controleModel },
+        antwoord: { adapter, model: antwoordModel },
         kosten: (v) => kostenMicroEur(v.verbruik, v.model, { eurPerUsd }),
         stt: maakOpenRouterStt({ sleutel: s, fetch: doeFetch }),
         sttKosten: (usd) => Math.ceil(usd * eurPerUsd * 1_000_000),
       };
       // Eén koppeling per id; een nieuwe of ingetrokken koppeling krijgt een ander id.
-      cache.clear();
-      cache.set(k.id, koppeling);
+      // Partner: veel gezinnen tegelijk, dus een begrensde cache. Een oude (ingetrokken of vervangen)
+      // koppeling van dit gezin gaat er meteen uit, zodat die sleutel niet in het geheugen blijft.
+      const vorige = perGezin.get(gezinId);
+      if (vorige) cache.delete(vorige);
+      if (cache.size >= 500) cache.delete(cache.keys().next().value ?? '');
+      cache.set(sleutelCache, koppeling);
+      perGezin.set(gezinId, sleutelCache);
       return koppeling;
     },
     async tegoedLaag(gezinId) {

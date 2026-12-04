@@ -62,13 +62,35 @@ export function normaliseerInstallatiecode(invoer: string): string {
 // Argon2id met de OWASP-minimuminstelling (19 MiB, 2 passes, 1 thread).
 const ARGON = { memory: 19456, passes: 2, parallelism: 1, tagLength: 32 } as const;
 
+/**
+ * Review-r2 O2: een herstelcode is 100–160 bits willekeur; raden kan niet, dus een snelle hash volstaat
+ * (zoals de installatiecode) en kost geen CPU per poging. Oude Argon2id-hashes blijven geldig.
+ */
+const HERSTEL_CONTEXT = 'waarom-herstelcode-v1|';
+const sha = (code: string) => createHash('sha256').update(HERSTEL_CONTEXT + normaliseerHerstelcode(code)).digest();
+
 export function hashHerstelcode(code: string): string {
+  return `sha256$${sha(code).toString('base64url')}`;
+}
+
+/** Oude vorm (Argon2id): kost CPU per poging; daarvoor houdt de herstelroute een globaal plafond. */
+export function isTrageHerstelhash(opgeslagen: string): boolean {
+  return opgeslagen.startsWith('argon2id$');
+}
+
+/** Alleen voor tests en de migratie van oude data: de vroegere Argon2id-vorm. */
+export function hashHerstelcodeArgon2(code: string): string {
   const zout = randomBytes(16);
   const hash = argon2Sync('argon2id', { message: normaliseerHerstelcode(code), nonce: zout, ...ARGON });
   return `argon2id$m=${ARGON.memory},t=${ARGON.passes},p=${ARGON.parallelism}$${zout.toString('base64url')}$${hash.toString('base64url')}`;
 }
 
 export function kloptHerstelcode(code: string, opgeslagen: string): boolean {
+  if (opgeslagen.startsWith('sha256$')) {
+    const verwacht = Buffer.from(opgeslagen.slice(7), 'base64url');
+    const berekend = sha(code);
+    return verwacht.length === berekend.length && timingSafeEqual(verwacht, berekend);
+  }
   const delen = opgeslagen.split('$');
   const [soort, parameters, zout, hash] = delen;
   if (delen.length !== 4 || soort !== 'argon2id' || !parameters || !zout || !hash) return false;

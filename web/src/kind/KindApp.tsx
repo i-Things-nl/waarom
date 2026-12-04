@@ -64,12 +64,15 @@ export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
     const laad = () =>
       api.profiel().then(
         (profiel) => !weg && dispatch({ t: 'profiel', profiel }),
-        (e: unknown) => !weg && dispatch(e instanceof NietGekoppeld ? { t: 'nietGekoppeld', reden: 'geen' } : { t: 'vast', reden: 'storing' }),
+        (e: unknown) => !weg && dispatch(e instanceof NietGekoppeld ? { t: 'nietGekoppeld', reden: e.reden } : { t: 'vast', reden: 'storing' }),
       );
-    const code = /^#koppel=(.+)$/.exec(location.hash)?.[1];
+    // `#koppel=<code>` of, in Partner, `#koppel=<code>&relais=<R>` (R is de code voor de sleutels van de tablet)
+    const hash = new URLSearchParams(location.hash.slice(1));
+    const code = hash.get('koppel');
+    const relais = hash.get('relais') ?? undefined;
     if (code) {
       history.replaceState(null, '', location.pathname + location.search);
-      void api.koppel(decodeURIComponent(code)).then(
+      void api.koppel(code, relais).then(
         (r) => (r.ok ? laad() : !weg && dispatch({ t: 'nietGekoppeld', reden: r.reden })),
         () => !weg && dispatch({ t: 'nietGekoppeld', reden: 'storing' }),
       );
@@ -342,6 +345,7 @@ export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
         <Ouders
           leeftijd={s.leeftijd}
           ouders={ouders}
+          {...(s.profiel?.ouderLeesMelding === false ? { ouderLeesMelding: false } : {})}
           onTerug={() => dispatch({ t: 'terug' })}
           onLeesVoor={() => void spraak.leesVoor(`Wat zien ${ouders}?`, { langzaam: false })}
           gedeeld={s.gedeeld}

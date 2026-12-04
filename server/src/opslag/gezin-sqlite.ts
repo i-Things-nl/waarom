@@ -165,6 +165,9 @@ export function maakOuders(db: DatabaseSync, gezinId: GezinId, tijd: () => strin
         'INSERT INTO passkey (id, gezin_id, ouder_id, credential_id, publieke_sleutel, teller, transports, gemaakt_op) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
       ).run(randomUUID(), gezinId, ouderId, passkey.credentialId, passkey.publiekeSleutel, passkey.teller, JSON.stringify(passkey.transports), tijd());
     },
+    zetNaam(ouderId, naam) {
+      db.prepare('UPDATE ouder SET weergavenaam = ? WHERE id = ? AND gezin_id = ?').run(controleerNaam(naam, 40, 'Een naam'), ouderId, gezinId);
+    },
     zetEmail(ouderId, email) {
       if (email !== null && (email.length > 254 || !/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(email))) throw new OpslagFout('Dat is geen geldig e-mailadres.');
       try {
@@ -411,7 +414,41 @@ export function maakToegang(db: DatabaseSync, tijd: () => string): Toegang {
     kindId: tekst(r, 'kind_id') as KindId,
     apparaatId: tekst(r, 'id') as ApparaatId,
     ingetrokkenOp: tekstOfNull(r, 'ingetrokken_op'),
+    tokenOp: tekstOfNull(r, 'token_op') ?? tekst(r, 'gemaakt_op'),
   });
+  /** Koppelcode gebruiken in één transactie; met `maxTablets` ook het plafond per gezin (review-r2 M2). */
+  const koppel = (codeHash: string, nu: string, apparaatTokenHash: string, naam: string, maxTablets: number | undefined): ApparaatRij | 'geblokkeerd' | 'te-veel' | undefined => {
+    return transactie(db, () => {
+      const r = db
+        .prepare(
+          'SELECT koppelcode.gezin_id AS gezin_id, koppelcode.kind_id AS kind_id, gezin.geblokkeerd_op AS geblokkeerd_op FROM koppelcode JOIN gezin ON gezin.id = koppelcode.gezin_id WHERE code_hash = ? AND gebruikt_op IS NULL AND verloopt_op > ?',
+        )
+        .get(codeHash, nu);
+      if (!r) return undefined;
+      if (tekstOfNull(r, 'geblokkeerd_op') !== null) return 'geblokkeerd' as const;
+      const gezinId = tekst(r, 'gezin_id') as GezinId;
+      const kindId = tekst(r, 'kind_id') as KindId;
+      if (maxTablets !== undefined) {
+        const n = Number(db.prepare("SELECT count(*) AS n FROM apparaat WHERE gezin_id = ? AND soort = 'kind' AND ingetrokken_op IS NULL").get(gezinId)?.['n'] ?? 0);
+        if (n >= maxTablets) return 'te-veel' as const;
+      }
+      const apparaatId = randomUUID() as ApparaatId;
+      db.prepare("INSERT INTO apparaat (id, gezin_id, soort, kind_id, token_hash, naam, gemaakt_op, token_op) VALUES (?, ?, 'kind', ?, ?, ?, ?, ?)").run(
+        apparaatId,
+        gezinId,
+        kindId,
+        apparaatTokenHash,
+        controleerNaam(naam, 40, 'Een apparaatnaam'),
+        nu,
+        nu,
+      );
+      const gewijzigd = db
+        .prepare('UPDATE koppelcode SET gebruikt_op = ?, apparaat_id = ? WHERE code_hash = ? AND gebruikt_op IS NULL')
+        .run(nu, apparaatId, codeHash).changes;
+      if (Number(gewijzigd) !== 1) throw new OpslagFout('Koppelcode al gebruikt.');
+      return { gezinId, kindId, apparaatId, ingetrokkenOp: null, tokenOp: nu };
+    });
+  };
   return {
     maakSessie(tokenHash, gezinId, ouderId, soort, verlooptOp) {
       db.prepare('INSERT INTO sessie (token_hash, gezin_id, ouder_id, soort, gemaakt_op, verloopt_op) VALUES (?, ?, ?, ?, ?, ?)').run(
@@ -492,31 +529,12 @@ export function maakToegang(db: DatabaseSync, tijd: () => string): Toegang {
       );
     },
     gebruikKoppelcode(codeHash, nu, apparaatTokenHash, naam) {
-      return transactie(db, () => {
-        const r = db
-          .prepare(
-            'SELECT koppelcode.gezin_id AS gezin_id, koppelcode.kind_id AS kind_id, gezin.geblokkeerd_op AS geblokkeerd_op FROM koppelcode JOIN gezin ON gezin.id = koppelcode.gezin_id WHERE code_hash = ? AND gebruikt_op IS NULL AND verloopt_op > ?',
-          )
-          .get(codeHash, nu);
-        if (!r) return undefined;
-        if (tekstOfNull(r, 'geblokkeerd_op') !== null) return 'geblokkeerd' as const;
-        const gezinId = tekst(r, 'gezin_id') as GezinId;
-        const kindId = tekst(r, 'kind_id') as KindId;
-        const apparaatId = randomUUID() as ApparaatId;
-        db.prepare("INSERT INTO apparaat (id, gezin_id, soort, kind_id, token_hash, naam, gemaakt_op) VALUES (?, ?, 'kind', ?, ?, ?, ?)").run(
-          apparaatId,
-          gezinId,
-          kindId,
-          apparaatTokenHash,
-          controleerNaam(naam, 40, 'Een apparaatnaam'),
-          nu,
-        );
-        const gewijzigd = db
-          .prepare('UPDATE koppelcode SET gebruikt_op = ?, apparaat_id = ? WHERE code_hash = ? AND gebruikt_op IS NULL')
-          .run(nu, apparaatId, codeHash).changes;
-        if (Number(gewijzigd) !== 1) throw new OpslagFout('Koppelcode al gebruikt.');
-        return { gezinId, kindId, apparaatId, ingetrokkenOp: null };
-      });
+      const r = koppel(codeHash, nu, apparaatTokenHash, naam, undefined);
+      if (r === 'te-veel') throw new OpslagFout('Onmogelijk zonder plafond.');
+      return r;
+    },
+    gebruikKoppelcodeBegrensd(codeHash, nu, apparaatTokenHash, naam, maxTablets) {
+      return koppel(codeHash, nu, apparaatTokenHash, naam, maxTablets);
     },
     koppelStatus(gezinId, kindId, sinds) {
       const r = db
@@ -527,9 +545,20 @@ export function maakToegang(db: DatabaseSync, tijd: () => string): Toegang {
       return r ? { apparaatId: tekst(r, 'id') as ApparaatId, naam: tekstOfNull(r, 'naam') ?? 'Tablet' } : undefined;
     },
 
-    apparaat(tokenHash) {
-      const r = db.prepare("SELECT id, gezin_id, kind_id, ingetrokken_op FROM apparaat WHERE token_hash = ? AND soort = 'kind'").get(tokenHash);
+    apparaat(tokenHash, nu) {
+      const kolommen = 'id, gezin_id, kind_id, ingetrokken_op, token_op, gemaakt_op';
+      const r =
+        db.prepare(`SELECT ${kolommen} FROM apparaat WHERE token_hash = ? AND soort = 'kind'`).get(tokenHash) ??
+        (nu ? db.prepare(`SELECT ${kolommen} FROM apparaat WHERE vorige_token_hash = ? AND vorige_tot > ? AND soort = 'kind'`).get(tokenHash, nu) : undefined);
       return r ? naarApparaat(r) : undefined;
+    },
+    vernieuwApparaatToken(apparaatId, oudeHash, nieuweHash, nu, vorigeTot) {
+      return transactie(db, () => {
+        const huidig = db.prepare('UPDATE apparaat SET vorige_token_hash = token_hash, vorige_tot = ?, token_hash = ?, token_op = ? WHERE id = ? AND token_hash = ? AND ingetrokken_op IS NULL').run(vorigeTot, nieuweHash, nu, apparaatId, oudeHash);
+        if (Number(huidig.changes) === 1) return true;
+        const vorig = db.prepare('UPDATE apparaat SET token_hash = ?, token_op = ? WHERE id = ? AND vorige_token_hash = ? AND vorige_tot > ? AND ingetrokken_op IS NULL').run(nieuweHash, nu, apparaatId, oudeHash, nu);
+        return Number(vorig.changes) === 1;
+      });
     },
     zieApparaat(apparaatId, nu) {
       db.prepare('UPDATE apparaat SET laatst_gezien = ? WHERE id = ?').run(nu, apparaatId);

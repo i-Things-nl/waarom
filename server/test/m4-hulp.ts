@@ -44,13 +44,19 @@ export interface M4Opties {
   /** Antwoord van het nep-antwoordmodel; standaard ANTWOORD (met [onderwerp] egels). */
   antwoord?: () => string;
   openRouterFetch?: (url: string, init?: RequestInit) => Promise<Response>;
+  stemmen?: import('../src/spraak/piper.js').Stemmen;
+  /** M7: dezelfde opzet in partnermodus. */
+  modus?: 'thuis' | 'partner';
+  /** M7 (log/DB-scan): een databasebestand in plaats van :memory:, en alle logregels bewaren. */
+  bestand?: string;
 }
 
 export function m4Omgeving(o: M4Opties = {}) {
   const klok = { nu: new Date('2026-12-03T14:00:00.000Z') };
-  const opslag = openSqliteOpslag({ modus: 'thuis', bestand: ':memory:', nu: () => klok.nu });
+  const opslag = openSqliteOpslag({ modus: o.modus ?? 'thuis', bestand: o.bestand ?? ':memory:', nu: () => klok.nu });
   const tel = { invoer: 0, uitvoer: 0, gezinslaag: 0, antwoord: 0 };
   const systeemprompts: string[] = [];
+  const antwoordVerzoeken: string[] = [];
   const controle = maakNepAdapter((v) => {
     const s = soortVerzoek(v);
     if (s === 'gezinslaag') {
@@ -67,17 +73,20 @@ export function m4Omgeving(o: M4Opties = {}) {
   const antwoord = maakNepAdapter((v) => {
     tel.antwoord++;
     systeemprompts.push(v.berichten.find((b) => b.rol === 'systeem')?.inhoud ?? '');
+    antwoordVerzoeken.push(JSON.stringify(v.berichten));
     return o.antwoord?.() ?? ANTWOORD;
   });
   const push = maakNepPush();
   const mail = maakNepMail();
-  const logger = maakLogger('fout', () => {});
+  const logs: string[] = [];
+  const logger = o.bestand ? maakLogger('debug', (regel) => logs.push(regel)) : maakLogger('fout', () => {});
   const bezorger = maakBezorger({ opslag, logger, origin: ORIGIN, nu: () => klok.nu, push, mail });
   const serversleutel = Buffer.alloc(32, 9);
-  const app = maakApp({
+  const bouwApp = () => maakApp({
     bezorger,
     ...(o.openRouterFetch ? { openRouterFetch: o.openRouterFetch } : {}),
-    config: { modus: 'thuis', webMap: undefined, origin: ORIGIN, tijdzone: 'Europe/Amsterdam' },
+    ...(o.stemmen ? { stemmen: o.stemmen } : {}),
+    config: { modus: o.modus ?? 'thuis', webMap: undefined, origin: ORIGIN, tijdzone: 'Europe/Amsterdam' },
     logger,
     opslag,
     nu: () => klok.nu,
@@ -85,6 +94,7 @@ export function m4Omgeving(o: M4Opties = {}) {
     serversleutel,
     ...(o.zonderAi ? { ai: () => undefined } : { ai: () => ({ controle: { adapter: controle, model: 'c' }, antwoord: { adapter: antwoord, model: 'a' }, kosten: () => 100 }) }),
   });
+  const app = bouwApp();
   const gezin = opslag.gezinnen.maak('G');
   const g = opslag.voorGezin(gezin.id);
   const kind = g.kinderen.voegToe({ bijnaam: 'Sam', leeftijdsgroep: o.groep ?? '6-9' });
@@ -102,12 +112,19 @@ export function m4Omgeving(o: M4Opties = {}) {
     klok,
     tel,
     systeemprompts,
+    antwoordVerzoeken,
+    logs,
     g,
     gezinId: gezin.id,
     kindId: kind.id,
     anna: browser(app, opslag, gezin.id, beheerder!.id),
     ouder,
+    /** Nog een sessie voor een bestaande ouder (bv. wie met een onderschepte inloglink als die ouder inlogde). */
+    alsOuder: (ouderId: OuderId) => browser(app, opslag, gezin.id, ouderId),
     tablet: () => tablet(app, opslag, gezin.id, kind.id),
+    /** M7: een tablet voor een ander kind, of op een opnieuw gestarte server (`bouwApp()`). */
+    tabletVoor: (kindId: KindId, a: ReturnType<typeof maakApp> = app) => tablet(a, opslag, gezin.id, kindId),
+    bouwApp,
   };
 }
 
