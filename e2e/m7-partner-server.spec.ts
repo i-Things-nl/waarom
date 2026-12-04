@@ -2,8 +2,7 @@
 // M7 punt 10: de partnerflow tegen een ECHTE partnerserver (web/dist, nep-AI, mail en push naar bestanden;
 // zie playwright.config.ts). Passkeys met de virtuele authenticator van Chromium, OpenRouter nagebootst.
 //
-// Nog niet via de UI (dev-design bouwt dat in de crypto-delen A en B; tot dan via de API, en zo gemarkeerd):
-//   - S maken + herstelkaart + pk zetten op de telefoon  → hier PUT /api/ouder/sleutel        [STANDIN-A]
+// S, de herstelkaart en pk gaan nu via de echte UI (deel A). Nog niet via de UI (deel B):
 //   - het relais met G_t/B_t naar de tablet               → hier niet; de tablet vraagt zonder  [STANDIN-B]
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -83,14 +82,31 @@ test('ouder: welkom → inloglink uit de mail → passkey → voornaam → toest
 
   await expect(page.getByTestId('scherm-ingelogd')).toBeVisible();
   await page.getByTestId('passkey-doen').click();
-  // TODO(dev-design): met een voornaam blijft de app hier staan: server-ouder-api.ts zetNaam is nog een stub
-  // (nietInThuis); de route is PUT /api/partner/naam. Tot de fix: zonder voornaam verder (mag: niet verplicht).
+  await page.getByTestId('voornaam').fill('Mama');
   await page.getByTestId('voornaam-verder').click();
 
   await expect(page.getByTestId('scherm-toestemming')).toBeVisible();
   await page.getByTestId('vink-gezag').check();
   await page.getByTestId('vink-toestemming').check();
   await page.getByTestId('toestemming-geven').click();
+
+  // De herstelkaart komt vóór AI en tablet: S ontstaat op deze telefoon, de server krijgt alleen pk.
+  await page.getByTestId('vink-kwijt').check();
+  await page.getByTestId('herstel-verder').click();
+  const groepen = await page.getByTestId('herstelsleutel').locator('span').allInnerTexts();
+  expect(groepen).toHaveLength(8);
+  await page.getByTestId('groep3').fill(groepen[2]!);
+  await page.getByTestId('groep6').fill(groepen[5]!);
+  await page.getByTestId('bewaard-kaart').click();
+  await expect(page.getByTestId('vink-ai-gelezen')).toBeVisible();
+  const sleutel = (await page.evaluate(() => fetch('/api/ouder/sleutel').then((r) => r.json()))) as { pk: string | null };
+  expect(sleutel.pk).toMatch(/^[A-Za-z0-9+/]{43}=$/);
+  const s = await page.evaluate(() => new Promise<number[] | null>((ok) => {
+    const r = indexedDB.open('waarom-partner', 1);
+    r.onsuccess = () => { const q = r.result.transaction('sleutel').objectStore('sleutel').get('gezinsgeheim'); q.onsuccess = () => ok(q.result ? Array.from(q.result as Uint8Array) : null); };
+  }));
+  expect(s, 'S staat in IndexedDB van de telefoon').toHaveLength(20);
+  pk = sleutel.pk!;
 
   await page.getByTestId('vink-ai-gelezen').check();
   await page.getByTestId('ai-verder').click();
@@ -123,14 +139,10 @@ test('ouder: welkom → inloglink uit de mail → passkey → voornaam → toest
 let tabletToken = '';
 let pk = '';
 
-test('[STANDIN-A] pk zetten; zonder pk kon de tablet niet gekoppeld worden (review-r2 S1)', async () => {
-  // Zonder pk: geen koppelcode.
-  expect((await api(`/api/ouder/kinderen/${kindId}/koppelcode`, { method: 'POST', body: {}, cookie: ouderCookie })).status).toBe(409);
-  // Wat de telefoon in deel A doet (S maken, M, pk): hier een vaste pk van 32 bytes.
+test('pk staat write-once op de server en de tablet kan nu gekoppeld worden (review-r2 S1)', async () => {
   // De tijden uit de onboarding zouden de test van het tijdstip laten afhangen: de hele dag open.
   expect((await api(`/api/ouder/kinderen/${kindId}/regels`, { method: 'PUT', body: { vragenPerDag: 20, maxPerMaandEuro: 5, tijden: { doordeweeks: ['00:00', '23:59'], weekend: ['00:00', '23:59'] } }, cookie: ouderCookie })).status).toBe(200);
-  pk = Buffer.alloc(32, 5).toString('base64');
-  expect((await api('/api/ouder/sleutel', { method: 'PUT', body: { pk }, cookie: ouderCookie })).status).toBe(200);
+  expect(((await api('/api/ouder/sleutel', { cookie: ouderCookie })).json as { pk: string }).pk).toBe(pk);
   expect((await api('/api/ouder/sleutel', { method: 'PUT', body: { pk: Buffer.alloc(32, 6).toString('base64') }, cookie: ouderCookie })).status).toBe(409);
 });
 
