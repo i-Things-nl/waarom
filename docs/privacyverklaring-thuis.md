@@ -1,6 +1,6 @@
 # Privacyverklaring Waarom Thuis, voor ouders
 
-Versie: 2026-12-04
+Versie: 2026-12-05
 
 *Bij Waarom Thuis draait de ouder de server zelf, voor het eigen gezin. Per onderdeel staat wat er nu echt is en wat nog niet. Punten met **[jurist]** moeten nog door een jurist worden getoetst. Velden `[ … ]` zijn in te vullen.*
 

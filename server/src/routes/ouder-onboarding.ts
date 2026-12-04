@@ -33,7 +33,7 @@ export const VOORBEELDZIN = 'Hallo, ik ben een computerprogramma. Ik lees het an
  * in docs/privacyverklaring-thuis.md (web/src/ouder/privacy.tsx); een nieuwe tekst = hier een nieuwe versie erbij
  * (de test in m4-onboarding.test.ts bewaakt dat). Oude versies blijven geldig voor bestaande toestemmingen.
  */
-export const TOESTEMMING_VERSIES = ['2026-12-01', '2026-12-04'] as const;
+export const TOESTEMMING_VERSIES = ['2026-12-01', '2026-12-04', '2026-12-05'] as const;
 const POGING_MS = 10 * 60_000;
 const MAX_POGINGEN = 200;
 

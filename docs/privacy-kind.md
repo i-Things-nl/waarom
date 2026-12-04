@@ -1,6 +1,6 @@
 # Waarom en jouw gegevens, voor kinderen
 
-Versie: 2026-12-04
+Versie: 2026-12-05
 
 *Nog niet getest met echte kinderen. Geschreven om samen met een ouder te lezen.*
 
@@ -42,7 +42,9 @@ Soms krijgt een ouder een bericht dat er iets is om naar te kijken. Er staat dan
 
 ## Mag ik gesprekken weghalen?
 
-Ja. Kies **"Wis mijn gesprekken"**. Wat je wist is weg. Je ouders zien alleen *dat* je hebt gewist, niet wat erin stond.
+**Als je 3, 4 of 5 bent:** je gesprekken gaan na een tijd vanzelf weg.
+
+**Als je 6 of ouder bent:** ja. Kies **"Wis mijn gesprekken"**. Wat je wist is weg. Je ouders zien alleen *dat* je hebt gewist, niet wat erin stond.
 
 ## Wat als ik het niet snap?
 
