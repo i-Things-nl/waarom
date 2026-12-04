@@ -170,6 +170,7 @@ export function Dashboard(p: {
 
             <Kaart titel="Gesprekken" groot testid="gesprekken">
               <span class="klein" style={{ marginTop: '-12px' }}>Worden na de bewaartermijn gewist (die stel je in bij Instellingen)</span>
+              {d.overzicht && <OverzichtStand o={d.overzicht} tablet={kind.bijnaam} />}
               {d.gesprekken.map((g) => {
                 const kanLezen = d.zichtbaarheid !== 'onderwerpen-en-gedeeld' || g.gedeeld;
                 return (
@@ -291,5 +292,31 @@ export function Dashboard(p: {
         </div>
       )}
     </main>
+  );
+}
+
+/**
+ * Partner: de gesprekken komen uit de back-up van de tablet, niet live van de server. Dit zegt eerlijk hoe actueel dat is,
+ * en wat er mis is als er iets mis is (anders lijkt een lege lijst op "geen gesprekken").
+ */
+function OverzichtStand(p: { o: NonNullable<DashboardData['overzicht']>; tablet: string }): JSX.Element {
+  const { o } = p;
+  return (
+    <div data-testid="overzicht-stand" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+      {o.laatsteBackup ? (
+        <span class="klein" data-testid="overzicht-laatste">Bijgewerkt met de back-up van {tijdTekst(o.laatsteBackup)}. Nieuwere gesprekken verschijnen na de volgende back-up (elke dag).</span>
+      ) : o.problemen.length === 0 ? (
+        <span class="klein" data-testid="overzicht-geen">Er is nog geen back-up van de tablet van {p.tablet}. Gesprekken verschijnen hier na de eerste back-up, die de tablet zelf maakt zolang Waarom open staat.</span>
+      ) : null}
+      {o.problemen.map((x) => (
+        <div class="waarsch" role="status" key={`${x.tabletNaam}-${x.soort}`} data-testid={`overzicht-probleem-${x.soort}`}>
+          {x.soort === 'geen-sleutel'
+            ? 'Deze telefoon heeft de herstelkaart niet, dus de gesprekken kunnen niet worden gelezen. Typ de herstelkaart in op deze telefoon.'
+            : x.soort === 'ouder'
+              ? `De server gaf een oudere back-up van ${x.tabletNaam} dan eerder. Die is genegeerd.`
+              : `De back-up van ${x.tabletNaam} kon niet worden gelezen: hij is beschadigd of hoort bij een andere herstelkaart.`}
+        </div>
+      ))}
+    </div>
   );
 }

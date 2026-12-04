@@ -1,7 +1,7 @@
 // S op de telefoon (M7 punt 4, deel A): maken, bewaren en terugvinden. S staat alleen in IndexedDB van deze
 // telefoon en op de herstelkaart; de server krijgt alleen pk. Het UI praat met `SleutelApi`; de echte versie
 // gebruikt libsodium (partner-crypto.ts, dynamisch geladen: Thuis betaalt er niet voor).
-import type { SleutelApi } from './partner-api.ts';
+import type { BackupGesprek, BackupStand, SleutelApi } from './partner-api.ts';
 
 /** Waar S staat. In de browser IndexedDB; in tests een Map. */
 export interface SleutelOpslag {
@@ -13,6 +13,20 @@ export interface SleutelOpslag {
 const DB = 'waarom-partner';
 const STORE = 'sleutel';
 const SLEUTEL = 'gezinsgeheim';
+const TIJDSTIPPEN = 'waarom_backup_tijdstippen';
+
+/** Controleert de vorm van `gesprekken` uit een ontsleutelde back-up; null = onbruikbaar. */
+function leesGesprekken(x: unknown): BackupGesprek[] | null {
+  if (!Array.isArray(x)) return null;
+  const uit: BackupGesprek[] = [];
+  for (const g of x as Record<string, unknown>[]) {
+    if (!g || typeof g['id'] !== 'string' || typeof g['start'] !== 'string' || typeof g['gedeeld'] !== 'boolean' || !Array.isArray(g['onderwerpen']) || !(g['onderwerpen'] as unknown[]).every((o) => typeof o === 'string')) return null;
+    const b = g['beurten'];
+    if (b !== null && !(Array.isArray(b) && (b as Record<string, unknown>[]).every((t) => t && (t['rol'] === 'kind' || t['rol'] === 'waarom') && typeof t['tekst'] === 'string' && typeof t['tijd'] === 'string'))) return null;
+    uit.push({ id: g['id'], start: g['start'], gedeeld: g['gedeeld'], onderwerpen: g['onderwerpen'] as string[], beurten: b as BackupGesprek['beurten'] });
+  }
+  return uit;
+}
 
 export function maakIndexedDbOpslag(): SleutelOpslag {
   const open = () =>
@@ -58,6 +72,8 @@ export function maakGeheugenOpslag(): SleutelOpslag {
 export interface ServerSleutelOpties {
   opslag?: SleutelOpslag;
   fetch?: typeof fetch;
+  /** waar de laatst geziene back-up-tijdstippen staan (tegen terugdraaien); standaard localStorage */
+  meta?: Pick<Storage, 'getItem' | 'setItem'>;
 }
 
 /** De echte SleutelApi: S in IndexedDB, pk bij de server (GET/PUT /api/ouder/sleutel). */
@@ -65,6 +81,8 @@ export async function maakServerSleutelApi(o: ServerSleutelOpties = {}): Promise
   const C = await import('./partner-crypto.ts');
   await C.startCrypto();
   const opslag = o.opslag ?? maakIndexedDbOpslag();
+  const geheugen = new Map<string, string>();
+  const meta = o.meta ?? (typeof localStorage === 'undefined' ? { getItem: (k: string) => geheugen.get(k) ?? null, setItem: (k: string, v: string) => void geheugen.set(k, v) } : localStorage);
   const doeFetch = o.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
   /** Een kaart die nog niet bewaard is: alleen in het geheugen van dit scherm. */
   let nieuw: Uint8Array | null = null;
@@ -162,6 +180,67 @@ export async function maakServerSleutelApi(o: ServerSleutelOpties = {}): Promise
       if (res.status === 429 || res.status === 400 || res.status === 404) return 'verlopen';
       throw new Error('De sleutels voor de tablet konden niet worden klaargezet. Probeer het nog eens.');
     },
+    async leesBackups(gezinId) {
+      const s = await opslag.haal();
+      const res = await doeFetch('/api/ouder/backups', { credentials: 'same-origin' });
+      if (!res.ok) throw new Error('De back-ups van de tablets konden niet worden opgehaald. Probeer het straks nog eens.');
+      const lijst = ((await res.json().catch(() => [])) as unknown) as { apparaatId?: unknown; naam?: unknown; tijdstip?: unknown; inhoud?: unknown }[];
+      const stand: BackupStand = { backups: [], problemen: [] };
+      if (!Array.isArray(lijst) || lijst.length === 0) return stand;
+      const naamVan = (b: { naam?: unknown }) => (typeof b.naam === 'string' ? b.naam : 'een tablet');
+      if (!s || !gezinId) {
+        for (const b of lijst) stand.problemen.push({ tabletNaam: naamVan(b), soort: 'geen-sleutel' });
+        return stand;
+      }
+      const m = C.hoofdsleutel(s);
+      const gezien = JSON.parse(meta.getItem(TIJDSTIPPEN) ?? '{}') as Record<string, string>;
+      for (const b of lijst) {
+        if (typeof b.apparaatId !== 'string' || typeof b.tijdstip !== 'string' || typeof b.inhoud !== 'string') continue;
+        const bt = C.tabletBackupSleutel(m, b.apparaatId);
+        const inhoud = ((): Record<string, unknown> | null => {
+          try {
+            const ruw = C.ontsleutel(bt, C.vanBase64(b.inhoud as string), C.aadBackup(gezinId, b.apparaatId as string, b.tijdstip as string));
+            return ruw ? (JSON.parse(new TextDecoder().decode(ruw)) as Record<string, unknown>) : null;
+          } catch {
+            return null;
+          }
+        })();
+        C.wis(bt);
+        const gesprekken = inhoud ? leesGesprekken(inhoud['gesprekken']) : null;
+        // r2-W2: kindId en tijdstip komen uit de ontsleutelde inhoud, en het tijdstip daarin moet het tijdstip uit de AAD zijn.
+        if (!inhoud || inhoud['versie'] !== 1 || typeof inhoud['kindId'] !== 'string' || inhoud['tijdstip'] !== b.tijdstip || !gesprekken) {
+          stand.problemen.push({ tabletNaam: naamVan(b), soort: 'onleesbaar' });
+          continue;
+        }
+        const vorige = gezien[b.apparaatId];
+        if (vorige && Date.parse(b.tijdstip) < Date.parse(vorige)) {
+          stand.problemen.push({ tabletNaam: naamVan(b), soort: 'ouder' });
+          continue;
+        }
+        gezien[b.apparaatId] = b.tijdstip;
+        stand.backups.push({ apparaatId: b.apparaatId, tabletNaam: naamVan(b), kindId: inhoud['kindId'], tijdstip: b.tijdstip, gesprekken });
+      }
+      meta.setItem(TIJDSTIPPEN, JSON.stringify(gezien));
+      C.wis(m, s);
+      return stand;
+    },
+    async openMeldingBox(box) {
+      const s = await opslag.haal();
+      if (!s) return 'geen-sleutel';
+      const m = C.hoofdsleutel(s);
+      const kp = C.gezinsSleutelpaar(m);
+      const uit = ((): ReturnType<typeof C.openMelding> => {
+        try {
+          return C.openMelding(C.vanBase64(box), kp.pk, kp.sk);
+        } catch {
+          return null;
+        }
+      })();
+      C.wis(s, m, kp.sk);
+      if (!uit || uit.versie !== 1 || typeof uit.categorie !== 'string') return null;
+      return { categorie: uit.categorie, ...(typeof uit.tekst === 'string' ? { tekst: uit.tekst } : {}), ...(uit.gesprekstip !== undefined ? { gesprekstip: uit.gesprekstip } : {}) };
+    },
+    wisS: () => opslag.wis(),
     async bestaandeKaart() {
       const s = await opslag.haal();
       if (!s) return null;

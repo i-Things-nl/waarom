@@ -270,6 +270,15 @@ export function maakNepSleutelApi(o: NepSleutelOpties = {}): SleutelApi {
     async zetTabletRelais(a) {
       return opTelefoon && a.gezinId ? 'ok' : 'geen-sleutel';
     },
+    async leesBackups() {
+      return { backups: [], problemen: [] };
+    },
+    async openMeldingBox() {
+      return 'geen-sleutel' as const;
+    },
+    async wisS() {
+      opTelefoon = false;
+    },
     async bestaandeKaart() {
       return opTelefoon ? [...NEP_KAART] : null;
     },

@@ -9,7 +9,7 @@ import { maakGeheugenKluis, maakKluis } from './tablet-kluis.ts';
 
 const V = JSON.parse(readFileSync(join(import.meta.dirname, '../../../docs/partner-testvectoren.json'), 'utf8')) as { invoer: Record<string, any>; uitkomst: Record<string, any> }; // eslint-disable-line @typescript-eslint/no-explicit-any
 const { invoer: I, uitkomst: U } = V;
-const PROFIEL = { bijnaam: 'Sam', groep: '6-8', gezinId: I.gezinId, kindId: I.kindId, apparaatId: I.tabletId, backup: true };
+const PROFIEL = { bijnaam: 'Sam', groep: '6-8', leeftijdsgroep: '6-8', gezinId: I.gezinId, kindId: I.kindId, apparaatId: I.tabletId, backup: true };
 
 function opslag(start: Record<string, string> = {}) {
   const m = new Map(Object.entries(start));
@@ -168,5 +168,141 @@ describe('tablet: beurten lokaal bewaren', () => {
     await api.wisGesprekken();
     expect(await k.leesBeurten(I.kindId)).toEqual([]);
     expect(await k.heeftSleutels()).toBe(true);
+  });
+});
+
+describe('tablet: back-up uploaden', () => {
+  async function opzet(profiel: Record<string, unknown> = PROFIEL, begin: Record<string, string> = {}) {
+    const kluisOpslag = maakGeheugenKluis();
+    const k = await maakKluis(kluisOpslag);
+    await k.ontvangRelais({ gezinId: I.gezinId, kindId: I.kindId, apparaatId: I.tabletId }, I.r, C.vanBase64(U.relais.tablet.c));
+    const o = opslag({ waarom_apparaat: 'tok', ...begin });
+    const uploads: { tijdstip: string; inhoud: string; status: number }[] = [];
+    let status = 200;
+    const api = maakServerApi({
+      opslag: o as unknown as Storage,
+      kluis: kluisOpslag,
+      backupControleMs: 0,
+      fetch: async (url, init) => {
+        const u = String(url);
+        if (u.endsWith('/profiel')) return new Response(JSON.stringify(profiel));
+        if (u.endsWith('/backup')) {
+          uploads.push({ ...(JSON.parse(String(init?.body)) as { tijdstip: string; inhoud: string }), status });
+          return new Response(status === 200 ? '{"ok":true}' : '{}', { status });
+        }
+        if (u.endsWith('/vraag')) {
+          const n = (JSON.parse(String(init?.body)) as { volgnummer: number }).volgnummer;
+          return ndjson([{ soort: 'antwoord' }, { zin: 'x.' }, { meta: { onderwerpen: ['egels'] } }, { einde: true, gebruikt: 1, totaal: 5, beurt: { tekst: `antwoord ${n}`, verborgen: false, volgnummer: n + 1, handtekening: 'h' } }]);
+        }
+        return new Response('{}');
+      },
+    });
+    const stel = async (t: string) => {
+      const x = await api.vraag(t);
+      if (x.soort === 'antwoord') for await (const z of x.zinnen) void z;
+      await wacht(40);
+    };
+    const lees = async (b: { tijdstip: string; inhoud: string }) => {
+      const s = (await kluisOpslag.haalSleutels())!;
+      const t = C.ontsleutel(s.b, C.vanBase64(b.inhoud), C.aadBackup(I.gezinId, I.tabletId, b.tijdstip));
+      return t ? (JSON.parse(new TextDecoder().decode(t)) as { kindId: string; tijdstip: string; gesprekken: { onderwerpen: string[]; beurten: { tekst: string }[] | null }[] }) : null;
+    };
+    return { api, o, uploads, stel, lees, zetStatus: (s: number) => void (status = s), kluisOpslag };
+  }
+
+  it('een back-up is aan de beurt: gemaakt met B_t, tijdstip in de AAD, onderwerpen uit de meta, en het tijdstip is ISO met ms', async () => {
+    const t = await opzet();
+    await t.api.profiel();
+    await wacht(60); // de eerste controle (niets te melden) loopt af voordat het kind iets vraagt
+    await t.stel('Wat eet een egel?');
+    expect(t.uploads).toHaveLength(0); // nog niets "aan de beurt": er was al een poging vandaag? nee: leeg gesprek werd overgeslagen
+    // 21 uur later is de volgende controle aan de beurt
+    t.o.setItem('waarom_backup_laatst', String(Date.now() - 21 * 3_600_000));
+    await t.api.profiel();
+    await wacht(80);
+    expect(t.uploads).toHaveLength(1);
+    expect(t.uploads[0]!.tijdstip).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+    const inhoud = (await t.lees(t.uploads[0]!))!;
+    expect(inhoud).toMatchObject({ kindId: I.kindId, tijdstip: t.uploads[0]!.tijdstip });
+    expect(inhoud.gesprekken[0]).toMatchObject({ onderwerpen: ['egels'] });
+    expect(inhoud.gesprekken[0]!.beurten!.map((b) => b.tekst)).toEqual(['Wat eet een egel?', 'antwoord 0']);
+  });
+  it('niet vaker dan eens per 20 uur; 409 (nieuwere of uit) telt als klaar', async () => {
+    const t = await opzet(PROFIEL, { waarom_backup_laatst: String(Date.now() - 3_600_000) });
+    await t.api.profiel();
+    await wacht(60); // de eerste controle (niets te melden) loopt af voordat het kind iets vraagt
+    await t.stel('vraag');
+    await t.api.profiel();
+    await wacht(60);
+    expect(t.uploads).toHaveLength(0);
+    t.o.setItem('waarom_backup_laatst', String(Date.now() - 25 * 3_600_000));
+    t.zetStatus(409);
+    await t.api.profiel();
+    await wacht(80);
+    expect(t.uploads).toHaveLength(1);
+    expect(Number(t.o.getItem('waarom_backup_laatst'))).toBeGreaterThan(Date.now() - 5000);
+  });
+  it('de ouder zette de back-up uit (profiel.backup false): niets uploaden', async () => {
+    const t = await opzet({ ...PROFIEL, backup: false }, { waarom_backup_laatst: String(Date.now() - 30 * 3_600_000) });
+    await t.api.profiel();
+    await wacht(60); // de eerste controle (niets te melden) loopt af voordat het kind iets vraagt
+    await t.stel('vraag');
+    await t.api.profiel();
+    await wacht(60);
+    expect(t.uploads).toHaveLength(0);
+  });
+  it('"Wis mijn gesprekken": meteen een nieuwe, lege back-up zodat de oude op de server vervangen wordt; mislukt dat, dan blijft het nodig', async () => {
+    const t = await opzet();
+    await t.api.profiel();
+    await wacht(60); // de eerste controle (niets te melden) loopt af voordat het kind iets vraagt
+    await t.stel('vraag');
+    t.zetStatus(500);
+    await t.api.wisGesprekken();
+    await wacht(80);
+    expect(t.uploads).toHaveLength(1);
+    expect(t.o.getItem('waarom_backup_nodig')).toBe('1');
+    t.zetStatus(200);
+    await t.api.profiel();
+    await wacht(80);
+    expect(t.uploads).toHaveLength(2);
+    expect((await t.lees(t.uploads[1]!))!.gesprekken).toEqual([]);
+    expect(t.o.getItem('waarom_backup_nodig')).toBeNull();
+  });
+  it('na "Wis mijn gesprekken" begint er een nieuw gesprekId (r2-nit): een eerder, dichtgegaan gesprek komt niet terug', async () => {
+    const ids: string[] = [];
+    const api = maakServerApi({
+      opslag: opslag({ waarom_apparaat: 'tok' }) as unknown as Storage,
+      kluis: maakGeheugenKluis(),
+      backupControleMs: 0,
+      fetch: async (url, init) => {
+        if (String(url).endsWith('/vraag')) {
+          const b = JSON.parse(String(init?.body)) as { gesprekId: string; volgnummer: number };
+          ids.push(`${b.gesprekId}:${b.volgnummer}`);
+          return ndjson([{ soort: 'antwoord' }, { zin: 'x.' }, { meta: {} }, { einde: true, beurt: { tekst: 'a', verborgen: false, volgnummer: b.volgnummer + 1, handtekening: 'h' } }]);
+        }
+        return new Response(String(url).endsWith('/profiel') ? JSON.stringify(PROFIEL) : '{}');
+      },
+    });
+    for (const t of ['een', 'twee']) {
+      const x = await api.vraag(t);
+      if (x.soort === 'antwoord') for await (const z of x.zinnen) void z;
+    }
+    await api.wisGesprekken();
+    const x = await api.vraag('drie');
+    if (x.soort === 'antwoord') for await (const z of x.zinnen) void z;
+    const [a1, a2, a3] = ids.map((i) => i.split(':'));
+    expect(a1![0]).toBe(a2![0]);
+    expect(a3![0]).not.toBe(a1![0]);
+    expect(a3![1]).toBe('0');
+  });
+  it('9+: "deel het laatste gesprek" zet gedeeld in de meta en vraagt een nieuwe back-up', async () => {
+    const t = await opzet({ ...PROFIEL, leeftijdsgroep: '9-11' });
+    await t.api.profiel();
+    await wacht(60); // de eerste controle (niets te melden) loopt af voordat het kind iets vraagt
+    await t.stel('vraag');
+    await t.api.deelLaatsteGesprek(true);
+    await wacht(80);
+    expect(t.uploads).toHaveLength(1);
+    expect((await t.lees(t.uploads[0]!))!.gesprekken[0]!.beurten).toHaveLength(2);
   });
 });

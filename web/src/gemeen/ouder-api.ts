@@ -87,6 +87,8 @@ export interface Dashboard {
   leermodus: string;
   apparaten: Apparaat[];
   wijzigingen: { wie: string; wat: string; wanneer: string }[];
+  /** Partner: de gesprekken hierboven komen uit de back-ups van de tablet; dit zegt hoe actueel en of er iets mis is */
+  overzicht?: { laatsteBackup: string | null; problemen: { tabletNaam: string; soort: 'onleesbaar' | 'ouder' | 'geen-sleutel' }[] };
 }
 
 export interface Melding {

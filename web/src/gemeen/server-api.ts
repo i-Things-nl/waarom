@@ -14,6 +14,11 @@ const TOKEN_SLEUTEL = 'waarom_apparaat';
 /** De relaiscode R uit de koppel-QR, tot de tablet zijn sleutels heeft opgehaald (5 minuten op de server, wij iets langer). */
 const RELAIS_SLEUTEL = 'waarom_relais';
 const RELAIS_GELDIG_MS = 6 * 60_000;
+/** Back-up van de tablet (Partner): wanneer we het laatst probeerden, en of er nu eentje móét (na "Wis mijn gesprekken"). */
+const BACKUP_LAATST = 'waarom_backup_laatst';
+const BACKUP_NODIG = 'waarom_backup_nodig';
+const BACKUP_INTERVAL_MS = 20 * 3_600_000;
+const BACKUP_MAX_BYTES = 5 * 1024 * 1024;
 /** Partner (M7 punt 4): hooguit zoveel beurten en tekens gaan mee als context; Thuis negeert ze en leest het gesprek uit de eigen database. */
 const MAX_BEURTEN = 10;
 const MAX_TEKENS = 4000;
@@ -45,6 +50,8 @@ export interface ServerApiOpties {
   kluis?: KluisOpslag;
   /** hoe vaak de tablet na het koppelen naar zijn relais vraagt */
   relaisPeilMs?: number;
+  /** hoe vaak gekeken wordt of een back-up aan de beurt is (standaard elk uur; 0 = nooit zelf, alleen bij /profiel) */
+  backupControleMs?: number;
 }
 
 type Regel = Record<string, unknown>;
@@ -124,6 +131,10 @@ export function maakServerApi(o: ServerApiOpties = {}): KindApi & { spraak: WebS
 
   // --- Partner: de kluis met G_t, B_t en de lokale beurten (alleen als /profiel de id's meegeeft) --------------
   let ids: TabletIds | null = null;
+  let groep: '3-5' | '6-8' | '9-11' | '12+' | null = null;
+  let backupAan = false;
+  /** het gesprek waarin het kind het laatst iets bewaard zag; 'Delen' geldt hiervoor */
+  let laatstBewaardGesprek: string | null = null;
   let kluisBelofte: Promise<Kluis | null> | null = null;
   const kluis = (): Promise<Kluis | null> => {
     kluisBelofte ??= (async () => {
@@ -171,6 +182,7 @@ export function maakServerApi(o: ServerApiOpties = {}): KindApi & { spraak: WebS
           const c = ((await res.json().catch(() => ({}))) as { c?: unknown }).c;
           opslag.removeItem(RELAIS_SLEUTEL);
           if (typeof c === 'string' && (await k.ontvangRelais(t, w.r, C.vanBase64(c)))) {
+            void backupIndienNodig();
             // Safari wist anders na 7 dagen zonder gebruik; vraag blijvende opslag (mag stil mislukken).
             void Promise.resolve(typeof navigator !== 'undefined' ? navigator.storage?.persist?.() : undefined).catch(() => undefined);
           }
@@ -187,6 +199,41 @@ export function maakServerApi(o: ServerApiOpties = {}): KindApi & { spraak: WebS
     }
   }
 
+  let backupBezig = false;
+  /** Maakt en uploadt de back-up als die aan de beurt is (elke 20 uur, of meteen na "Wis mijn gesprekken"). Stil bij fouten: het volgende uur opnieuw. */
+  async function backupIndienNodig(): Promise<void> {
+    const t = ids;
+    if (!t || !groep || !backupAan || backupBezig) return;
+    const nodig = opslag.getItem(BACKUP_NODIG) === '1';
+    const laatst = Number(opslag.getItem(BACKUP_LAATST) ?? 0);
+    if (!nodig && Date.now() - laatst < BACKUP_INTERVAL_MS) return;
+    backupBezig = true;
+    try {
+      const k = await kluis();
+      if (!k || !(await k.heeftSleutels())) return;
+      const b = await k.maakBackup({ kindId: t.kindId, groep, tijdstip: new Date().toISOString(), maxBytes: BACKUP_MAX_BYTES });
+      if (!b) return;
+      const C = await import('./partner-crypto.ts');
+      // Alleen iets te vertellen als er gesprekken zijn, of als er iets gewist is dat ook op de server weg moet.
+      const leeg = (await k.leesBeurten(t.kindId)).length === 0;
+      if (leeg && !nodig) {
+        opslag.setItem(BACKUP_LAATST, String(Date.now()));
+        return;
+      }
+      const res = await doeFetch(`${basis}/backup`, { method: 'PUT', ...json({ tijdstip: b.tijdstip, inhoud: C.naarBase64(b.bytes) }) });
+      // 409: er staat al een nieuwere, of de ouder zette de back-up uit. Beide: niets meer te doen tot morgen.
+      if (res.ok || res.status === 409) {
+        opslag.setItem(BACKUP_LAATST, String(Date.now()));
+        opslag.removeItem(BACKUP_NODIG);
+      }
+    } catch {
+      /* stil: het volgende uur opnieuw */
+    } finally {
+      backupBezig = false;
+    }
+  }
+  let backupTimer = false;
+
   const token = () => opslag.getItem(TOKEN_SLEUTEL);
   const kop = (extra: Record<string, string> = {}): Record<string, string> => {
     const t = token();
@@ -201,6 +248,14 @@ export function maakServerApi(o: ServerApiOpties = {}): KindApi & { spraak: WebS
     if (!res.ok) throw new Error(`profiel: HTTP ${res.status}`);
     const p = (await res.json()) as KindProfiel;
     ids = leesIds(p as unknown as Record<string, unknown>);
+    groep = p.leeftijdsgroep ?? null;
+    backupAan = (p as unknown as { backup?: unknown }).backup === true;
+    if (ids && !backupTimer && o.backupControleMs !== 0) {
+      backupTimer = true;
+      const timer = setInterval(() => void backupIndienNodig(), o.backupControleMs ?? 3_600_000);
+      (timer as unknown as { unref?: () => void }).unref?.();
+    }
+    if (ids) void backupIndienNodig();
     if (ids && leesRelaisWacht()) void haalRelais(ids).catch(() => undefined);
     else if (ids) void kluis().then(async (k) => {
       const eigen = await k?.sleutels();
@@ -230,6 +285,7 @@ export function maakServerApi(o: ServerApiOpties = {}): KindApi & { spraak: WebS
     if (!res.ok || !res.body) return storing();
     /** Wat het kind zag; de server tekent precies die tekst. */
     const gesprekVan = gesprekId;
+    let metaOnderwerpen: string[] = [];
     const vraagTijd = new Date().toISOString();
     const bewaarBeurt = (waarom: string, beurt: unknown) => {
       const b = leesBeurt(beurt);
@@ -238,17 +294,20 @@ export function maakServerApi(o: ServerApiOpties = {}): KindApi & { spraak: WebS
       const t = ids;
       if (t) {
         void Promise.all([kluis(), import('./tablet-kluis.ts')])
-          .then(([k, m]) =>
-            k
-              ? m.bewaarGesprekBeurt(k, gesloten, {
+          .then(async ([k, m]) => {
+            if (!k) return;
+            const bewaard = await m.bewaarGesprekBeurt(k, gesloten, {
                   kindId: t.kindId,
                   gesprekId: gesprekVan,
                   vraag: { volgnummer: mijnNummer, tekst, tijd: vraagTijd },
                   antwoord: { volgnummer: b?.volgnummer ?? mijnNummer + 1, tekst: b?.tekst ?? waarom, tijd: new Date().toISOString() },
                   beurt: beurt && typeof beurt === 'object' ? (beurt as { verborgen?: unknown }) : null,
-                })
-              : undefined,
-          )
+                });
+            if (bewaard) {
+              laatstBewaardGesprek = gesprekVan;
+              await k.werkGesprekBij(t.kindId, gesprekVan, (g) => ({ ...g, onderwerpen: [...new Set([...g.onderwerpen, ...metaOnderwerpen])] }), vraagTijd);
+            }
+          })
           .catch(() => undefined);
       }
     };
@@ -302,7 +361,11 @@ export function maakServerApi(o: ServerApiOpties = {}): KindApi & { spraak: WebS
           if (typeof r['zin'] === 'string') {
             gezien.push(r['zin']);
             yield r['zin'];
-          } else if (r['meta'] && typeof r['meta'] === 'object') metaKlaar(r['meta'] as AntwoordMeta);
+          } else if (r['meta'] && typeof r['meta'] === 'object') {
+            metaKlaar(r['meta'] as AntwoordMeta);
+            const ow = (r['meta'] as { onderwerpen?: unknown }).onderwerpen;
+            if (Array.isArray(ow)) metaOnderwerpen = ow.filter((x): x is string => typeof x === 'string').map((x) => x.slice(0, 60));
+          }
           else if (r['einde'] === true) bewaarBeurt(gezien.join(' '), r['beurt']);
         }
       } finally {
@@ -362,10 +425,32 @@ export function maakServerApi(o: ServerApiOpties = {}): KindApi & { spraak: WebS
     wisGesprekken: async () => {
       // Eerst lokaal: "Wis mijn gesprekken" geldt ook voor wat op de tablet staat, ook als de server niet antwoordt.
       gesloten.clear();
+      laatstBewaardGesprek = null;
+      // Een nieuw gesprek (zoals na de pauze): een eerder gesprekId, ook een dat om een crisis dicht ging, hergebruiken we niet.
+      gesprekId = nieuwGesprekId();
+      volgnummer = 0;
+      context = [];
       await (await kluis().catch(() => null))?.wisBeurten().catch(() => undefined);
+      // De back-up op de server moet het ook vergeten: zodra het kan een nieuwe (lege) versie.
+      if (ids) {
+        opslag.setItem(BACKUP_NODIG, '1');
+        void backupIndienNodig();
+      }
       await verwacht(doeFetch(`${basis}/gesprekken`, { method: 'DELETE', headers: kop() }), 'wissen');
     },
-    deelLaatsteGesprek: (gedeeld) => verwacht(doeFetch(`${basis}/delen`, { method: 'PUT', ...json({ gedeeld }) }), 'delen'),
+    deelLaatsteGesprek: async (gedeeld) => {
+      await verwacht(doeFetch(`${basis}/delen`, { method: 'PUT', ...json({ gedeeld }) }), 'delen');
+      // Partner: wat het kind deelt, bepaalt wat in de volgende back-up als heel gesprek staat.
+      const t = ids;
+      if (t) {
+        const k = await kluis().catch(() => null);
+        const g = laatstBewaardGesprek ?? (await k?.laatsteGesprek(t.kindId).catch(() => null)) ?? null;
+        if (!k || !g) return;
+        await k.werkGesprekBij(t.kindId, g, (m) => ({ ...m, gedeeld }), new Date().toISOString()).catch(() => undefined);
+        opslag.setItem(BACKUP_NODIG, '1');
+        void backupIndienNodig();
+      }
+    },
     bevestigBekeken: () => verwacht(doeFetch(`${basis}/bekeken`, { method: 'POST', ...json({}) }), 'bekeken'),
     spraak,
   };
