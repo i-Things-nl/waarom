@@ -26,6 +26,8 @@ export interface NepOpties {
   zinPauzeMs: number;
   /** wachttijd voor de eerste zin (ms) */
   denkMs: number;
+  /** `true`: het antwoord blijft in "denkt na" tot de test `window.__nepDenkVrij()` aanroept (geen tijdwedstrijd) */
+  denkHoud: boolean;
   /** de meta komt zoveel ms na de laatste zin ('mislukt' = de meta weigert) */
   metaMs: number | 'mislukt';
   /** de tablet is nog niet gekoppeld; koppelen lukt met `goed` als code */
@@ -49,6 +51,7 @@ export const STANDAARD_NEP: NepOpties = {
   favorieten: ['ruimte'],
   zinPauzeMs: 150,
   denkMs: 400,
+  denkHoud: false,
   metaMs: 0,
   ongekoppeld: false,
   wisFout: false,
@@ -133,7 +136,10 @@ export function maakNepApi(opties: Partial<NepOpties> = {}): KindApi {
       (globalThis as { __nepGewist?: number }).__nepGewist = wisAantal;
     },
     async vraag(_tekst): Promise<VraagUitkomst> {
+      // met denkHoud staat de vrijgave klaar vóór er iets te wachten valt, zodat de test haar nooit te vroeg of te laat aanroept
+      const vrijgave = o.denkHoud ? new Promise<void>((vrij) => { (globalThis as { __nepDenkVrij?: () => void }).__nepDenkVrij = vrij; }) : null;
       await new Promise((r) => setTimeout(r, o.denkMs));
+      if (vrijgave) await vrijgave;
       if (o.gedrag === 'crisis') {
         return { soort: 'crisis', tekst: crisisRegels(null, o.leeftijd === '3-5').join('\n') };
       }

@@ -15,6 +15,8 @@ RUN npm ci --ignore-scripts
 COPY tsconfig.base.json ./
 COPY server server
 COPY web web
+# De web-build leest vaste crisis- en hulplijnteksten uit prompts/vast (?raw).
+COPY prompts prompts
 RUN npm run build --workspace web && npm run build --workspace server
 
 # --- 2. Alleen productie-afhankelijkheden ---
