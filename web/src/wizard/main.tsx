@@ -7,7 +7,7 @@ import { WizardApp, type WizardScherm } from './WizardApp.tsx';
 // Tot de echte server (M5) er is: nep-API's, gestuurd met queryparameters:
 //   ?stap=https|passkey|herstel-uitleg|toestemming|ai-uitleg|kind|backup|klaar  begin midden in de wizard
 //   ?funnel=ok|fout|herstelt|wacht|login|blok|goedkeuren|https-uit     ?passkey=niet|annuleer     ?terugzet=kapot     ?backup=fout
-//   ?pauze=0   geen vertraging        ?alleenbackup=1   alleen de back-uppagina (instellingen na de installatie)
+//   ?sessie=uit   deze browser is niet ingelogd (na terugzetten)    ?pauze=0   geen vertraging        ?alleenbackup=1   alleen de back-uppagina (instellingen na de installatie)
 const q = new URLSearchParams(location.search);
 const STAPPEN: WizardScherm[] = ['https', 'passkey', 'herstel-uitleg', 'toestemming', 'ai-uitleg', 'kind', 'backup', 'klaar'];
 const stap = STAPPEN.find((s) => s === q.get('stap'));
@@ -35,12 +35,23 @@ async function metNepApi() {
   // De nep zit alleen in dev en de testbouw (__NEP__, review-r2): de productiebundel heeft hem niet.
   const [{ maakNepOuderApi }, { maakNepWizardApi }] = await Promise.all([import('../gemeen/nep-ouder-api.ts'), import('../gemeen/nep-wizard-api.ts')]);
   const wizard = maakNepWizardApi(w);
+  const ouder = maakNepOuderApi(o);
+  // ?sessie=uit: deze browser is niet ingelogd; het eerste antwoord van de ouder-API is dan een 401
+  let ingelogd = q.get('sessie') !== 'uit';
+  const gezinNep = ouder.gezin.bind(ouder);
+  ouder.gezin = async () => {
+    if (!ingelogd) {
+      ingelogd = true; // na "Opnieuw controleren" is de ouder ingelogd
+      throw Object.assign(new Error('niet ingelogd'), { name: 'NietIngelogd' });
+    }
+    return gezinNep();
+  };
   const wortel = document.getElementById('app');
   if (wortel) {
     render(
       <WizardApp
         wizard={wizard}
-        ouder={maakNepOuderApi(o)}
+        ouder={ouder}
         ga={() => wizard.zetOpVeiligAdres()}
         naarOuder={() => { location.href = '/ouder/'; }}
         {...(stap ? { begin: stap } : {})}
@@ -52,7 +63,7 @@ async function metNepApi() {
 }
 
 // De echte server (M5), tenzij een nep-parameter hierboven is meegegeven (alleen dev en testbouw).
-const NEP_PARAMS = ['nep', 'stap', 'funnel', 'passkey', 'terugzet', 'backup', 'pauze'];
+const NEP_PARAMS = ['nep', 'sessie', 'stap', 'funnel', 'passkey', 'terugzet', 'backup', 'pauze'];
 const metNep = __NEP__ && NEP_PARAMS.some((p) => q.has(p));
 
 async function metServer() {

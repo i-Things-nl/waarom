@@ -8,6 +8,9 @@ import { Balk, BackupPagina, HttpsStap, Klaar, PasskeyStap } from './stappen.tsx
 
 export type WizardScherm =
   | 'laden'
+  /** de installatie is al begonnen, maar deze browser is niet ingelogd (na terugzetten, nieuwe browser, verlopen sessie) */
+  | 'inloggen'
+  | 'laadfout'
   | 'https'
   | 'passkey'
   | 'herstel-uitleg'
@@ -34,7 +37,7 @@ export function startStap(s: WizardStand, g: Gezin | null): WizardScherm {
 }
 
 const NUMMER: Record<WizardScherm, number> = {
-  laden: 1, https: 1, passkey: 2, 'herstel-uitleg': 3, 'herstel-kaart': 3, toestemming: 4, 'ai-uitleg': 4, 'ai-limiet': 4, kind: 5, backup: 6, klaar: 6, 'backup-pagina': 6,
+  laden: 1, inloggen: 1, laadfout: 1, https: 1, passkey: 2, 'herstel-uitleg': 3, 'herstel-kaart': 3, toestemming: 4, 'ai-uitleg': 4, 'ai-limiet': 4, kind: 5, backup: 6, klaar: 6, 'backup-pagina': 6,
 };
 
 export interface WizardAppProps {
@@ -63,15 +66,49 @@ export function WizardApp(p: WizardAppProps): JSX.Element {
     const g = s.https.status === 'werkt' && s.opVeiligAdres && s.beheerder !== 'geen' ? await p.ouder.gezin() : null;
     return [s, g];
   };
-  const volgende = () => void ververs().then(([s, g]) => zetScherm(startStap(s, g)));
+  // Geen sessie (401) of een fout van de server: een eigen scherm in plaats van eeuwig "Laden…".
+  const naScherm = (f: (s: WizardStand, g: Gezin | null) => WizardScherm) =>
+    void ververs().then(
+      ([s, g]) => zetScherm(f(s, g)),
+      (e: unknown) => zetScherm(e instanceof Error && e.name === 'NietIngelogd' ? 'inloggen' : 'laadfout'),
+    );
+  const volgende = () => naScherm(startStap);
 
   useEffect(() => {
-    void ververs().then(([s, g]) => {
-      if (p.alleenBackup) return zetScherm('backup-pagina');
-      zetScherm(p.begin ?? startStap(s, g));
-    });
+    naScherm((s, g) => (p.alleenBackup ? 'backup-pagina' : (p.begin ?? startStap(s, g))));
   }, []);
 
+  if (scherm === 'inloggen') {
+    return (
+      <div class="telefoon" data-testid="wizard-inloggen">
+        <h1>Log eerst in</h1>
+        <p class="uitleg">De installatie is al begonnen, maar deze browser is niet ingelogd. Dat gebeurt bijvoorbeeld na het terugzetten van een back-up op een nieuwe computer, of in een andere browser.</p>
+        <section class="kaart">
+          <b>Zo ga je verder</b>
+          <ol class="uitleg" style={{ margin: 0, paddingLeft: '20px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            <li>Tik op “Inloggen” en log in met je passkey.</li>
+            <li>Heb je geen passkey meer, bijvoorbeeld na het terugzetten? Kies daar “herstellen” en typ de herstelcode van je herstelkaart. Je maakt dan een nieuwe passkey.</li>
+            <li>Kom daarna terug naar deze pagina en tik op “Opnieuw controleren”.</li>
+          </ol>
+        </section>
+        <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <a class="hoofdknop" style={{ textAlign: 'center', textDecoration: 'none' }} href="/ouder/" data-testid="wizard-inloggen-ga">Inloggen</a>
+          <button type="button" class="knop" data-testid="wizard-inloggen-opnieuw" onClick={() => { zetScherm('laden'); volgende(); }}>Opnieuw controleren</button>
+        </div>
+      </div>
+    );
+  }
+  if (scherm === 'laadfout') {
+    return (
+      <div class="telefoon" data-testid="wizard-laadfout">
+        <h1>Dit lukt nu niet</h1>
+        <div class="waarsch" role="alert">Waarom kon de installatie niet laden. Meestal is de computer even bezig of is de verbinding weg.</div>
+        <div style={{ marginTop: 'auto' }}>
+          <button type="button" class="hoofdknop" data-testid="wizard-laadfout-opnieuw" onClick={() => { zetScherm('laden'); volgende(); }}>Opnieuw proberen</button>
+        </div>
+      </div>
+    );
+  }
   if (scherm === 'laden' || !stand) return <div class="telefoon" role="status">Laden…</div>;
   const nr = NUMMER[scherm];
   const inhoud = ((): JSX.Element => {

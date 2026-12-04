@@ -155,6 +155,15 @@ for (const f of FORMATEN) {
       await expect(page.getByTestId('https-fout')).not.toContainText('Access controls');
     });
 
+    test('niet ingelogd midden in de installatie (bijv. na terugzetten): eigen scherm, geen eindeloos "Laden"', async ({ page }) => {
+      await start(page, 'stap=toestemming&sessie=uit');
+      await expect(page.getByTestId('wizard-inloggen')).toContainText('herstelcode van je herstelkaart');
+      await expect(page.getByTestId('wizard-inloggen-ga')).toHaveAttribute('href', '/ouder/');
+      await geenOverloop(page, 'inloggen');
+      await page.getByTestId('wizard-inloggen-opnieuw').click();
+      await expect(page.getByTestId('wz-stap')).toContainText('stap 3 van 6');
+    });
+
     test('passkey lukt niet: terugval op de herstelcode, met waarschuwing', async ({ page }) => {
       await start(page, 'stap=passkey&passkey=niet');
       await expect(page.getByTestId('kies-herstelcode')).toHaveCount(0);
