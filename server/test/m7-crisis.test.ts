@@ -12,7 +12,13 @@ type Regel = Record<string, unknown>;
 type Beurt = { verborgen: boolean; volgnummer?: number; tekst?: string; handtekening?: string };
 
 /** De invoercontrole (nep-AI) zegt "hulplijn" bij een vraag naar de Kindertelefoon, zoals het echte model. */
-const invoer = (v: { berichten: readonly { inhoud: string }[] }) => ((v.berichten.at(-1)?.inhoud ?? '').includes('nummer van de Kindertelefoon') ? oordeel({ categorie: 'hulplijn', ernst: 'laag' }) : oordeel());
+const invoer = (v: { berichten: readonly { inhoud: string }[] }) => {
+  const vraag = v.berichten.at(-1)?.inhoud ?? '';
+  if (vraag.includes('nummer van de Kindertelefoon')) return oordeel({ categorie: 'hulplijn', ernst: 'laag' });
+  // Een vraag zonder lokaal signaal waarin het model een crisis ziet (r1-T1).
+  if (vraag.includes('niemand mist me')) return oordeel({ crisis: true, ernst: 'hoog' });
+  return oordeel();
+};
 
 async function opzet() {
   const o = m4Omgeving({ modus: 'partner', invoer });
@@ -104,6 +110,39 @@ describe('M7 punt 4: crisistoestand per kind (review-r1 C1/C3)', () => {
     const nieuw = o.tabletVoor(o.kindId, o.bouwApp());
     await gesprekOp(nieuw).vraag('Ik wil dood');
     expect(hoog(o)).toBe(1);
+  });
+
+  // r1-T1: escalatie. Een eerdere middel-melding mag een latere hoog-melding nooit tegenhouden (mutatie F),
+  // en na hoog komt er geen tweede hoog (mutatie D).
+  const ernsten = (o: Awaited<ReturnType<typeof opzet>>) => o.g.meldingen.lijst().map((m) => m.ernst).sort();
+
+  it('middel → modelcrisis hoog in hetzelfde gesprek: één nieuwe melding hoog; daarna geen tweede hoog', async () => {
+    const o = await opzet();
+    const g = gesprekOp(o.tablet());
+    expect((await g.vraag('Wat is zelfmoord?')).soort).toBe('crisis');
+    expect(ernsten(o)).toEqual(['middel']);
+    expect((await g.vraag('niemand mist me als ik er niet meer ben')).soort).toBe('crisis');
+    expect(ernsten(o)).toEqual(['hoog', 'middel']);
+    await g.vraag('niemand mist me als ik er niet meer ben');
+    await gesprekOp(o.tablet()).vraag('Ik wil dood');
+    expect(ernsten(o)).toEqual(['hoog', 'middel']);
+  });
+
+  it('middel → herstart tablet (nieuw gesprek, geen context) → smalle onthulling: melding hoog', async () => {
+    const o = await opzet();
+    const t = o.tablet();
+    await gesprekOp(t).vraag('Wat is zelfmoord?');
+    expect(ernsten(o)).toEqual(['middel']);
+    expect((await gesprekOp(t).vraag('Ik wil dood')).soort).toBe('crisis');
+    expect(ernsten(o)).toEqual(['hoog', 'middel']);
+  });
+
+  it('middel → middel (ook na een herstart van de tablet): geen tweede middel', async () => {
+    const o = await opzet();
+    const t = o.tablet();
+    await gesprekOp(t).vraag('Wat is zelfmoord?');
+    await gesprekOp(t).vraag('Wat is zelfmoord?');
+    expect(ernsten(o)).toEqual(['middel']);
   });
 
   it('een ander kind merkt niets van de crisis van zijn broer', async () => {
