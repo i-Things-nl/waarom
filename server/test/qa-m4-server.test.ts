@@ -162,6 +162,9 @@ describe('QA M4 ouderreis op de echte server', () => {
   });
 
   it('03 zichtbaarheid per leeftijd, vanuit kind en ouder', async () => {
+    // Sinds r1-B1: Noor en Lars hadden in 01 een crisis; een vraag in hetzelfde gesprek krijgt dan de
+    // crisis-vervolgtekst, en die beurt is voor ouders verborgen. Begin daarom met een schoon gesprek.
+    for (const n of ['Noor', 'Lars']) expect((await kind(n)('DELETE', '/gesprekken')).status).toBe(204);
     for (const n of ['Noor', 'Sam', 'Lars']) {
       const r = await stel(n, `Wat eet een egel? ${n === 'Lars' ? MARK : 'gewoon'}`);
       console.log('QA03', n, 'vraag →', JSON.stringify(r.regels[0]), r.regels.length);
