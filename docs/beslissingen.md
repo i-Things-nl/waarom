@@ -694,6 +694,32 @@ foutregel in het log over `WAAROM_VERTROUWDE_PROXIES`.
 - **Ontwerp A/B.** Eigen fouten voor `apparaat-goedkeuren` (Tailscale NeedsMachineAuth) en
   `https-niet-toegestaan` (MagicDNS/HTTPS Certificates uit), los van `funnel-niet-toegestaan`.
 
+## M7 Partnermodus (4 december 2026, branch `m7-partner`)
+
+Details staan in `docs/partner-cryptografie.md` (ontwerp v3, met testvectoren in `docs/partner-testvectoren.json`)
+en in `docs/partner/` (beheerhandleiding, privacyverklaring, DPIA-model, jurist-lijst). Hier de keuzes.
+
+- **De server bewaart niets van een gesprek.** Geen gesprekstabellen in Partner; de tablet stuurt het korte gesprek
+  mee (hooguit 10 beurten, 4000 tekens) en de server ondertekent elke Waarom-beurt (HMAC met een sleutel uit
+  `/data/secret`, context `waarom-beurt-v1`). Een beurt met een ongeldige handtekening valt weg. Bewezen met een
+  ruwe scan van database, WAL, logs en datamap (`m7-scan`, `qa-m7-scan`, en de e2e tegen een echte partnerserver).
+- **Versleuteling bij het gezin.** Een gezinsgeheim S (20 bytes) staat alleen op de telefoons van ouders en op de
+  herstelkaart (32 tekens Crockford). De server kent alleen de publieke sleutel pk (één keer te zetten). De tablet
+  krijgt zijn sleutels (G_t, B_t) via een relais van 5 minuten, één keer leesbaar, en bewaart beurten alleen
+  versleuteld; een verborgen beurt (crisis, hulplijn) wordt nooit bewaard en sluit dat gesprek (r1-E1).
+- **Zonder pk geen tablet** (r2-S1): koppelen kan pas na de herstelkaart.
+- **Meldingen verzegeld.** Alleen de ernst is leesbaar; categorie, tekst en tip zitten in een sealed box voor pk.
+  Bij hoog of een zorgsignaal staat er alleen "zorgsignaal" in. Push en mail noemen geen naam.
+- **Crisistoestand in het geheugen** (30 minuten glijdend per kind). Na een herstart telt alleen een melding met de
+  vlag zorgsignaal (hoog, anders middel) mee (r1-L1).
+- **Toestemming per kind** met de versie van de privacyverklaring; zonder toestemming een vaste tekst, geen AI.
+- **Bewaartermijnen:** de partner zet het plafond; een ouder kan korter kiezen, niet langer.
+- **Apparaattoken** 365 dagen, vanaf dag 300 vernieuwen, het vorige token werkt nog 7 dagen (O3).
+- **Gezin verwijderen** haalt ook de inloglinks van de ouders weg (QA F1); de tabel heeft geen gezin_id.
+- **Zinnen per tablet** (O4): 2 tegelijk naar Piper, tot 12 wachtend in volgorde, daarboven 429. Een harde 429 vanaf
+  de derde zin maakte de rest van een antwoord stil.
+- **Compose met HTTPS:** Caddy ervoor (vaste versie), de server zonder poorten, alleen-lezen, zonder capabilities.
+
 ## Regels voor later (uit de review van M0, 3 december 2026)
 
 Vastgelegd na de security-review (review-r2) en QA van M0. Ze gelden vanaf de genoemde mijlpaal.
@@ -757,3 +783,9 @@ Open beslissingen die de persoon neemt. Tot dan geldt de strengere of standaardk
 | V28 | **Gewiste gesprekken en oudere back-ups** (r1-W1b): een "gewist tot"-grens per kind die ook bij het terugzetten van een oudere back-up wordt toegepast. Nu: eerlijk in de privacyteksten, en de standaard terugzet neemt de nieuwste back-up. Bouwen? | eerlijk gedocumenteerd, niet gebouwd |
 | V18 | **Herstelcode** alleen in Thuis; in partnermodus herstel via een andere ouder (uitnodiging) of de partner (M7). | zo gebouwd |
 | V14 | **Crisistekst zegt "een volwassene die je vertrouwt"** in plaats van "papa of mama" (ontwerp), omdat bij misbruik een ouder de dader kan zijn. | "een volwassene die je vertrouwt, bijvoorbeeld een juf, een meester of iemand thuis" |
+| V29 | **S vernieuwen** (herstelkaart kwijt of gelekt): een nieuwe S, nieuwe tabletsleutels en oude back-ups weggooien. Niet in v1. | niet gebouwd; kaart kwijt = gesprekken op een nieuwe telefoon niet te lezen |
+| V30 | **Een andere S op dezelfde telefoon** (tweede gezin in hetzelfde browserprofiel): de oude S wissen? Dat kan de enige kopie van een ander gezin zijn. | niet wissen; overschrijven pas na de goede kaart (dev-design) |
+| V31 | **"Je ouder las dit gesprek" (6–8) in Partner:** de server bewaart niets, dus het kind krijgt dat niet te zien. Bouwen via de tablet? | niet in Partner; staat nog niet in de privacyverklaring van de partner (ontwerp: dev-design) |
+| V32 | **Back-up per kind uitzetten:** de route bestaat, een knop in de ouder-app nog niet. | standaard aan (ontwerp v3); uitzetten alleen via de API |
+| V33 | **Back-upscript voor de partnerserver** (beheerhandleiding §6, `[PLACEHOLDER]`): bouwen wij het, of doet de partner dat met eigen middelen? | niet gebouwd; de handleiding zegt wat er mee moet |
+| V34 | **[jurist]** Redactionele noten en `[bepaal]`-velden in de privacyverklaring en beheerhandleiding van de partner (bewaartermijn back-ups, wissen uit back-ups). | open; beheerder vult ze in via het beheerscherm (privacygegevens) |
