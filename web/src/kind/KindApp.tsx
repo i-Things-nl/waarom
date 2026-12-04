@@ -2,6 +2,7 @@ import type { JSX } from 'preact';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
 import { WERELDEN, paletNaarCssVars, paletStrikt } from '../../thema/index.ts';
 import { NietGekoppeld } from '../gemeen/api.ts';
+import { kindTijd } from './tijd.ts';
 import type { KindApi, VraagUitkomst } from '../gemeen/api.ts';
 import type { Opname, Spraak } from '../gemeen/spraak.ts';
 import { Decoratie } from './decoratie.tsx';
@@ -386,7 +387,7 @@ export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
         <div class="melding-modaal" role="dialog" aria-modal="true" data-testid="bekeken-melding">
           <div class="kaart wis-kaart" style={{ alignItems: 'flex-start' }}>
             <p><b>{T.bekeken.tekst(s.bekeken.door)}</b></p>
-            <p style={{ fontSize: '24px' }}>{s.bekeken.tijd} · {T.bekeken.uitleg}</p>
+            <p style={{ fontSize: '24px' }}>{kindTijd(s.bekeken.tijd)} · {T.bekeken.uitleg}</p>
             <button type="button" class="knop prim" data-testid="bekeken-ok" style={{ height: '112px', padding: '0 56px', fontSize: '28px' }} onClick={() => {
               // eerst de server: lukt het niet, dan blijft de melding staan en hoort het kind dat het niet lukte
               zetBekekenFout(false);

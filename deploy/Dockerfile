@@ -2,7 +2,9 @@
 # Waarom: één image voor Thuis en Partner (amd64 en arm64).
 # Bouwen vanuit de hoofdmap van de repo:
 #   docker build -f deploy/Dockerfile -t waarom-server:dev .
-ARG NODE_IMAGE=node:24-slim
+# Basisimage op de index-digest (multi-arch: amd64 en arm64/v8); de tag blijft leesbaar, de digest wint.
+# Bijwerken: docs/release-checklist.md ("Basisimages bijwerken").
+ARG NODE_IMAGE=node:24-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f
 
 # --- 1. Bouwen (webapp en server) ---
 FROM ${NODE_IMAGE} AS bouw

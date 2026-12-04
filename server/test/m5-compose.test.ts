@@ -44,7 +44,7 @@ describe.skipIf(!compose)('M5 docker-compose.yml', () => {
   it('projectnaam waarom, images met waarom-prefix (eigen) of een vaste versie (tailscale)', () => {
     expect(config.name).toBe('waarom');
     expect(server?.image).toMatch(/^waarom-/);
-    expect(tailscale?.image).toMatch(/^tailscale\/tailscale:v\d+\.\d+\.\d+$/);
+    expect(tailscale?.image).toMatch(/^tailscale\/tailscale:v\d+\.\d+\.\d+@sha256:[0-9a-f]{64}$/);
   });
 
   it('server: alleen-lezen, geen rechten, geen eigen poort, achter tailscale, in Tailscale-modus', () => {
