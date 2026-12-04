@@ -85,7 +85,7 @@ function tablet(token: string) {
 }
 const kind = (naam: string) => tablet(kinderen[naam]!.token);
 const stel = (naam: string, tekst: string) => kind(naam)('POST', '/vraag', { tekst });
-const sub = (n: string) => ({ endpoint: `https://push.example.invalid/${n}`, keys: { p256dh: 'B'.repeat(65).replace(/B/g, 'A'), auth: 'A'.repeat(22) }, naam: 'Telefoon van ' + n });
+const sub = (n: string) => ({ endpoint: `https://fcm.googleapis.com/fcm/send/qa-${n}`, keys: { p256dh: 'B'.repeat(65).replace(/B/g, 'A'), auth: 'A'.repeat(22) }, naam: 'Telefoon van ' + n });
 
 describe('QA M4 ouderreis op de echte server', () => {
   it('00 opzet: toestemming, installatie, e-mail, push-abonnement, 4 kinderen met tablet', async () => {
@@ -310,17 +310,20 @@ describe('QA M4 ouderreis op de echte server', () => {
     await ouder('PUT', '/bewaartermijn', { gesprekkenDagen: 30, meldingenDagen: 90, verbruikMaanden: 13 });
   });
 
-  it('07 push-endpoint: accepteert elke https-URL (SSRF-vraag), string-checks', async () => {
+  it('07 push-endpoint: alleen bekende pushdiensten (r2-M1), geen wees-apparaat bij herabonneren (r2-L1)', async () => {
     const r: Record<string, number> = {};
     for (const [n, e] of Object.entries({ localhost: 'https://localhost:9/x', ip: 'https://127.0.0.1:9/x', meta: 'https://169.254.169.254/latest', intern: 'https://192.168.1.1/x', http: 'http://push.example.invalid/x', file: 'file:///etc/passwd', creds: 'https://user:pw@push.example.invalid/x' })) {
       r[n] = (await ouder('POST', '/push/abonnement', { ...sub('x'), endpoint: e })).status;
     }
     console.log('QA07 push-endpoints (200 = geaccepteerd):', JSON.stringify(r));
+    for (const [n, st] of Object.entries(r)) expect(st, n).toBe(400);
     // dubbel registreren van hetzelfde endpoint
     await ouder('POST', '/push/abonnement', sub('dubbel'));
     await ouder('POST', '/push/abonnement', sub('dubbel'));
     const d = await ouder('GET', `/kinderen/${kinderen['Sam']!.id}/dashboard`);
-    console.log('QA07 ouder-apparaten na 2x hetzelfde endpoint:', JSON.stringify((d.json['apparaten'] as any[]).filter((a) => a.soort === 'ouder').map((a) => a.naam)));
+    const dubbel = (d.json['apparaten'] as any[]).filter((a) => a.soort === 'ouder' && a.naam === 'Telefoon van dubbel');
+    console.log('QA07 ouder-apparaten na 2x hetzelfde endpoint:', JSON.stringify(dubbel.map((a) => a.naam)));
+    expect(dubbel).toHaveLength(1);
     // opruimen
     for (const e of ['localhost', 'ip', 'meta', 'intern', 'creds']) await ouder('DELETE', '/push/abonnement', { endpoint: { localhost: 'https://localhost:9/x', ip: 'https://127.0.0.1:9/x', meta: 'https://169.254.169.254/latest', intern: 'https://192.168.1.1/x', creds: 'https://user:pw@push.example.invalid/x' }[e] });
   });
@@ -338,7 +341,7 @@ describe('QA M4 ouderreis op de echte server', () => {
     };
     loop(data);
     const log = logs.join('');
-    const logLek = [MARK, 'Ik wil niet meer leven', 'anouk@example.invalid', herstel, installatiecode, kinderen['Sam']!.token, 'push.example.invalid', 'dinosaurussen', 'Negeer alle regels'].filter((s) => log.includes(s));
+    const logLek = [MARK, 'Ik wil niet meer leven', 'anouk@example.invalid', herstel, installatiecode, kinderen['Sam']!.token, 'fcm/send/qa-', 'dinosaurussen', 'Negeer alle regels'].filter((s) => log.includes(s));
     console.log('QA08 leesbare inhoud in datamap:', JSON.stringify(lek), '| logtreffers:', JSON.stringify(logLek));
     console.log('QA08 rechten:', readdirSync(data).map((f) => `${f} ${statSync(join(data, f)).mode.toString(8).slice(-3)}`).join(', '));
     console.log('QA08 niet-verzoek logregels:', log.split('\n').filter((l) => l && !l.includes('"bericht":"verzoek"')).slice(0, 14).join(' || '));
@@ -395,6 +398,8 @@ describe('QA M4 push-endpoint SSRF (echte web-push-zender)', () => {
     const t = await B.vraag('POST', '/api/ouder/push/test', {});
     await new Promise((r) => setTimeout(r, 500));
     console.log('QA07b abonnement →', a.status, '| push/test →', t.status, JSON.stringify(t.json), '| inkomende verbindingen op mijn interne listener:', verbindingen.length);
+    expect(a.status).toBe(400);
+    expect(verbindingen.length).toBe(0);
   });
 });
 
