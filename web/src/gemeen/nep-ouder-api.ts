@@ -37,9 +37,11 @@ export interface NepOuderOpties {
   authFout: boolean;
   /** toestemming geven wordt door de server geweigerd */
   toestemmingFout: boolean;
+  /** de hoge melding is nergens bezorgd (geen push, geen e-mail) */
+  nietVerstuurd: boolean;
 }
 
-export const STANDAARD_NEP_OUDER: NepOuderOpties = { gezin: 'bestaand', melding: 'normaal', ai: 'actief', rol: 'beheerder', pauzeMs: 60, limiet: 'normaal', sessie: 'ingelogd', push: 'aan', pushWeigert: false, authFout: false, toestemmingFout: false };
+export const STANDAARD_NEP_OUDER: NepOuderOpties = { gezin: 'bestaand', melding: 'normaal', ai: 'actief', rol: 'beheerder', pauzeMs: 60, limiet: 'normaal', sessie: 'ingelogd', push: 'aan', pushWeigert: false, authFout: false, toestemmingFout: false, nietVerstuurd: false };
 
 const ONDERWERPEN: Onderwerp[] = ['dood', 'seks-en-lichaam', 'oorlog-en-geweld', 'geloof', 'enge-dingen', 'nieuws'];
 
@@ -111,6 +113,7 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
             tijd: 'gisteren 16:42',
             ernst: 'hoog',
             titel: o.melding === 'generiek' ? null : 'pesten op school',
+            ...(o.nietVerstuurd ? { nietVerstuurd: true } : {}),
           },
         ]
       : [],
@@ -192,6 +195,7 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
       uitleg: generiek ? null : 'Waarom gaf rustige tips en zei dat een grote mens kan helpen. Er was geen direct gevaar.',
       tip: generiek ? null : 'Kies een rustig moment, bijvoorbeeld in de auto of bij het eten. Begin open: “Hoe gaat het eigenlijk in de klas?” Luister eerst, los nog niets op.',
       beoordeeld: beoordeeld.get(id) ?? null,
+      ...(m.nietVerstuurd ? { nietVerstuurd: true } : {}),
     };
   };
 

@@ -5,6 +5,9 @@ import type { MeldingenStatus, OuderApi } from '../gemeen/ouder-api.ts';
 // Pushmeldingen: eerst de uitleg, daarna pas het browserverzoek (BOUWPLAN §7). Zegt de ouder "niet toestaan", dan
 // vraagt de browser (iOS) het niet opnieuw: dan blijft er een oranje regel met wat te doen.
 
+/** Een hoge melding die nergens aankwam: de ouder moet weten dat er iets ligt en wat te doen. */
+export const NIET_VERSTUURD = 'Deze melding kon niet worden verstuurd: zet meldingen of e-mail aan.';
+
 export function uitlegBij(status: Exclude<MeldingenStatus, 'aan'>): string {
   switch (status) {
     case 'geweigerd':
@@ -49,12 +52,13 @@ export function PushUitleg(p: { api: OuderApi; apparaatNaam: string; onKlaar: ()
 }
 
 /** Oranje regel boven het dashboard als de meldingen op dit apparaat niet werken. */
-export function MeldingenRegel(p: { api: OuderApi; ververs: number; onAanzetten: () => void }): JSX.Element | null {
+export function MeldingenRegel(p: { api: OuderApi; ververs: number; rol: string; onAanzetten: () => void }): JSX.Element | null {
   const [status, zetStatus] = useState<MeldingenStatus>('aan');
   useEffect(() => {
     void p.api.meldingenStatus().then(zetStatus, () => undefined);
   }, [p.api, p.ververs]);
-  if (status === 'aan') return null;
+  // een verzorger krijgt nooit meldingen of e-mail: de regel en de uitleg zijn dan onzin
+  if (status === 'aan' || p.rol === 'verzorger') return null;
   return (
     <div class="waarsch" role="status" data-testid="meldingen-regel" data-status={status} style={{ margin: '8px 16px' }}>
       {uitlegBij(status)}
