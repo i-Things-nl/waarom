@@ -1,6 +1,7 @@
 import type { ComponentChildren, JSX } from 'preact';
 import { NIET_VERSTUURD } from './meldingen.tsx';
 import { useEffect, useState } from 'preact/hooks';
+import { KoppelBlok } from './koppelblok.tsx';
 import type { Dashboard as DashboardData, Gezin, KindKort, OuderApi } from '../gemeen/ouder-api.ts';
 import { isLeeftijd, kindZietInzage, leeftijdTekst, tijdTekst } from '../gemeen/ouder-regels.ts';
 
@@ -52,11 +53,13 @@ export function Dashboard(p: {
   const [d, zetD] = useState<DashboardData | null>(null);
   const [intrekken, zetIntrekken] = useState<string | null>(null);
   const [sleutelIntrekken, zetSleutel] = useState(false);
+  const [koppelen, zetKoppelen] = useState(false);
   const { api, kind } = p;
 
   const laad = () => void api.dashboard(kind.id).then(zetD);
   useEffect(() => {
     zetD(null);
+    zetKoppelen(false);
     laad();
   }, [kind.id]);
 
@@ -236,7 +239,14 @@ export function Dashboard(p: {
                   {a.soort === 'ouder' && a.meldingenWerken === false && <a href="#oplossen" style={{ fontSize: '14px' }} onClick={(e) => e.preventDefault()}>Oplossen</a>}
                 </div>
               ))}
-              <a class="knop blauw" style={{ alignSelf: 'flex-start', textDecoration: 'none' }} href="#koppelen" data-testid="tablet-koppelen" onClick={(e) => e.preventDefault()}>Tablet koppelen (QR)</a>
+              {koppelen ? (
+                <>
+                  <KoppelBlok api={api} kindId={kind.id} naam={kind.bijnaam} onGekoppeld={() => laad()} />
+                  <button type="button" class="knop" style={{ alignSelf: 'flex-start' }} data-testid="tablet-koppelen-klaar" onClick={() => zetKoppelen(false)}>Sluiten</button>
+                </>
+              ) : (
+                <button type="button" class="knop blauw" style={{ alignSelf: 'flex-start' }} data-testid="tablet-koppelen" onClick={() => zetKoppelen(true)}>Tablet koppelen (QR)</button>
+              )}
             </Kaart>
 
             <Kaart titel="Wijzigingen" testid="wijzigingen">

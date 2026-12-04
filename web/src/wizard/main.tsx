@@ -29,7 +29,7 @@ if (nr >= 1 || alleen) w.opVeiligAdres = true;
 
 const o: Partial<NepOuderOpties> = { gezin: 'nieuw', ai: 'geen', pauzeMs: 60 };
 if (nr >= 4 || alleen) o.ai = 'actief';
-if (nr >= 6) o.gezin = 'bestaand';
+if (nr >= 5) o.gezin = 'bestaand';
 
 async function metNepApi() {
   // De nep zit alleen in dev en de testbouw (__NEP__, review-r2): de productiebundel heeft hem niet.

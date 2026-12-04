@@ -217,6 +217,15 @@ test('geen horizontaal scrollen op de telefoon', async ({ page }) => {
   expect(breder).toBe(false);
 });
 
+test('dashboard: tablet koppelen toont een code en meldt de gekoppelde tablet', async ({ page }) => {
+  await open(page);
+  await page.getByTestId('tablet-koppelen').click();
+  await expect(page.getByTestId('koppelcode')).toBeVisible();
+  await expect(page.getByTestId('gekoppeld')).toContainText('iPad woonkamer');
+  await page.getByTestId('tablet-koppelen-klaar').click();
+  await expect(page.getByTestId('tablet-koppelen')).toBeVisible();
+});
+
 async function geenOverloop(page: Page, waar: string) {
   const r = await page.evaluate(() => ({ b: document.documentElement.scrollWidth, w: window.innerWidth }));
   expect(r.b, `${waar}: pagina ${r.b}px breed op ${r.w}px`).toBeLessThanOrEqual(r.w);
