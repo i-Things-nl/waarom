@@ -11,6 +11,7 @@
  * Het `GezinId` komt alleen uit de sessie. Een kind- of apparaat-id uit de URL wordt altijd binnen
  * dat gezin opgezocht; van een ander gezin is het "niet gevonden".
  */
+import { herstelkaartBevestigd, toonHerstelkaart } from '../thuis/herstelkaart.js';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import type { Bezorger } from '../meldingen/bezorging.js';
 import { meldingRoutes } from './ouder-meldingen.js';
@@ -128,9 +129,25 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4 }: OuderAfhankeli
       kinderen: g.kinderen.lijst().map((k) => kindKort(g, k, nu(), { ouderId: c.get('ouder').ouderId, rol: ik?.rol ?? 'verzorger' })),
       ai: aiStatus(g, nu()),
       toestemmingVersie: typeof g.gezinInstellingen.haal()['toestemmingVersie'] === 'string' ? g.gezinInstellingen.haal()['toestemmingVersie'] : null,
+      // M5: de wizard wacht in stap 3 tot de ouder zijn herstelkaart heeft bewaard.
+      herstelkaartBevestigd: herstelkaartBevestigd(g, c.get('ouder').ouderId),
       // Zorgmeldingen bovenaan: alleen voor wie inhoud mag zien; zonder inhoud (alleen titel bij niet-generiek).
       meldingen: ik?.rol === 'verzorger' ? [] : openMeldingen(g, nu(), c.get('ouder').ouderId).map((m) => ({ id: m.id, kindId: m.kindId, kindBijnaam: namen.get(m.kindId) ?? '', tijd: m.tijd, ernst: m.ernst, titel: null, nietVerstuurd: m.ernst === 'hoog' && m.bezorging === 'geen' })),
     });
+  });
+
+  // M5: de herstelkaart van deze ouder, zolang hij niet is bevestigd (daarna is de code weg).
+  app.get('/herstelkaart', (c) => {
+    const g = gezin(c);
+    const k = m4 ? toonHerstelkaart(g, c.get('ouder').ouderId, m4.serversleutel) : null;
+    if (!k) return c.json({ fout: 'Er is geen herstelkaart om te tonen.' }, 404);
+    return c.json({ sleutel: k.sleutel, gezinsnaam: g.gezin.naam, datum: new Date(k.datum).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric', timeZone: tijdzone }) });
+  });
+
+  app.post('/herstelkaart/bevestig', (c) => {
+    const g = gezin(c);
+    g.herstelkaarten?.bevestig(c.get('ouder').ouderId);
+    return c.body(null, 204);
   });
 
   app.post('/kinderen', inhoud, async (c) => {

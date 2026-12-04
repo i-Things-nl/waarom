@@ -49,6 +49,14 @@ export interface Config {
   readonly tijdslimieten: Tijdslimieten & { readonly totaalMs: number };
   /** Pushdiensten waarheen de server mag POSTen (host-suffix; review-r2 M1). */
   readonly pushDiensten: readonly string[];
+  /**
+   * Thuis met Tailscale (M5, docker-compose.yml): de LocalAPI-socket van de tailscale-container en de
+   * map waarin de server het serve-bestand schrijft. Aan = de installatiewizard maakt het veilige adres,
+   * en de server bedient het LAN alleen tijdens de installatie.
+   */
+  readonly tailscale: { readonly socket: string; readonly serveMap: string } | undefined;
+  /** Thuis: de mappen die de compose-file als back-upmap mount (de wizard kiest alleen hieruit). */
+  readonly backupPaden: readonly string[];
 }
 
 export class ConfigFout extends Error {
@@ -173,9 +181,27 @@ export function leesConfig(env: Omgeving): Config {
   const pushDiensten = dienstenTekst ? dienstenTekst.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean) : [...STANDAARD_PUSH_DIENSTEN];
   for (const d of pushDiensten) if (!isDienstnaam(d)) fouten.push(`WAAROM_PUSH_DIENSTEN: "${d}" is geen hostnaam (bijv. fcm.googleapis.com).`);
 
+  // M5: Tailscale-modus (alleen Thuis). Beide of geen van beide; achter tailscaled is 127.0.0.1 de proxy.
+  const tsSocket = leesTekst(env, 'WAAROM_TAILSCALE_SOCKET');
+  const tsServe = leesTekst(env, 'WAAROM_TAILSCALE_SERVE_MAP');
+  let tailscale: Config['tailscale'];
+  if (tsSocket || tsServe) {
+    if (!tsSocket || !tsServe) fouten.push('WAAROM_TAILSCALE_SOCKET en WAAROM_TAILSCALE_SERVE_MAP horen samen.');
+    else if (modus !== 'thuis') fouten.push('Tailscale (WAAROM_TAILSCALE_SOCKET) is er alleen voor Thuis.');
+    else if (leesTekst(env, 'WAAROM_ORIGIN')) fouten.push('Met Tailscale bepaalt de wizard het adres: laat WAAROM_ORIGIN leeg.');
+    else {
+      tailscale = { socket: tsSocket, serveMap: tsServe };
+      if (!leesTekst(env, 'WAAROM_VERTROUWDE_PROXIES')) vertrouwdeProxies.push('127.0.0.1', '::1', '::ffff:127.0.0.1');
+      else if (!vertrouwdeProxies.includes('127.0.0.1')) fouten.push('Met Tailscale moet WAAROM_VERTROUWDE_PROXIES 127.0.0.1 bevatten (tailscaled draait in hetzelfde netwerk).');
+    }
+  }
+
+  const backupPaden = (leesTekst(env, 'WAAROM_BACKUP_PADEN') ?? '/backup').split(',').map((x) => x.trim()).filter(Boolean);
+  for (const b of backupPaden) if (!b.startsWith('/') || b.includes('..')) fouten.push(`WAAROM_BACKUP_PADEN: "${b}" moet een absoluut pad zijn.`);
+
   if (fouten.length > 0 || modus === undefined) {
     throw new ConfigFout(`Waarom start niet: de configuratie klopt niet.\n- ${fouten.join('\n- ')}`);
   }
 
-  return { modus, dataMap, poort, host, webMap, logNiveau, origin, tijdzone, vertrouwdeProxies, piperMap, nepAi, smtpUrl, mailVan, pushContact, pushDiensten, tijdslimieten };
+  return { modus, dataMap, poort, host, webMap, logNiveau, origin, tijdzone, vertrouwdeProxies, piperMap, nepAi, smtpUrl, mailVan, pushContact, pushDiensten, tijdslimieten, tailscale, backupPaden };
 }

@@ -36,6 +36,8 @@ export interface TaakAfhankelijkheden {
   readonly bezorger: Bezorger;
   /** Tegoedcontrole van de AI-koppeling: true = bijna op. Undefined = onbekend (niets doen). */
   readonly tegoedLaag?: (gezinId: GezinId) => Promise<boolean | undefined>;
+  /** Thuis (M5): de dagelijkse back-up; kijkt zelf of het tijd is. */
+  readonly backup?: () => void;
 }
 
 export interface NachtUitkomst {
@@ -98,6 +100,7 @@ export function planTaken(a: TaakAfhankelijkheden, intervalMs = 10 * 60_000): { 
     bezig = true;
     try {
       const m = lokaalMoment(a.nu(), a.tijdzone);
+      a.backup?.();
       if (m.tijd >= '03:00' && gedaan.nacht !== m.dag) {
         gedaan.nacht = m.dag;
         await nachtTaak(a);

@@ -8,18 +8,23 @@
  * - Het onversleutelde tussenbestand staat alleen kort in de datamap (0600) en wordt daarna gewist.
  * - Alleen paden die de compose-file mount (`kiesbarePaden`), nooit een vrij pad.
  *
- * Bestandsvorm: "WAAROMBK" (8 bytes) | versie (1) | kluis-blob (versie | iv | tag | data).
+ * Bestandsvorm v2: "WAAROMBK" (8) | versie 2 (1) | aantal wikkels (1) | per wikkel: zout (16) |
+ * lengte (2, big-endian) | wikkel | kluis-blob (versie | iv | tag | data). Een wikkel is de serversleutel,
+ * ingepakt met een sleutel uit de herstelcode van een ouder (thuis/herstelkaart.ts): zo opent de
+ * herstelkaart de back-up op een nieuwe computer, en is een losse back-up zonder kaart niet te openen.
+ * v1 (zonder wikkels, M5-tussenstand) blijft leesbaar met de serversleutel.
  */
 import { hkdfSync, randomBytes } from 'node:crypto';
 import { closeSync, existsSync, fsyncSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statfsSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { KluisFout, ontsleutel, versleutel } from '../kluis.js';
+import { openWikkel, type Wikkel } from '../thuis/herstelkaart.js';
 import { gezinssleutelBlobLeesbaar } from '../opslag/gezinssleutel.js';
 import type { Opslag } from '../opslag/types.js';
 
 const MAGIE = Buffer.from('WAAROMBK', 'ascii');
-const VERSIE = 1;
+const VERSIE = 2;
 const CONTEXT = 'waarom-backup-v1';
 const EXTENSIE = '.waarom-backup';
 /** Minder vrije ruimte dan dit: "te-vol" (ook als de database nog klein is). */
@@ -98,7 +103,7 @@ function foutVan(e: unknown): BackupFout {
 }
 
 /** Eén back-up nu. Gooit nooit: de uitkomst zegt wat er misging. */
-export function maakBackup(a: { opslag: Opslag; dataMap: string; pad: string; serversleutel: Uint8Array; bewaar: number; nu: Date }): BackupRun {
+export function maakBackup(a: { opslag: Opslag; dataMap: string; pad: string; serversleutel: Uint8Array; bewaar: number; nu: Date; wikkels?: readonly Wikkel[] }): BackupRun {
   const tijdstip = a.nu.toISOString();
   const tussen = join(a.dataMap, `.backup-${randomBytes(6).toString('hex')}.db`);
   try {
@@ -116,8 +121,7 @@ export function maakBackup(a: { opslag: Opslag; dataMap: string; pad: string; se
     // Atomair: eerst een tijdelijk bestand, fsync, dan hernoemen (nooit een halve back-up).
     const fd = openSync(`${doel}.tmp`, 'w', 0o600);
     try {
-      writeSync(fd, MAGIE);
-      writeSync(fd, Buffer.from([VERSIE]));
+      writeSync(fd, kop(a.wikkels ?? []));
       writeSync(fd, blob);
       fsyncSync(fd);
     } finally {
@@ -131,6 +135,50 @@ export function maakBackup(a: { opslag: Opslag; dataMap: string; pad: string; se
   } finally {
     rmSync(tussen, { force: true });
   }
+}
+
+function kop(wikkels: readonly Wikkel[]): Buffer {
+  const delen: Buffer[] = [MAGIE, Buffer.from([VERSIE, Math.min(wikkels.length, 255)])];
+  for (const w of wikkels.slice(0, 255)) {
+    const lengte = Buffer.alloc(2);
+    lengte.writeUInt16BE(w.wikkel.length);
+    delen.push(Buffer.from(w.zout), lengte, Buffer.from(w.wikkel));
+  }
+  return Buffer.concat(delen);
+}
+
+/** Kop en versleutelde database uit elkaar; gooit 'beschadigd' bij een onbekende vorm. */
+function leesBestand(bestand: Uint8Array): { wikkels: Wikkel[]; blob: Buffer } {
+  const b = Buffer.from(bestand);
+  if (b.length < 10 || !b.subarray(0, 8).equals(MAGIE)) throw new Error('beschadigd');
+  if (b[8] === 1) return { wikkels: [], blob: b.subarray(9) };
+  if (b[8] !== 2) throw new Error('beschadigd');
+  const aantal = b[9] ?? 0;
+  let i = 10;
+  const wikkels: Wikkel[] = [];
+  for (let n = 0; n < aantal; n++) {
+    if (i + 18 > b.length) throw new Error('beschadigd');
+    const zout = b.subarray(i, i + 16);
+    const lengte = b.readUInt16BE(i + 16);
+    i += 18;
+    if (i + lengte > b.length) throw new Error('beschadigd');
+    wikkels.push({ zout, wikkel: b.subarray(i, i + lengte) });
+    i += lengte;
+  }
+  return { wikkels, blob: b.subarray(i) };
+}
+
+/** De serversleutel uit een back-up met de herstelcode van een ouder, of null als die niet past. */
+export function serversleutelMetHerstelcode(bestand: Uint8Array, herstelcode: string): Uint8Array | null {
+  for (const w of leesBestand(bestand).wikkels) {
+    const s = openWikkel(herstelcode, w);
+    if (s) return s;
+  }
+  return null;
+}
+
+export function lijstBackups(pad: string): string[] {
+  return backups(pad);
 }
 
 function backups(pad: string): string[] {
@@ -147,9 +195,7 @@ function ruimOp(pad: string, bewaar: number): void {
 
 /** Ontsleutelt een back-upbestand naar de databasebytes. Gooit KluisFout bij een verkeerde sleutel. */
 export function ontsleutelBackup(bestand: Uint8Array, serversleutel: Uint8Array): Buffer {
-  const b = Buffer.from(bestand);
-  if (b.length < 10 || !b.subarray(0, 8).equals(MAGIE) || b[8] !== VERSIE) throw new Error('beschadigd');
-  return ontsleutel(backupSleutel(serversleutel), b.subarray(9), CONTEXT);
+  return ontsleutel(backupSleutel(serversleutel), leesBestand(bestand).blob, CONTEXT);
 }
 
 /** Leest de nieuwste back-up terug in een tijdelijke map, zonder iets te overschrijven. */

@@ -124,7 +124,7 @@ describe('installatie en passkeys', () => {
     const fout = await browser(env).vraag('POST', '/api/installatie/start', { installatiecode: 'fout', gezinsnaam: 'X', naam: 'Y' });
     expect(fout.status).toBe(403);
     const { b, herstelcode, cookieKop } = await installeer(env);
-    expect(herstelcode).toMatch(/^[0-9A-Z]{4}(-[0-9A-Z]{4}){4}$/);
+    expect(herstelcode).toMatch(/^[0-9A-Z]{4}(-[0-9A-Z]{4}){7}$/);
     expect(cookieKop).toMatch(/HttpOnly/i);
     expect(cookieKop).toMatch(/SameSite=Strict/i);
     expect((await b.vraag('GET', '/api/auth/ik')).json).toMatchObject({ naam: 'Ouder A', rol: 'beheerder', sessie: 'volledig' });
@@ -163,7 +163,7 @@ describe('installatie en passkeys', () => {
     const nieuw = new NepAuthenticator(ORIGIN);
     const start = await b.vraag('POST', '/api/auth/passkey/start', {});
     const klaar = await b.vraag('POST', '/api/auth/passkey/voltooi', { uitdagingId: start.json['uitdagingId'], antwoord: nieuw.registreer(start.json['opties'] as never) });
-    expect(klaar.json['herstelcode']).toMatch(/^[0-9A-Z-]{24}$/);
+    expect(klaar.json['herstelcode']).toMatch(/^[0-9A-Z-]{39}$/);
     expect(klaar.json['herstelcode']).not.toBe(herstelcode);
     expect((await b.vraag('GET', '/api/ouder/gezin')).status).toBe(200);
     expect((await login(env, nieuw)).status).toBe(200);

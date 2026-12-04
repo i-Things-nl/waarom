@@ -557,6 +557,70 @@ waarom en het alternatief. Open vragen voor de persoon staan onderaan onder **Vo
 - **e2e-haken** (alleen met `WAAROM_NEP_AI=1`, dat in productie weigert): push en e-mail naar een
   bestand, en een nep-OpenRouter voor de code-wissel.
 
+## M5 Installatie Thuis (4 december 2026, branch `m5-thuis`)
+
+### Tailscale als sidecar, en waarom de server niets als root doet
+- `docker-compose.yml` draait twee containers: `tailscale` (tailscaled, userspace, eigen volume
+  voor de staat) en `server`, die het netwerk van `tailscale` deelt (`network_mode: service:tailscale`).
+  tailscaled bereikt de server dus op 127.0.0.1:8080.
+- De server **leest** de stand via de LocalAPI-socket (gedeeld volume, alleen lezen: `status`) en
+  **schrijft** Funnel aan via het serve-bestand van containerboot (`TS_SERVE_CONFIG`, gedeelde map).
+  Schrijven via de LocalAPI zou root vragen; de server blijft `node`, `cap_drop: ALL`, `read_only`.
+- `serve.json` wordt atomair geschreven (tijdelijk bestand + rename): een half bestand laat
+  containerboot stoppen. `${TS_CERT_DOMAIN}` vult containerboot zelf in.
+- `WAAROM_VERTROUWDE_PROXIES` is in deze modus standaard `127.0.0.1, ::1`; een eigen waarde zonder
+  127.0.0.1 is een startfout (fail-closed). `WAAROM_ORIGIN` mag dan niet: het adres komt uit de wizard.
+
+### Spanning "alleen 127.0.0.1" tegenover een headless Pi (opdracht M5)
+Gekozen: **het LAN alleen tijdens de installatie, en alleen voor de wizard**. De compose-file
+publiceert poort 8080 op het LAN (anders kan een ouder op een Pi zonder scherm de wizard niet
+openen). De server zelf beslist per verzoek waar het vandaan komt (`thuis/herkomst.ts`):
+- **veilig**: via tailscaled (vertrouwde proxy) met `X-Forwarded-Proto: https` en
+  `X-Forwarded-Host` = het vastgestelde Funnel-adres (tailscaled zet die headers zelf en wist
+  vervalste Tailscale-headers);
+- **lan**: rechtstreeks van een privé- of loopbackadres;
+- **extern**: de rest, altijd geweigerd.
+Tijdens de installatie krijgt het LAN alleen `/`, `/wizard/`, `/assets/` en `/api/wizard/*`.
+Daarna krijgt het LAN alleen een doorverwijzing naar het veilige adres (en `/api/gezondheid` voor
+de healthcheck). Waarom niet "127.0.0.1 na de installatie" in compose: dat kan een container niet
+zelf omzetten, en de ouder zou dan een terminal nodig hebben. De poort zit nu in de server, met tests
+(`m5-wizard.test.ts`, ook met een vervalste Origin vanaf het LAN).
+
+### Het slot vóór de beheerder: de installatiecode
+Zodra Funnel aan staat, staat het ts.net-adres in het openbare certificatenregister; zonder slot
+kan iedereen op internet als eerste beheerder worden. Daarom:
+- De installatiecode is kort en over te tikken (`ABCD-EFGH`, 40 bits; de installatieroutes remmen
+  op 10 per kwartier per client en 100 in totaal). De wizard toont hem **alleen op het LAN**.
+- De beheerder maken (`/api/installatie/start|voltooi|herstelcode`) kan **alleen op het veilige
+  adres**, met die code. Het LAN mag het niet, ook niet met de code (een passkey kan daar toch niet).
+- Wie de code kan zien, zit op het thuisnetwerk. Dat is het slot; het staat zo in de handleiding.
+
+### Het veilige adres wordt de origin
+De proef: de server haalt zichzelf op via `https://<naam>.ts.net/api/wizard/proef` met een eenmalig
+getal in een header, en legt vast hoe dat verzoek binnenkwam (via de vertrouwde proxy, https, de
+juiste host, een echt clientadres in X-Forwarded-For). Pas dan staat het adres vast
+(`installatie.json`) en bouwt de server de app opnieuw met dat adres als origin (WebAuthn, cookies,
+CSRF). Een mislukte proef in de eerste 10 minuten na het aanzetten heet "certificaat-wacht", daarna
+"niet-bereikbaar". Komt de proef wel aan maar niet als veilig, dan is het "niet-bereikbaar" met een
+foutregel in het log over `WAAROM_VERTROUWDE_PROXIES`.
+
+### Herstelkaart en back-up: één kaart opent beide
+- De herstelcode is nu 32 tekens (160 bits, 8 groepen van 4), passend bij de kaart van dev-design.
+  Oude codes van 20 tekens blijven werken (alleen de hash telt).
+- Tot de ouder de kaart bevestigt, staat de code versleuteld in de database (de wizard kan hem na
+  een herlaadbeurt nog tonen); daarna wordt hij gewist.
+- **Back-up** (`backup/backup.ts`, bestandsvorm v2): de database, versleuteld met een subsleutel van
+  de serversleutel, plus per ouder een **wikkel**: de serversleutel, ingepakt met een sleutel uit
+  diens herstelcode (HKDF; de code is 160 bits willekeur). Zo staat de serversleutel niet leesbaar in
+  de back-up (opdracht M5, beslissing M3 r2-L2b), en opent de herstelkaart de back-up op een nieuwe
+  computer. Getest: back-up → lege datamap → terugzetten met de herstelcode → gesprek leesbaar.
+- **Eerlijk, wat het beschermt:** een gestolen USB-stick of NAS-map zonder herstelkaart is niet te
+  lezen. Wie de herstelkaart én de back-up heeft, kan alles lezen. Wie de draaiende computer heeft
+  (met `/data/secret`), ook. Krijgt een ouder een nieuwe herstelcode (na herstellen), dan openen
+  oudere back-ups alleen nog met de oude kaart; nieuwe back-ups met de nieuwe.
+- Alleen paden uit `WAAROM_BACKUP_PADEN` (wat de compose-file mount, standaard `/backup`) zijn te
+  kiezen. Eén keer per dag na het gekozen uur; een mislukte back-up wordt niet dezelfde dag herhaald.
+
 ## Regels voor later (uit de review van M0, 3 december 2026)
 
 Vastgelegd na de security-review (review-r2) en QA van M0. Ze gelden vanaf de genoemde mijlpaal.
@@ -615,5 +679,7 @@ Open beslissingen die de persoon neemt. Tot dan geldt de strengere of standaardk
 | V23 | **Crisis- en hulplijnbeurten ook bij 3–5 verbergen**, ook al zit de ouder er bedoeld naast (besluit orch-lead, review-r1 B1). | verborgen bij alle leeftijden |
 | V24 | **Gesprekken wissen door de ouder** (vraag van dev-design bij 3–5, waar het kind geen wisknop heeft). Nu kan dat alleen via de bewaartermijn of "Alles verwijderen". Een wisknop voor de ouder bouwen? | niet gebouwd; de kindtekst belooft niets |
 | V25 | **"Was dit terecht?" van vóór M4-nawerk** (één oordeel voor het hele gezin) telt niet als oordeel van een ouder. Oude zorgsignalen staan daardoor weer open tot elke ouder ze beoordeelt (r1-M3). | weer open (strenger) |
+| V26 | **Beheerder zonder passkey** (wizard: "Verder met alleen de herstelcode"). De eerste sessie is volledig; bij een volgende login geeft de herstelcode een herstelsessie die alleen een nieuwe passkey mag maken (zoals sinds M2). Op een apparaat zonder passkey kan zo'n beheerder dus niet opnieuw inloggen. Herstelcode als blijvende login toestaan? | niet toegestaan (strenger); de beheerder maakt een passkey op een ander apparaat |
+| V27 | **Terugzetten op nieuwe hardware** gaat nu met een commando (`docs/installatie-thuis.md`), nog niet in de wizard. Een wizardstap "Terugzetten uit een back-up" (UI dev-design + route) bouwen? | commando, gedocumenteerd |
 | V18 | **Herstelcode** alleen in Thuis; in partnermodus herstel via een andere ouder (uitnodiging) of de partner (M7). | zo gebouwd |
 | V14 | **Crisistekst zegt "een volwassene die je vertrouwt"** in plaats van "papa of mama" (ontwerp), omdat bij misbruik een ouder de dader kan zijn. | "een volwassene die je vertrouwt, bijvoorbeeld een juf, een meester of iemand thuis" |

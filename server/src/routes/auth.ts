@@ -19,10 +19,10 @@ import {
 } from '@simplewebauthn/server';
 import { Hono } from 'hono';
 import type { Logger } from '../logger.js';
-import { type GezinId, type Opslag, type OuderId, type Rol } from '../opslag/types.js';
+import { type GezinId, type GezinOpslag, type Opslag, type OuderId, type Rol } from '../opslag/types.js';
 import { csrf, leesJson, leesSessie, startSessie, vereisOuder, wisSessieCookie, type AuthVariabelen } from '../auth/sessie.js';
 import { randomBytes } from 'node:crypto';
-import { hashHerstelcode, hashToken, isTokenVorm, kloptHerstelcode, nieuweHerstelcode } from '../auth/tokens.js';
+import { hashHerstelcode, hashToken, isTokenVorm, kloptHerstelcode, nieuweHerstelcode, normaliseerInstallatiecode } from '../auth/tokens.js';
 import { maakClientAdres, type ClientAdres } from '../auth/client.js';
 import { maakClientRem, maakUitdagingen } from '../auth/uitdagingen.js';
 
@@ -35,6 +35,8 @@ export interface AuthAfhankelijkheden {
   readonly installatiecode?: { hash: () => string | undefined; gebruikt: () => void };
   /** Wie de client is, voor de remmen (standaard: het TCP-adres). */
   readonly clientAdres?: ClientAdres;
+  /** Thuis (M5): na elke nieuwe herstelcode de herstelkaart en de back-upwikkel bewaren. */
+  readonly opHerstelcode?: (g: GezinOpslag, ouderId: OuderId, code: string) => void;
 }
 
 type Registratie =
@@ -53,7 +55,7 @@ function nieuweWebauthnId(): string {
   return randomBytes(16).toString('base64url');
 }
 
-export function authRoutes({ opslag, logger, origin, nu, installatiecode, clientAdres = maakClientAdres() }: AuthAfhankelijkheden): Hono<{ Variables: AuthVariabelen }> {
+export function authRoutes({ opslag, logger, origin, nu, installatiecode, clientAdres = maakClientAdres(), opHerstelcode }: AuthAfhankelijkheden): Hono<{ Variables: AuthVariabelen }> {
   const app = new Hono<{ Variables: AuthVariabelen }>();
   const rpID = new URL(origin).hostname;
   const registraties = maakUitdagingen<Registratie>(() => nu().getTime());
@@ -126,10 +128,35 @@ export function authRoutes({ opslag, logger, origin, nu, installatiecode, client
     const gezinsnaam = naam(body?.['gezinsnaam'], 80);
     const ouderNaam = naam(body?.['naam'], 40);
     const code = body?.['installatiecode'];
-    if (typeof code !== 'string' || hashToken(code.trim()) !== hash) return c.json({ fout: 'Deze installatiecode klopt niet.' }, 403);
+    if (typeof code !== 'string' || code.length > 100 || hashToken(normaliseerInstallatiecode(code)) !== hash) return c.json({ fout: 'Deze installatiecode klopt niet.' }, 403);
     if (!gezinsnaam || !ouderNaam) return c.json({ fout: 'Vul een gezinsnaam en je naam in.' }, 400);
     const webauthnId = nieuweWebauthnId();
     return c.json(await registratieOpties({ webauthnId, naam: ouderNaam }, [], { soort: 'installatie', gezinsnaam, naam: ouderNaam, webauthnId }));
+  });
+
+  // M5 wizard: beheerder zonder passkey (dit apparaat kan geen passkey maken). Zelfde slot als hierboven;
+  // de herstelcode komt op de herstelkaart (GET /api/ouder/herstelkaart), niet in dit antwoord.
+  app.post('/installatie/herstelcode', async (c) => {
+    const hash = installatiecode?.hash();
+    if (!hash || opslag.gezinnen.aantal() > 0) return c.json({ fout: 'Waarom is al ingesteld.' }, 409);
+    if (!installatieRem.probeer(clientAdres(c))) return c.json({ fout: 'Te veel pogingen. Probeer het over een kwartier opnieuw.' }, 429);
+    const body = await leesJson(c);
+    const gezinsnaam = naam(body?.['gezinsnaam'], 80);
+    const ouderNaam = naam(body?.['naam'], 40);
+    const code = body?.['installatiecode'];
+    if (typeof code !== 'string' || code.length > 100 || hashToken(normaliseerInstallatiecode(code)) !== hash) return c.json({ fout: 'Deze installatiecode klopt niet.' }, 403);
+    if (!gezinsnaam || !ouderNaam) return c.json({ fout: 'Vul een gezinsnaam en je naam in.' }, 400);
+    const gezin = opslag.gezinnen.maak(gezinsnaam);
+    const g = opslag.voorGezin(gezin.id);
+    const ouder = g.ouders.voegToe('beheerder', ouderNaam, nieuweWebauthnId());
+    const herstelcode = nieuweHerstelcode();
+    g.ouders.zetHerstelcode(ouder.id, hashHerstelcode(herstelcode));
+    opHerstelcode?.(g, ouder.id, herstelcode);
+    g.wijzigingen.log('Waarom ingesteld (inloggen met de herstelcode)', { ouderId: ouder.id });
+    installatiecode?.gebruikt();
+    startSessie(c, opslag, origin, nu(), { gezinId: gezin.id, ouderId: ouder.id }, 'volledig');
+    logger.info('gezin aangemaakt zonder passkey', {});
+    return c.json({ ok: true });
   });
 
   app.post('/installatie/voltooi', async (c) => {
@@ -145,6 +172,7 @@ export function authRoutes({ opslag, logger, origin, nu, installatiecode, client
     g.ouders.voegPasskeyToe(ouder.id, passkey);
     const herstelcode = nieuweHerstelcode();
     g.ouders.zetHerstelcode(ouder.id, hashHerstelcode(herstelcode));
+    opHerstelcode?.(g, ouder.id, herstelcode);
     g.wijzigingen.log('Waarom ingesteld', { ouderId: ouder.id });
     installatiecode?.gebruikt();
     startSessie(c, opslag, origin, nu(), { gezinId: gezin.id, ouderId: ouder.id }, 'volledig');
@@ -240,6 +268,7 @@ export function authRoutes({ opslag, logger, origin, nu, installatiecode, client
     if (opslag.modus === 'thuis') {
       herstelcode = nieuweHerstelcode();
       g.ouders.zetHerstelcode(ouder.id, hashHerstelcode(herstelcode));
+      opHerstelcode?.(g, ouder.id, herstelcode);
     }
     g.wijzigingen.log(`${ouder.weergavenaam} doet mee als ${u.rol}`, { ouderId: ouder.id });
     startSessie(c, opslag, origin, nu(), { gezinId: u.gezinId, ouderId: ouder.id }, 'volledig');
@@ -281,6 +310,7 @@ export function authRoutes({ opslag, logger, origin, nu, installatiecode, client
       const gelukt = g.ouders.herstelMetPasskey(ouder.ouderId, bewijs.hash, hashHerstelcode(herstelcode), passkey);
       herstelBewijs.delete(ouder.tokenHash);
       if (!gelukt) return c.json({ fout: 'Deze herstelcode is al gebruikt.' }, 409);
+      opHerstelcode?.(g, ouder.ouderId, herstelcode);
     } else {
       g.ouders.voegPasskeyToe(ouder.ouderId, passkey);
     }

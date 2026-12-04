@@ -24,6 +24,11 @@ import { maakBezorger, type Bezorger } from './meldingen/bezorging.js';
 import { kindRoutes, type KindAfhankelijkheden } from './routes/kind.js';
 import { ouderRoutes } from './routes/ouder.js';
 import { maakClientAdres, type ClientAdres } from './auth/client.js';
+import type { GezinOpslag, OuderId } from './opslag/types.js';
+import { wizardRoutes } from './routes/wizard.js';
+import { maakHerkomst, socketAdres, type SocketAdres } from './thuis/herkomst.js';
+import { bewaarHerstelkaart } from './thuis/herstelkaart.js';
+import { leesInstallatie, type Https } from './thuis/installatie.js';
 
 export interface AppAfhankelijkheden {
   readonly config: Pick<Config, 'modus' | 'webMap'> & Partial<Pick<Config, 'origin' | 'tijdzone' | 'vertrouwdeProxies' | 'tijdslimieten' | 'pushDiensten'>>;
@@ -44,6 +49,18 @@ export interface AppAfhankelijkheden {
   /** Bezorging van meldingen (push, e-mail; M4). Zonder: alleen het dashboard. */
   readonly bezorger?: Bezorger;
   readonly installatiecode?: AuthAfhankelijkheden['installatiecode'];
+  /**
+   * Thuis (M5): de installatiewizard. Met `https` (Tailscale, compose) ook de poort: het LAN alleen
+   * tijdens de installatie, daarna alleen het veilige adres.
+   */
+  readonly thuis?: {
+    readonly dataMap: string;
+    readonly https?: Https;
+    readonly installatiecodeTekst?: () => string | undefined;
+    readonly backupPaden: readonly string[];
+    /** Tests: het socketadres zelf bepalen. */
+    readonly socket?: SocketAdres;
+  };
 }
 
 /** Webapps per modus. `/beheer` (partnerbeheer, M7) bestaat alleen in partnermodus. */
@@ -54,7 +71,7 @@ export function webappsVoorModus(modus: Config['modus']): readonly string[] {
   return modus === 'partner' ? ['kind', 'ouder', 'beheer'] : ['kind', 'ouder'];
 }
 
-export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts, ai, installatiecode, clientAdres, serversleutel, stemmen, deadlineMs, bezorger: gegevenBezorger, openRouterFetch, aiSleutel }: AppAfhankelijkheden): Hono {
+export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts, ai, installatiecode, clientAdres, serversleutel, stemmen, deadlineMs, bezorger: gegevenBezorger, openRouterFetch, aiSleutel, thuis }: AppAfhankelijkheden): Hono {
   const client = clientAdres ?? maakClientAdres(config.vertrouwdeProxies ?? []);
   const origin = config.origin ?? 'http://localhost:8080';
   const tijdzone = config.tijdzone ?? 'Europe/Amsterdam';
@@ -107,6 +124,27 @@ export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts
     c.header('Cache-Control', 'no-store');
   });
 
+  // M5: Thuis met Tailscale. Tijdens de installatie bedient de server het LAN alleen voor de wizard;
+  // daarna alleen het veilige adres (het LAN krijgt een doorverwijzing). De gezondheidscheck en de
+  // proef van de wizard zijn altijd open. Zie docs/beslissingen.md, "Installatie Thuis".
+  const socket = thuis?.socket ?? socketAdres;
+  const herkomst = maakHerkomst({ vertrouwd: config.vertrouwdeProxies ?? [], adres: () => thuis?.https?.adres() ?? null, socket });
+  const tsHttps = thuis?.https;
+  if (tsHttps) {
+    app.use('*', async (c, next) => {
+      const pad = c.req.path;
+      if (pad === '/api/gezondheid' || pad === '/api/wizard/proef') return next();
+      const h = herkomst(c);
+      if (h === 'veilig') return next();
+      const klaar = leesInstallatie(thuis.dataMap).klaar;
+      if (h === 'lan' && !klaar && (pad === '/' || pad === '/wizard' || pad.startsWith('/wizard/') || pad.startsWith('/assets/') || pad.startsWith('/api/wizard/'))) return next();
+      const adres = tsHttps.adres();
+      if (h === 'lan' && adres && c.req.method === 'GET' && !pad.startsWith('/api/')) return c.redirect(`${adres}${pad === '/' ? '/ouder/' : pad}`, 302);
+      if (pad.startsWith('/api/')) return c.json({ fout: 'Gebruik het veilige adres van Waarom.' }, 403);
+      return c.text('Open Waarom via het veilige adres (https://…ts.net).', 403);
+    });
+  }
+
   // Review-r2 H1: elke body begrensd, ook chunked zonder Content-Length (de limiet telt de bytes
   // tijdens het lezen). /api/kind/spraak heeft een eigen, grotere limiet voor de opname.
   const teGroot = (c: Context) => c.json({ fout: 'Dit is te groot.' }, 413);
@@ -148,7 +186,37 @@ export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts
     return c.json({ status: 'ok', modus: opslag.modus });
   });
 
-  app.route('/api', authRoutes({ opslag, logger, origin, nu, clientAdres: client, ...(installatiecode ? { installatiecode } : {}) }));
+  app.route(
+    '/api',
+    authRoutes({
+      opslag,
+      logger,
+      origin,
+      nu,
+      clientAdres: client,
+      ...(installatiecode ? { installatiecode } : {}),
+      ...(opslag.modus === 'thuis' ? { opHerstelcode: (g: GezinOpslag, ouderId: OuderId, code: string) => bewaarHerstelkaart(g, ouderId, code, sleutel) } : {}),
+    }),
+  );
+  if (thuis) {
+    app.route(
+      '/api/wizard',
+      wizardRoutes({
+        opslag,
+        logger,
+        origin,
+        nu,
+        dataMap: thuis.dataMap,
+        serversleutel: sleutel,
+        herkomst,
+        backupPaden: thuis.backupPaden,
+        vertrouwdeProxies: config.vertrouwdeProxies ?? [],
+        socket,
+        ...(tsHttps ? { https: tsHttps } : {}),
+        ...(thuis.installatiecodeTekst ? { installatiecode: thuis.installatiecodeTekst } : {}),
+      }),
+    );
+  }
   const p = prompts ?? laadPrompts();
   const pushDiensten = config.pushDiensten ?? STANDAARD_PUSH_DIENSTEN;
   const bezorger = gegevenBezorger ?? maakBezorger({ opslag, logger, origin, nu, pushDiensten });
@@ -166,6 +234,14 @@ export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts
   const webMap = config.webMap;
   if (webMap !== undefined && existsSync(webMap)) {
     const statisch = serveStatic({ root: webMap });
+    if (thuis) {
+      app.get('/wizard', (c) => c.redirect('/wizard/', 301));
+      app.use('/wizard/*', async (c, next) => {
+        if (leesInstallatie(thuis.dataMap).klaar && c.req.query('alleenbackup') !== '1' && !c.req.path.startsWith('/wizard/assets/')) return c.redirect('/ouder/', 302);
+        await next();
+      });
+      app.get('/wizard/*', statisch);
+    }
     for (const naam of apps) {
       app.get(`/${naam}`, (c) => c.redirect(`/${naam}/`, 301));
       app.get(`/${naam}/*`, statisch);
@@ -175,8 +251,9 @@ export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts
     logger.waarschuwing('webapp-map niet gevonden; alleen de API draait', { webMap });
   }
 
-  // Tot de installatiewizard er is (M5) opent de hoofdpagina de ouderomgeving.
-  app.get('/', (c) => c.redirect('/ouder/', 302));
+  // M5: Thuis opent de wizard tot de installatie klaar is; daarna de ouderomgeving. Na het afronden
+  // is de wizard dicht, behalve de back-uppagina (?alleenbackup=1, de API vraagt de beheerder).
+  app.get('/', (c) => c.redirect(thuis && !leesInstallatie(thuis.dataMap).klaar ? '/wizard/' : '/ouder/', 302));
 
   app.notFound((c) => c.text('Niet gevonden.', 404));
 

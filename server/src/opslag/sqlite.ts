@@ -7,6 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import type { Modus } from '../config.js';
 import { maakApparaten, maakKindInstellingen, maakOuders, maakRegels, maakToegang, maakVerbruik, maakWijzigingen } from './gezin-sqlite.js';
 import { maakGesprekken, maakGezinInstellingen, maakKoppelingen, maakMeldingen, maakPush } from './m4-sqlite.js';
+import { maakHerstelkaarten } from './herstelkaart-sqlite.js';
 import { leesMigraties, STANDAARD_MIGRATIEMAP, voerMigratiesUit } from './migraties.js';
 import {
   LEEFTIJDSGROEPEN,
@@ -204,6 +205,7 @@ export function openSqliteOpslag(opties: SqliteOpties): Opslag {
         wijzigingen: maakWijzigingen(db, gezinId, tijd),
         instellingen: maakKindInstellingen(db, gezinId, tijd),
         gesprekken: modus === 'thuis' ? maakGesprekken(db, gezinId, tijd) : undefined,
+        herstelkaarten: modus === 'thuis' ? maakHerstelkaarten(db, gezinId, tijd) : undefined,
         meldingen: maakMeldingen(db, gezinId, tijd),
         gezinInstellingen: maakGezinInstellingen(db, gezinId, tijd),
         koppelingen: maakKoppelingen(db, gezinId, tijd),

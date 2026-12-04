@@ -22,9 +22,12 @@ export function isTokenVorm(waarde: unknown): waarde is string {
 // Crockford base32 zonder I, L, O, U: voorlezen en overtikken zonder verwarring.
 const ALFABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
-/** Herstelcode voor de herstelkaart: 20 tekens (100 bits), in groepjes van 4. */
+/**
+ * Herstelcode voor de herstelkaart: 32 tekens (160 bits), 8 groepjes van 4 (M5: de kaart toont 8
+ * groepen en opent ook de back-up). Oude codes van 20 tekens blijven geldig: alleen de hash telt.
+ */
 export function nieuweHerstelcode(): string {
-  const bytes = randomBytes(20);
+  const bytes = randomBytes(32);
   let code = '';
   for (const b of bytes) code += ALFABET[b & 31];
   return code.match(/.{4}/g)?.join('-') ?? code;
@@ -37,6 +40,23 @@ export function normaliseerHerstelcode(invoer: string): string {
     .replace(/[\s-]/g, '')
     .replace(/[IL]/g, '1')
     .replace(/O/g, '0');
+}
+
+/**
+ * Installatiecode (Thuis): 8 tekens (40 bits), "ABCD-EFGH", om over te tikken van het LAN-scherm naar
+ * het veilige adres. Genoeg tegen raden: de installatieroutes remmen op 10 per kwartier per client en
+ * 100 per kwartier in totaal, en de code vervalt zodra er een beheerder is.
+ */
+export function nieuweInstallatiecode(): string {
+  let code = '';
+  for (const b of randomBytes(8)) code += ALFABET[b & 31];
+  return `${code.slice(0, 4)}-${code.slice(4)}`;
+}
+
+/** Zoals getypt (kleine letters, zonder streepje, spaties) → "ABCD-EFGH"; een oud token blijft zoals het is. */
+export function normaliseerInstallatiecode(invoer: string): string {
+  const schoon = normaliseerHerstelcode(invoer.trim());
+  return /^[0-9A-Z]{8}$/.test(schoon) ? `${schoon.slice(0, 4)}-${schoon.slice(4)}` : invoer.trim();
 }
 
 // Argon2id met de OWASP-minimuminstelling (19 MiB, 2 passes, 1 thread).

@@ -1,3 +1,4 @@
+import type { Herstelkaarten } from './herstelkaart-sqlite.js';
 /**
  * Opslaginterface. Alle code buiten `opslag/` praat alleen hiermee, nooit rechtstreeks met SQL.
  *
@@ -392,6 +393,8 @@ export interface GezinOpslag {
   readonly instellingen: KindInstellingen;
   /** `undefined` in partnermodus: daar bestaat geen gespreksopslag op de server. */
   readonly gesprekken: Gesprekken | undefined;
+  /** Alleen Thuis (M5): de herstelkaart per ouder, met de wikkel voor de back-up. */
+  readonly herstelkaarten: Herstelkaarten | undefined;
   readonly meldingen: Meldingen;
   readonly gezinInstellingen: GezinInstellingenOpslag;
   readonly koppelingen: Koppelingen;

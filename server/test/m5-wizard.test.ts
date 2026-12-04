@@ -1,0 +1,393 @@
+/**
+ * M5: installatiewizard Thuis tegen de echte server. Tailscale is nagebootst (status + de route via
+ * tailscaled: socket 127.0.0.1 en de X-Forwarded-headers die tailscaled zet); de rest is echt.
+ */
+import { createServer } from 'node:http';
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Context } from 'hono';
+import { afterEach, describe, expect, it } from 'vitest';
+import { maakApp } from '../src/app.js';
+import { lijstBackups, serversleutelMetHerstelcode, zetTerug } from '../src/backup/backup.js';
+import { leesConfig } from '../src/config.js';
+import { hashToken } from '../src/auth/tokens.js';
+import { ontsleutelTekst, versleutelTekst } from '../src/kluis.js';
+import { maakLogger } from '../src/logger.js';
+import { openSqliteOpslag } from '../src/opslag/index.js';
+import { gezinssleutel } from '../src/opslag/gezinssleutel.js';
+import { backupTik } from '../src/thuis/backup-taak.js';
+import { isPrive } from '../src/thuis/herkomst.js';
+import { CERTIFICAAT_WACHT_MS, leesInstallatie, maakHttps } from '../src/thuis/installatie.js';
+import { leesStatus, maakTailscale, serveConfig, type Tailscale, type TailscaleStatus } from '../src/thuis/tailscale.js';
+import { NepAuthenticator } from './nep-authenticator.js';
+
+const DNS = 'waarom-test.tail1234.ts.net';
+const ADRES = `https://${DNS}`;
+const CODE = 'K7QM-2ZXB';
+const logger = maakLogger('fout', () => {});
+const mappen: string[] = [];
+const map = () => {
+  const m = mkdtempSync(join(tmpdir(), 'waarom-m5-'));
+  mappen.push(m);
+  return m;
+};
+afterEach(() => {
+  for (const m of mappen.splice(0)) rmSync(m, { recursive: true, force: true });
+});
+
+const DRAAIT: TailscaleStatus = { staat: 'draait', dnsNaam: DNS, httpsToegestaan: true, funnelToegestaan: true };
+
+/** Waar komt een verzoek vandaan: tests zetten x-test-socket (anders: het LAN). */
+const socket = (c: Context) => c.req.header('x-test-socket') ?? '192.168.1.20';
+const LAN = { 'x-test-socket': '192.168.1.20' };
+const VEILIG = { 'x-test-socket': '127.0.0.1', 'x-forwarded-host': DNS, 'x-forwarded-proto': 'https', 'x-forwarded-for': '203.0.113.7', 'tailscale-funnel-request': '?1' };
+const EXTERN = { 'x-test-socket': '203.0.113.9' };
+
+function omgeving(o: { status?: TailscaleStatus; proef?: 'echt' | 'lan' | 'faalt'; klok?: { nu: Date } } = {}) {
+  const dataMap = map();
+  const backupMap = map();
+  const klok = o.klok ?? { nu: new Date('2026-12-04T10:00:00.000Z') };
+  const opslag = openSqliteOpslag({ modus: 'thuis', bestand: join(dataMap, 'waarom.db'), nu: () => klok.nu });
+  const serversleutel = new Uint8Array(32).fill(7);
+  let code: string | undefined = CODE;
+  let status = o.status ?? DRAAIT;
+  let geschreven = false;
+  const tailscale: Tailscale = { status: async () => status, zetFunnel: () => void (geschreven = true), funnelGeschreven: () => geschreven };
+  let origin = 'http://localhost:8080';
+  const env = {
+    dataMap,
+    backupMap,
+    opslag,
+    serversleutel,
+    klok,
+    app: undefined as unknown as ReturnType<typeof maakApp>,
+    zetStatus: (s: TailscaleStatus) => (status = s),
+    origin: () => origin,
+  };
+  const https = maakHttps({
+    tailscale,
+    dataMap,
+    logger,
+    nu: () => klok.nu,
+    // De proef: het verzoek komt binnen zoals tailscaled het doorgeeft (of, bij 'lan', rechtstreeks).
+    haal: async (url, getal) => {
+      if (o.proef === 'faalt') throw new TypeError('fetch failed');
+      const kop = o.proef === 'lan' ? LAN : VEILIG;
+      const r = await env.app.request(new URL(url).pathname, { headers: { ...kop, 'x-waarom-proef': getal } });
+      return r.status === 204;
+    },
+    opAdres: (adres) => {
+      origin = adres;
+      env.app = bouw();
+    },
+  });
+  const bouw = () =>
+    maakApp({
+      config: { modus: 'thuis', webMap: undefined, origin, tijdzone: 'Europe/Amsterdam', vertrouwdeProxies: ['127.0.0.1', '::1'] },
+      logger,
+      opslag,
+      nu: () => klok.nu,
+      serversleutel,
+      installatiecode: { hash: () => (code ? hashToken(code) : undefined), gebruikt: () => (code = undefined) },
+      thuis: { dataMap, https, backupPaden: [backupMap], installatiecodeTekst: () => code, socket },
+    });
+  env.app = bouw();
+  return env;
+}
+type Env = ReturnType<typeof omgeving>;
+
+/** Een browser op het LAN of het veilige adres: Origin hoort bij die plek; cookies worden bewaard. */
+function browser(env: Env, plek: 'lan' | 'veilig' | 'extern') {
+  let cookie = '';
+  const kop = plek === 'lan' ? LAN : plek === 'veilig' ? VEILIG : EXTERN;
+  const origin = plek === 'lan' ? 'http://192.168.1.5:8080' : ADRES;
+  return async (methode: string, pad: string, body?: unknown, extra: Record<string, string> = {}) => {
+    const res = await env.app.request(pad, {
+      method: methode,
+      headers: { host: plek === 'lan' ? '192.168.1.5:8080' : DNS, origin, ...kop, ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...(cookie ? { cookie } : {}), ...extra },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      redirect: 'manual',
+    });
+    const gezet = res.headers.get('set-cookie');
+    if (gezet) cookie = gezet.split(';')[0] ?? '';
+    const tekst = await res.text();
+    let json: Record<string, unknown> = {};
+    try {
+      json = JSON.parse(tekst) as Record<string, unknown>;
+    } catch {
+      /* leeg */
+    }
+    return { status: res.status, json, tekst, locatie: res.headers.get('location') };
+  };
+}
+
+async function totBeheerder(env: Env) {
+  const lan = browser(env, 'lan');
+  expect((await lan('POST', '/api/wizard/https/start', {})).json).toEqual({ status: 'werkt', adres: ADRES });
+  const veilig = browser(env, 'veilig');
+  const r = await veilig('POST', '/api/installatie/herstelcode', { installatiecode: 'k7qm 2zxb', naam: 'Sanne', gezinsnaam: 'Gezin de Vries' });
+  expect(r.status).toBe(200);
+  return veilig;
+}
+
+describe('Tailscale: status lezen', () => {
+  it('NeedsLogin geeft alleen een inlog-URL van Tailscale zelf door', () => {
+    expect(leesStatus({ BackendState: 'NeedsLogin', AuthURL: 'https://login.tailscale.com/a/abc123' })).toEqual({ staat: 'niet-ingelogd', inlogUrl: 'https://login.tailscale.com/a/abc123', httpsToegestaan: false, funnelToegestaan: false });
+    expect(leesStatus({ BackendState: 'NeedsLogin', AuthURL: 'https://kwaadaardig.example/a/abc' }).inlogUrl).toBeUndefined();
+  });
+  it('Running met https en funnel; zonder funnel-recht: niet toegestaan', () => {
+    const s = { BackendState: 'Running', Self: { DNSName: `${DNS}.`, CapMap: { https: null, funnel: null } }, CertDomains: [DNS] };
+    expect(leesStatus(s)).toEqual(DRAAIT);
+    expect(leesStatus({ ...s, Self: { ...s.Self, CapMap: { https: null } } }).funnelToegestaan).toBe(false);
+    expect(leesStatus({ ...s, CertDomains: [] }).httpsToegestaan).toBe(false);
+    expect(leesStatus('onzin').staat).toBe('onbereikbaar');
+  });
+  it('LocalAPI via de Unix-socket, en het serve-bestand atomair met ${TS_CERT_DOMAIN} en Funnel aan', async () => {
+    const m = map();
+    const sock = join(m, 'tailscaled.sock');
+    const koppen: string[] = [];
+    const srv = createServer((req, res) => {
+      koppen.push(String(req.headers['sec-tailscale']));
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ BackendState: 'Running', Self: { DNSName: `${DNS}.`, CapMap: { https: null, funnel: null } }, CertDomains: [DNS] }));
+    });
+    await new Promise<void>((k) => srv.listen(sock, k));
+    try {
+      const ts = maakTailscale({ socket: sock, serveMap: join(m, 'config'), poort: 8080 });
+      expect(await ts.status()).toEqual(DRAAIT);
+      expect(koppen).toEqual(['localapi']);
+      expect(ts.funnelGeschreven()).toBe(false);
+      ts.zetFunnel();
+      expect(ts.funnelGeschreven()).toBe(true);
+      const sc = JSON.parse(readFileSync(join(m, 'config', 'serve.json'), 'utf8')) as Record<string, Record<string, unknown>>;
+      expect(sc['AllowFunnel']).toEqual({ '${TS_CERT_DOMAIN}:443': true });
+      expect(JSON.stringify(sc['Web'])).toContain('http://127.0.0.1:8080');
+      expect(readdirSync(join(m, 'config'))).toEqual(['serve.json']);
+      expect(serveConfig(8080)).toBe(readFileSync(join(m, 'config', 'serve.json'), 'utf8'));
+    } finally {
+      srv.close();
+    }
+    expect((await maakTailscale({ socket: join(m, 'weg.sock'), serveMap: m, poort: 8080 }).status()).staat).toBe('onbereikbaar');
+  });
+});
+
+describe('HTTPS-stap: Funnel aanzetten en de route bewijzen', () => {
+  it('werkt: adres vastgelegd, origin wordt het veilige adres, de proef kwam als veilig binnen', async () => {
+    const env = omgeving();
+    const lan = browser(env, 'lan');
+    expect((await lan('GET', '/api/wizard/stand')).json['https']).toEqual({ status: 'niet-gestart' });
+    const r = await lan('POST', '/api/wizard/https/start', {});
+    expect(r.json).toEqual({ status: 'werkt', adres: ADRES });
+    expect(leesInstallatie(env.dataMap).adres).toBe(ADRES);
+    expect(env.origin()).toBe(ADRES);
+    expect((await lan('GET', '/api/wizard/stand')).json['https']).toEqual({ status: 'werkt', adres: ADRES });
+  });
+
+  it('niet ingelogd → inlog-URL; geen funnel-recht → funnel-niet-toegestaan; container weg → niet-bereikbaar', async () => {
+    const env = omgeving({ status: { staat: 'niet-ingelogd', inlogUrl: 'https://login.tailscale.com/a/x', httpsToegestaan: false, funnelToegestaan: false } });
+    const lan = browser(env, 'lan');
+    expect((await lan('POST', '/api/wizard/https/start', {})).json).toEqual({ status: 'fout', fout: 'tailscale-niet-ingelogd', inlogUrl: 'https://login.tailscale.com/a/x' });
+    env.zetStatus({ ...DRAAIT, funnelToegestaan: false });
+    expect((await lan('POST', '/api/wizard/https/controleer', {})).json).toEqual({ status: 'fout', fout: 'funnel-niet-toegestaan' });
+    env.zetStatus({ staat: 'onbereikbaar', httpsToegestaan: false, funnelToegestaan: false });
+    expect((await lan('POST', '/api/wizard/https/controleer', {})).json).toEqual({ status: 'fout', fout: 'niet-bereikbaar' });
+    expect(leesInstallatie(env.dataMap).adres).toBeNull();
+  });
+
+  it('proef faalt: eerst certificaat-wacht, na 10 minuten niet-bereikbaar', async () => {
+    const env = omgeving({ proef: 'faalt' });
+    const lan = browser(env, 'lan');
+    expect((await lan('POST', '/api/wizard/https/start', {})).json).toEqual({ status: 'fout', fout: 'certificaat-wacht' });
+    env.klok.nu = new Date(env.klok.nu.getTime() + CERTIFICAAT_WACHT_MS + 1000);
+    expect((await lan('POST', '/api/wizard/https/controleer', {})).json).toEqual({ status: 'fout', fout: 'niet-bereikbaar' });
+  });
+
+  it('proef komt niet via de vertrouwde proxy binnen (verkeerde WAAROM_VERTROUWDE_PROXIES) → niet-bereikbaar, geen adres', async () => {
+    const env = omgeving({ proef: 'lan' });
+    expect((await browser(env, 'lan')('POST', '/api/wizard/https/start', {})).json).toEqual({ status: 'fout', fout: 'niet-bereikbaar' });
+    expect(leesInstallatie(env.dataMap).adres).toBeNull();
+  });
+
+  it('de proefroute antwoordt alleen op een verwacht getal', async () => {
+    const env = omgeving();
+    expect((await env.app.request('/api/wizard/proef', { headers: { ...VEILIG, 'x-waarom-proef': 'a'.repeat(32) } })).status).toBe(404);
+  });
+});
+
+describe('Poort en slot: het LAN alleen tijdens de installatie, de beheerder alleen op het veilige adres met de code', () => {
+  it('de installatiecode staat alleen in de stand op het LAN, nooit op het veilige adres of van buiten', async () => {
+    const env = omgeving();
+    const lan = browser(env, 'lan');
+    expect((await lan('GET', '/api/wizard/stand')).json['installatiecode']).toBe(CODE);
+    await lan('POST', '/api/wizard/https/start', {});
+    const veilig = browser(env, 'veilig');
+    const s = await veilig('GET', '/api/wizard/stand');
+    expect(s.json['installatiecode']).toBeUndefined();
+    expect(s.json['opVeiligAdres']).toBe(true);
+    expect((await browser(env, 'extern')('GET', '/api/wizard/stand')).status).toBe(403);
+  });
+
+  it('beheerder maken kan niet vanaf het LAN, ook niet met de code; op het veilige adres alleen met de juiste code', async () => {
+    const env = omgeving();
+    const lan = browser(env, 'lan');
+    await lan('POST', '/api/wizard/https/start', {});
+    expect((await lan('POST', '/api/installatie/herstelcode', { installatiecode: CODE, naam: 'X', gezinsnaam: 'Y' })).status).toBe(403);
+    expect((await lan('POST', '/api/installatie/start', { installatiecode: CODE, naam: 'X', gezinsnaam: 'Y' })).status).toBe(403);
+    // Ook met een vervalste Origin (curl op het LAN): de poort weigert, niet alleen CSRF.
+    expect((await lan('POST', '/api/installatie/herstelcode', { installatiecode: CODE, naam: 'X', gezinsnaam: 'Y' }, { origin: ADRES })).status).toBe(403);
+    expect(env.opslag.gezinnen.aantal()).toBe(0);
+    const veilig = browser(env, 'veilig');
+    expect((await veilig('POST', '/api/installatie/herstelcode', { installatiecode: 'AAAA-AAAA', naam: 'X', gezinsnaam: 'Y' })).status).toBe(403);
+    expect(env.opslag.gezinnen.aantal()).toBe(0);
+    expect((await veilig('POST', '/api/installatie/herstelcode', { installatiecode: 'k7qm2zxb', naam: 'Sanne', gezinsnaam: 'Gezin de Vries' })).status).toBe(200);
+    expect(env.opslag.gezinnen.aantal()).toBe(1);
+    expect((await veilig('GET', '/api/wizard/stand')).json['beheerder']).toBe('herstelcode');
+    // De code is op: een tweede poging maakt niets.
+    expect((await browser(env, 'veilig')('POST', '/api/installatie/herstelcode', { installatiecode: CODE, naam: 'Z', gezinsnaam: 'Z' })).status).toBe(409);
+  });
+
+  it('beheerder met een passkey op het veilige adres (echte WebAuthn-controle, software-passkey)', async () => {
+    const env = omgeving();
+    await browser(env, 'lan')('POST', '/api/wizard/https/start', {});
+    const veilig = browser(env, 'veilig');
+    const start = await veilig('POST', '/api/installatie/start', { installatiecode: CODE, naam: 'Sanne', gezinsnaam: 'Gezin de Vries' });
+    expect(start.status).toBe(200);
+    const sleutel = new NepAuthenticator(ADRES);
+    const klaar = await veilig('POST', '/api/installatie/voltooi', { uitdagingId: start.json['uitdagingId'], antwoord: sleutel.registreer(start.json['opties'] as never) });
+    expect(klaar.status).toBe(200);
+    expect((await veilig('GET', '/api/wizard/stand')).json['beheerder']).toBe('passkey');
+  });
+
+  it('vóór de beheerder: het LAN krijgt geen ouder- of kind-API; CSRF van een andere site wordt geweigerd', async () => {
+    const env = omgeving();
+    const lan = browser(env, 'lan');
+    expect((await lan('GET', '/api/ouder/gezin')).status).toBe(403);
+    expect((await lan('GET', '/api/installatie/status')).status).toBe(403);
+    expect((await lan('POST', '/api/wizard/https/start', {}, { origin: 'http://kwaadaardig.example' })).status).toBe(403);
+    expect((await lan('GET', '/')).locatie).toBe('/wizard/');
+    expect((await lan('GET', '/api/gezondheid')).status).toBe(200);
+  });
+
+  it('na de beheerder: https en back-up alleen voor de beheerder; na afronden is het LAN dicht en / gaat naar /ouder/', async () => {
+    const env = omgeving();
+    const veilig = await totBeheerder(env);
+    const vreemde = browser(env, 'veilig');
+    expect((await vreemde('POST', '/api/wizard/https/start', {})).status).toBe(401);
+    expect((await vreemde('GET', '/api/wizard/backup')).status).toBe(401);
+    expect((await vreemde('POST', '/api/wizard/rondaf', {})).status).toBe(401);
+    expect((await veilig('POST', '/api/wizard/rondaf', {})).status).toBe(204);
+    expect(leesInstallatie(env.dataMap).klaar).toBe(true);
+    const lan = browser(env, 'lan');
+    expect((await lan('GET', '/api/wizard/stand')).status).toBe(403);
+    expect((await lan('GET', '/')).locatie).toBe(`${ADRES}/ouder/`);
+    expect((await lan('GET', '/api/gezondheid')).status).toBe(200);
+    expect((await veilig('GET', '/')).locatie).toBe('/ouder/');
+    expect((await veilig('GET', '/api/wizard/stand')).json['klaar']).toBe(true);
+  });
+});
+
+describe('Herstelkaart', () => {
+  it('8 groepen, één keer tonen tot hij is bevestigd; /gezin zegt of hij bevestigd is', async () => {
+    const env = omgeving();
+    const veilig = await totBeheerder(env);
+    expect((await veilig('GET', '/api/ouder/gezin')).json['herstelkaartBevestigd']).toBe(false);
+    const k = await veilig('GET', '/api/ouder/herstelkaart');
+    expect(k.status).toBe(200);
+    const sleutel = k.json['sleutel'] as string[];
+    expect(sleutel).toHaveLength(8);
+    for (const g of sleutel) expect(g).toMatch(/^[0-9A-Z]{4}$/);
+    expect(k.json['gezinsnaam']).toBe('Gezin de Vries');
+    expect((await veilig('POST', '/api/ouder/herstelkaart/bevestig', {})).status).toBe(204);
+    expect((await veilig('GET', '/api/ouder/gezin')).json['herstelkaartBevestigd']).toBe(true);
+    expect((await veilig('GET', '/api/ouder/herstelkaart')).status).toBe(404);
+  });
+});
+
+describe('Back-up: dagelijks, versleuteld, en terugzetten met de herstelkaart', () => {
+  async function metGesprek(env: Env) {
+    const veilig = await totBeheerder(env);
+    const code = ((await veilig('GET', '/api/ouder/herstelkaart')).json['sleutel'] as string[]).join('-');
+    const gezinId = env.opslag.gezinnen.enige()!;
+    const g = env.opslag.voorGezin(gezinId);
+    const kind = g.kinderen.voegToe({ bijnaam: 'Noor', leeftijdsgroep: '6-9' } as never);
+    const gs = g.gesprekken!;
+    const gesprek = { id: gs.start(kind.id) };
+    const sleutel = gezinssleutel(g, env.serversleutel)!;
+    gs.voegToe(gesprek.id, 'kind', versleutelTekst(sleutel, 'Waarom is de lucht blauw?', `${gezinId}|${gesprek.id}|kind`));
+    return { veilig, code, gezinId, gesprekId: gesprek.id };
+  }
+
+  it('back-up → lege datamap → terugzetten met de herstelcode → het gesprek is leesbaar', async () => {
+    const env = omgeving();
+    const { veilig, code, gezinId, gesprekId } = await metGesprek(env);
+    expect((await veilig('PUT', '/api/wizard/backup', { pad: env.backupMap, uur: '03:00', bewaar: 7 })).json).toEqual({ ok: true });
+    const nu = await veilig('POST', '/api/wizard/backup/nu', {});
+    expect(nu.json['ok']).toBe(true);
+    const test = await veilig('POST', '/api/wizard/backup/test', {});
+    expect(test.json).toMatchObject({ ok: true, kinderen: 1, gesprekken: 1 });
+
+    const [bestand] = lijstBackups(env.backupMap);
+    const bytes = readFileSync(join(env.backupMap, bestand!));
+    // De serversleutel staat niet leesbaar in de back-up.
+    expect(bytes.includes(Buffer.from(env.serversleutel))).toBe(false);
+    expect(serversleutelMetHerstelcode(bytes, 'AAAA-AAAA-AAAA-AAAA-AAAA-AAAA-AAAA-AAAA')).toBeNull();
+    const sleutel = serversleutelMetHerstelcode(bytes, code.toLowerCase().replace(/-/g, ' '));
+    expect(sleutel && Buffer.from(sleutel).equals(Buffer.from(env.serversleutel))).toBe(true);
+
+    const nieuw = map();
+    zetTerug({ bestand: join(env.backupMap, bestand!), dataMap: nieuw, serversleutel: sleutel! });
+    const terug = openSqliteOpslag({ modus: 'thuis', bestand: join(nieuw, 'waarom.db') });
+    try {
+      const secret = new Uint8Array(readFileSync(join(nieuw, 'secret')));
+      const g = terug.voorGezin(gezinId);
+      const gs = gezinssleutel(g, secret, false)!;
+      const [b] = g.gesprekken!.berichten(gesprekId);
+      expect(ontsleutelTekst(gs, b!.inhoud, `${gezinId}|${gesprekId}|kind`)).toBe('Waarom is de lucht blauw?');
+    } finally {
+      terug.sluit();
+    }
+  });
+
+  it('alleen kiesbare paden; een ander pad wordt geweigerd', async () => {
+    const env = omgeving();
+    const veilig = await totBeheerder(env);
+    expect((await veilig('PUT', '/api/wizard/backup', { pad: '/etc', uur: '03:00', bewaar: 7 })).json).toEqual({ ok: false, fout: 'bestaat-niet' });
+    expect((await veilig('POST', '/api/wizard/backup/pad', { pad: '/' })).json).toEqual({ ok: false, fout: 'bestaat-niet' });
+    expect(((await veilig('GET', '/api/wizard/backup')).json['kiesbarePaden'] as string[])).toEqual([env.backupMap]);
+  });
+
+  it('de dagelijkse taak: na het tijdstip één keer per dag, niet ervoor', async () => {
+    const klok = { nu: new Date('2026-12-04T01:30:00.000Z') }; // 02:30 in Amsterdam
+    const env = omgeving({ klok });
+    const veilig = await totBeheerder(env);
+    await veilig('PUT', '/api/wizard/backup', { pad: env.backupMap, uur: '03:00', bewaar: 2 });
+    const tik = () => backupTik({ opslag: env.opslag, dataMap: env.dataMap, serversleutel: env.serversleutel, nu: () => klok.nu, tijdzone: 'Europe/Amsterdam', logger });
+    expect(tik()).toBe(false);
+    klok.nu = new Date('2026-12-04T02:10:00.000Z');
+    expect(tik()).toBe(true);
+    expect(tik()).toBe(false);
+    for (const dag of ['05', '06', '07']) {
+      klok.nu = new Date(`2026-12-${dag}T02:10:00.000Z`);
+      expect(tik()).toBe(true);
+    }
+    expect(lijstBackups(env.backupMap)).toHaveLength(2);
+  });
+});
+
+describe('Config en herkomst', () => {
+  it('Tailscale-modus: 127.0.0.1 is standaard de vertrouwde proxy; WAAROM_ORIGIN mag dan niet', () => {
+    const basis = { WAAROM_MODUS: 'thuis', WAAROM_DATA_MAP: '/data', WAAROM_TAILSCALE_SOCKET: '/var/run/tailscale/tailscaled.sock', WAAROM_TAILSCALE_SERVE_MAP: '/tailscale-config' };
+    const c = leesConfig(basis);
+    expect(c.tailscale).toEqual({ socket: '/var/run/tailscale/tailscaled.sock', serveMap: '/tailscale-config' });
+    expect(c.vertrouwdeProxies).toContain('127.0.0.1');
+    expect(() => leesConfig({ ...basis, WAAROM_ORIGIN: 'https://x.example' })).toThrow(/WAAROM_ORIGIN/);
+    expect(() => leesConfig({ ...basis, WAAROM_VERTROUWDE_PROXIES: '10.0.0.1' })).toThrow(/127\.0\.0\.1/);
+    expect(() => leesConfig({ ...basis, WAAROM_TAILSCALE_SERVE_MAP: '' })).toThrow(/horen samen/);
+  });
+  it('privé-adressen', () => {
+    for (const a of ['10.1.2.3', '172.20.0.1', '192.168.1.5', '127.0.0.1', '::1', '::ffff:192.168.0.2', 'fd12::1', 'fe80::1']) expect(isPrive(a)).toBe(true);
+    for (const a of ['8.8.8.8', '172.32.0.1', '100.64.0.1', '2001:db8::1', '']) expect(isPrive(a)).toBe(false);
+  });
+});
+
