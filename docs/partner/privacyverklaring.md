@@ -1,5 +1,7 @@
 # Privacyverklaring: sjabloon voor een partner
 
+Versie: 2026-12-07
+
 *Sjabloon, versie 0.1, 3 december 2026. **Niet juridisch getoetst** [jurist J5, J14, J16]. Velden `[ … ]` vult de partner in. Pas de tekst aan aan wat uw server in werkelijkheid doet: **beloof niets wat de software of uw organisatie niet waarmaakt.** Statuslabels: zie [`README.md`](README.md).*
 
 *Voordat u dit publiceert: controleer elke zin tegen de bouwstand in [`README.md`](README.md) en tegen de testresultaten van de versie die u draait. Staat er "wij bewaren geen gesprekken op onze server", dan moet u dat kunnen aantonen (scan-test M7 4).*
@@ -73,7 +75,7 @@ Bij een zorgsignaal sturen wij u een melding **zonder inhoud**, bijvoorbeeld: "E
 
 ## 8. Zorgsignalen
 
-Als Waarom denkt dat uw kind in nood is (bijvoorbeeld bij zelfbeschadiging of misbruik), toont het kind een vaste tekst met de **Kindertelefoon (0800-0432)** en **113**, en krijgt u een melding "zorgsignaal". Die melding noemt **niet** wat er is gezegd. Als uw kind zelf naar de Kindertelefoon of 113 vraagt, **krijgt u daar nooit een melding van**, zodat een kind altijd kan bellen. Waarom is **geen hulpverlener** en geen alarmsysteem: het kan iets missen. `[Beschrijf of en hoe medewerkers van de partner meekijken: voorlopig niet. Zie protocol zorgsignalen.]`
+Als Waarom denkt dat uw kind in nood is (bijvoorbeeld bij zelfbeschadiging of misbruik), toont het kind een vaste tekst: vanaf 6 jaar met de **Kindertelefoon (0800-0432)**, **113** (of gratis 0800-0113) en 112; bij 3–5 jaar zegt de tekst dat het kind het meteen aan een grote mens moet vertellen, met voor die volwassene **Veilig Thuis (0800-2000)** en 112. U krijgt een melding "zorgsignaal". Die melding noemt **niet** wat er is gezegd. Als uw kind zelf naar de Kindertelefoon of 113 vraagt, **krijgt u daar nooit een melding van**, zodat een kind altijd kan bellen. **Crisis- en hulplijnbeurten ziet een ouder nooit:** ze staan nergens blijvend, niet op de tablet, niet in een back-up en niet in een melding. Dat geldt ook voor wat er daarna in datzelfde gesprek wordt gezegd. De grens: wie de programmacode van de server kan aanpassen (de partner of een indringer), of de ontgrendelde tablet tijdens het gesprek in handen heeft, kan meer zien. Waarom is **geen hulpverlener** en geen alarmsysteem: het kan iets missen. `[Beschrijf of en hoe medewerkers van de partner meekijken: voorlopig niet. Zie protocol zorgsignalen.]`
 
 ## 9. Uw rechten
 
