@@ -1,14 +1,14 @@
 # Installatie- en beheerhandleiding voor de partner
 
-*Sjabloon, versie 0.1, 3 december 2026. Voor een beheerder (ICT). **Het compose-bestand voor partners bestaat nog niet.** Waar dit document ernaar verwijst, staat een **placeholder** `[PLACEHOLDER: …]`: vul die in zodra `deploy/docker-compose.partner.yml` is opgeleverd (M7) en pas deze handleiding erop aan. Alles wat hier staat is bedoeld, niet bewezen op een echte server. Statuslabels: zie [`README.md`](README.md).*
+*Sjabloon, versie 0.2, 4 december 2026. Voor een beheerder (ICT). Statuslabels: zie [`README.md`](README.md).*
 
-*Wat er nu wel is: `deploy/Dockerfile` en `docker-compose.yml` (Thuis), getest op amd64 **[gebouwd]**. Het image is nog niet op arm64 gebouwd en niet op een EU-VPS getest.*
+*Wat er nu is: `deploy/docker-compose.partner.yml` met Caddy als reverse proxy (M7) **[gebouwd]**: gestart op amd64 met de lokale CA van Caddy, `/api/gezondheid` via HTTPS gecontroleerd. Niet getest: een echte domeinnaam met Let's Encrypt, arm64 en een EU-VPS. Waar nog `[PLACEHOLDER: …]` staat, ontbreekt iets van de stichting (een gepubliceerd image).*
 
 ## 1. Wat u nodig hebt
 
 | Onderdeel | Eis | Opmerking |
 |---|---|---|
-| Server | EU-VPS (Linux), 2 vCPU, 4 GB geheugen, 80 GB opslag | Aanname: **niet gemeten** met 100 of 670 gezinnen |
+| Server | EU-VPS (Linux), 2 vCPU, 4 GB geheugen, 80 GB opslag | Aanname: **niet gemeten** met 100 of 670 gezinnen. Grenzen in het geheugen: crisistoestand van hooguit 50.000 kinderen tegelijk (daarboven valt de oudste weg), 10.000 open relais (20 per gezin); ruim genoeg voor een partner |
 | Besturingssysteem | Een ondersteunde Linux (bijvoorbeeld Debian of Ubuntu LTS) met Docker en Docker Compose | |
 | Domeinnaam | Een domein van **de partner** (niet van de stichting) | De webapp moet van uw domein komen |
 | HTTPS | Een certificaat (Let's Encrypt) op een reverse proxy | Zie §3 |
@@ -38,22 +38,28 @@ docker pull [PLACEHOLDER: gepubliceerd image van de stichting, op digest vastgez
 
 ### 2.3 Compose-bestand
 
+`deploy/docker-compose.partner.yml` (twee diensten: `server` en `proxy`). Instellingen in `deploy/.env`:
+
 ```
-[PLACEHOLDER: deploy/docker-compose.partner.yml — komt van dev-build in M7]
+WAAROM_BEHEER_EMAILS=beheer@bibliotheek.nl      # verplicht; zonder start de compose niet
+WAAROM_DOMEIN=waarom.bibliotheek.nl
+WAAROM_TLS=beheer@bibliotheek.nl                # e-mailadres = Let's Encrypt; "internal" = eigen lokale CA (proef)
+WAAROM_SMTP_URL=smtps://gebruiker:wachtwoord@smtp.bibliotheek.nl:465
+WAAROM_MAIL_VAN=noreply@bibliotheek.nl          # of SMTP later in het beheerscherm
 ```
 
-Het moet minimaal:
+Wat het bestand al doet:
 
-- `WAAROM_MODUS=partner` zetten. **Zonder deze variabele start de server niet**; er is bewust geen standaard.
-- de data in een volume `/data` bewaren (de serversleutel `/data/secret`, de database);
-- de container **read-only** draaien met `cap_drop: ALL` en `no-new-privileges`, zoals `docker-compose.yml` (Thuis) nu doet;
-- poort 8080 alleen op `127.0.0.1` publiceren: `"127.0.0.1:8080:8080"`, **niet** `"8080:8080"` (Docker omzeilt anders de firewall);
-- de reverse proxy erbij zetten (§3).
+- `WAAROM_MODUS=partner`. **Zonder deze variabele start de server niet**; er is bewust geen standaard.
+- de data in een volume (`waarom-data` op `/data`: de serversleutel `/data/secret` en de database);
+- beide containers **read-only**, `cap_drop: ALL` en `no-new-privileges` (de proxy alleen `NET_BIND_SERVICE`);
+- de server publiceert **geen** poort; alleen de proxy (80 en 443) is van buiten bereikbaar;
+- alleen het vaste IP-adres van de proxy mag `X-Forwarded-For` zetten (`WAAROM_VERTROUWDE_PROXIES`); bestaat het net `172.31.77.0/24` al op uw server, zet dan `WAAROM_PARTNER_SUBNET`, `WAAROM_PROXY_IP` en `WAAROM_SERVER_IP`.
 
 ### 2.4 Eerste start
 
 ```bash
-[PLACEHOLDER: docker compose -f deploy/docker-compose.partner.yml up -d]
+docker compose -p waarom-partner -f deploy/docker-compose.partner.yml up -d
 curl https://[waarom.voorbeeld.nl]/api/gezondheid
 # verwacht: {"status":"ok","modus":"partner"}
 ```
@@ -75,13 +81,13 @@ Een webapp op het beginscherm, pushmeldingen en offline werken vereisen HTTPS. Z
 - Zet de volgende headers niet uit die de server meestuurt: `Content-Security-Policy`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, `Cache-Control: no-store` op API-antwoorden.
 - Zet WebSockets/streaming aan: antwoorden komen als stroom.
 
-```
-[PLACEHOLDER: Caddyfile of nginx-voorbeeld, getest met de partnerserver]
-```
+De compose gebruikt `deploy/partner/Caddyfile` **[gebouwd]**: HTTPS (Let's Encrypt, of de lokale CA van Caddy bij `WAAROM_TLS=internal`), HSTS, geen toegangslog (`output discard`), direct doorgeven van stromende antwoorden (`flush_interval -1`), en http → https. Bij een proef met de lokale CA: haal het root-certificaat op met
+`docker compose -p waarom-partner -f deploy/docker-compose.partner.yml cp proxy:/data/caddy/pki/authorities/local/root.crt ./root.crt`
+en importeer het alleen op testtoestellen, nooit op toestellen van gezinnen.
 
 ## 4. Eerste inrichting
 
-1. **Maak een beheerder.** `[PLACEHOLDER: hoe de eerste beheerder wordt aangemaakt in partnermodus; M7.]` Beheer gaat per **passkey of inloglink**, geen wachtwoord.
+1. **Maak een beheerder.** Zet uw e-mailadres in `WAAROM_BEHEER_EMAILS`, open `https://[waarom.voorbeeld.nl]/beheer/`, vraag een inloglink aan en maak daarna een passkey. Alleen adressen uit die lijst krijgen een link (een ander adres krijgt hetzelfde antwoord, maar geen mail). Beheer gaat per **passkey of inloglink**, geen wachtwoord.
 2. Stel in welke **AI-koppelingen** u toestaat (alleen OpenRouter, of ook andere). **[ontwerp]**
 3. Stel `[partnernaam]` in; die verschijnt in de app.
 4. Zet de **versiecheck uit** tot J4 is beantwoord (zie §7).
@@ -91,7 +97,7 @@ Een webapp op het beginscherm, pushmeldingen en offline werken vereisen HTTPS. Z
 
 ## 5. E-mail
 
-- Geef SMTP-gegevens op via `[PLACEHOLDER: omgevingsvariabelen of bestand]`.
+- Geef SMTP-gegevens op via `WAAROM_SMTP_URL` en `WAAROM_MAIL_VAN` in `deploy/.env`, of later in het beheerscherm (het wachtwoord staat daar versleuteld; het beheerscherm wint).
 - Stel SPF, DKIM en DMARC in voor uw domein, anders komen inloglinks in de spam.
 - Inloglinks en meldingen bevatten **nooit gespreksinhoud**. Een link staat in het `#fragment`, is 15 minuten geldig en eenmaal te gebruiken.
 - **Test:** vraag een link aan met een adres dat niet bestaat en met een dat wel bestaat; het antwoord moet **identiek** zijn ("Als dit adres bekend is, ontvang je een link"). **[ontwerp]**: SMTP is nog niet getest.
