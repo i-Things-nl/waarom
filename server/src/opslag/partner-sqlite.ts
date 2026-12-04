@@ -65,6 +65,14 @@ export interface PartnerOpslag {
 
   /** Nachtelijke taak: verlopen links en beheersessies weg. */
   ruimOp(nu: string): number;
+
+  /** M7 punt 4: de publieke gezinssleutel. Write-once: false als er al een staat. */
+  zetPk(gezinId: GezinId, pk: Uint8Array): boolean;
+  pk(gezinId: GezinId): Uint8Array | undefined;
+  /** Back-up van een tablet; 'ouder' als er al een nieuwere of even oude staat (geen rollback). */
+  zetBackup(gezinId: GezinId, apparaatId: string, tijdstip: string, inhoud: Uint8Array): 'ok' | 'ouder';
+  backups(gezinId: GezinId): { apparaatId: string; tijdstip: string; inhoud: Uint8Array }[];
+  verwijderBackup(gezinId: GezinId, apparaatId: string): void;
 }
 
 export function normaliseerEmail(email: string): string {
@@ -196,6 +204,33 @@ export function maakPartnerOpslag(db: DatabaseSync, tijd: () => string): Partner
     },
     vragenSinds(dag) {
       return Number(db.prepare('SELECT coalesce(sum(aantal_vragen), 0) AS n FROM verbruik WHERE dag >= ?').get(dag)?.['n'] ?? 0);
+    },
+
+    zetPk(gezinId, pk) {
+      return Number(db.prepare('INSERT INTO gezin_pk (gezin_id, pk, gezet_op) VALUES (?, ?, ?) ON CONFLICT (gezin_id) DO NOTHING').run(gezinId, pk, tijd()).changes) === 1;
+    },
+    pk(gezinId) {
+      const r = db.prepare('SELECT pk FROM gezin_pk WHERE gezin_id = ?').get(gezinId);
+      return r ? new Uint8Array(r['pk'] as Uint8Array) : undefined;
+    },
+    zetBackup(gezinId, apparaatId, tijdstip, inhoud) {
+      const n = db
+        .prepare(
+          `INSERT INTO tablet_backup (apparaat_id, gezin_id, tijdstip, inhoud, ontvangen_op) VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT (apparaat_id) DO UPDATE SET tijdstip = excluded.tijdstip, inhoud = excluded.inhoud, ontvangen_op = excluded.ontvangen_op
+           WHERE excluded.tijdstip > tablet_backup.tijdstip AND tablet_backup.gezin_id = excluded.gezin_id`,
+        )
+        .run(apparaatId, gezinId, tijdstip, inhoud, tijd()).changes;
+      return Number(n) === 1 ? 'ok' : 'ouder';
+    },
+    backups(gezinId) {
+      return db
+        .prepare('SELECT apparaat_id, tijdstip, inhoud FROM tablet_backup WHERE gezin_id = ? ORDER BY apparaat_id')
+        .all(gezinId)
+        .map((r) => ({ apparaatId: String(r['apparaat_id']), tijdstip: String(r['tijdstip']), inhoud: new Uint8Array(r['inhoud'] as Uint8Array) }));
+    },
+    verwijderBackup(gezinId, apparaatId) {
+      db.prepare('DELETE FROM tablet_backup WHERE gezin_id = ? AND apparaat_id = ?').run(gezinId, apparaatId);
     },
 
     ruimOp(nu) {

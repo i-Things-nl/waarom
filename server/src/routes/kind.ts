@@ -28,6 +28,7 @@ import type { Prompts } from '../ai/prompts.js';
 import { audioFormaat, MAX_AUDIO_BYTES, type Spraakherkenning } from '../ai/stt.js';
 import { heeftToestemming } from '../partner/toestemming.js';
 import { beurtHandtekening, maakCrisisGeheugen } from '../partner/crisis.js';
+import type { Relais } from '../partner/relais.js';
 import { herstelNiveau, leesPartnerGesprek } from '../partner/gesprek.js';
 import { APPARAAT_VORIGE_MS, leesJson, vereisApparaat, VERNIEUW_HEADER, type AuthVariabelen } from '../auth/sessie.js';
 import { hashToken, isTokenVorm, nieuwToken } from '../auth/tokens.js';
@@ -63,6 +64,8 @@ export interface AiKoppeling extends Omit<PijplijnAfhankelijkheden, 'prompts'> {
 }
 
 export interface KindAfhankelijkheden {
+  /** M7 punt 4 (Partner): het relais telefoon → tablet (gedeeld met de ouderroutes). */
+  readonly relais?: Relais;
   readonly opslag: Opslag;
   readonly logger: Logger;
   readonly prompts: Prompts;
@@ -145,6 +148,9 @@ export function naarMeta(r: PijplijnResultaat, groep: string, metHoe = true): Re
 export const magDelen = (groep: string): boolean => groep === '9-12' || groep === '12+';
 
 /** Review-r1 B1: deze beurten ziet een ouder nooit (gesprek, lijst, samenvatting, export), bij geen enkele leeftijd. */
+/** M7 punt 4: hooguit 5 MB per back-up (ontwerp hfst 4). */
+export const MAX_BACKUP_BYTES = 5 * 1024 * 1024;
+
 export const VERBORGEN_GEDRAG: ReadonlySet<string> = new Set(['crisistekst', 'crisis_vervolg', 'hulplijntekst']);
 
 /** Spraakherkenning per kind per dag bij gesloten toegang (review-r2 M1). */
@@ -166,6 +172,7 @@ export function kindRoutes({
   deadlineMs = TOTALE_DEADLINE_MS,
   tijdslimieten,
   bezorger,
+  relais,
 }: KindAfhankelijkheden): Hono<{ Variables: AuthVariabelen }> {
   const app = new Hono<{ Variables: AuthVariabelen }>();
   const t = () => nu().getTime();
@@ -205,12 +212,41 @@ export function kindRoutes({
     return c.json({ apparaattoken });
   });
 
-  for (const pad of ['/profiel', '/thema', '/intro', '/vraag', '/spraak', '/zin', '/gesprekken', '/delen', '/bekeken', '/token']) app.use(pad, vereisApparaat(opslag, nu));
+  for (const pad of ['/profiel', '/thema', '/intro', '/vraag', '/spraak', '/zin', '/gesprekken', '/delen', '/bekeken', '/token', '/relais', '/backup']) app.use(pad, vereisApparaat(opslag, nu));
 
   /**
    * Review-r2 O3: nieuw apparaattoken. De app roept dit aan als een antwoord de header `x-waarom-token:
    * vernieuwen` heeft, en bewaart het nieuwe token. Het oude blijft nog 7 dagen geldig.
    */
+  // M7 punt 4 (Partner): een tablet kan met zijn token alleen uploaden (vragen, back-up) en een relais
+  // ophalen dat voor hem bedoeld is. Nooit meldingen, back-ups (ook niet de eigen) of pk ophalen.
+  if (opslag.partner && relais) {
+    const partner = opslag.partner;
+    app.post('/relais', async (c) => {
+      const k = c.get('kind');
+      if (k.geweigerd) return c.json({ fout: 'Deze tablet is niet meer gekoppeld.' }, 403);
+      const inh = relais.haal(k.gezinId, (await leesJson(c))?.['id'], { soort: 'tablet', apparaatId: k.apparaatId }, t());
+      if (!inh) return c.json({ fout: 'Deze code is verlopen of al gebruikt. Vraag je ouder om een nieuwe.' }, 404);
+      return c.json({ c: Buffer.from(inh).toString('base64') });
+    });
+    app.put('/backup', async (c) => {
+      const k = c.get('kind');
+      if (k.geweigerd) return c.json({ fout: 'Deze tablet is niet meer gekoppeld.' }, 403);
+      const g = opslag.voorGezin(k.gezinId);
+      if (g.instellingen.haal(k.kindId)['backupUit'] === true) return c.json({ fout: 'De back-up staat uit.' }, 409);
+      const b = await leesJson(c);
+      const tijdstip = b?.['tijdstip'];
+      const inhoud = b?.['inhoud'];
+      if (typeof tijdstip !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/.test(tijdstip) || Number.isNaN(Date.parse(tijdstip)) || Date.parse(tijdstip) > t() + 5 * 60_000) return c.json({ fout: 'Ongeldig tijdstip.' }, 400);
+      if (typeof inhoud !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(inhoud)) return c.json({ fout: 'Ongeldige back-up.' }, 400);
+      const bytes = Buffer.from(inhoud, 'base64');
+      if (bytes.length < 40 || bytes.length > MAX_BACKUP_BYTES) return c.json({ fout: 'Ongeldige back-up.' }, 400);
+      const uit = partner.zetBackup(k.gezinId, k.apparaatId, new Date(tijdstip).toISOString(), bytes);
+      if (uit === 'ouder') return c.json({ fout: 'Er staat al een nieuwere back-up.' }, 409);
+      return c.json({ ok: true });
+    });
+  }
+
   app.post('/token', (c) => {
     const k = c.get('kind');
     if (k.geweigerd === 'apparaat_ingetrokken') return c.json({ fout: 'Deze tablet is niet meer gekoppeld.' }, 403);
@@ -254,6 +290,8 @@ export function kindRoutes({
       // Leesgemak: standaard aan voor 6–8 (ontwerp §6.4), tot een ouder het anders zet.
       leesgemak: typeof inst['leesgemak'] === 'boolean' ? inst['leesgemak'] : kind.leeftijdsgroep === '6-9',
       introGezien: inst['introGezien'] === true,
+      // M7 punt 4 (Partner): maakt de tablet een back-up voor de ouders (standaard aan, per kind uit).
+      ...(opslag.modus === 'partner' ? { backup: inst['backupUit'] !== true } : {}),
       // 9+: deelt het kind het laatste gesprek met de ouders? Een nieuw gesprek begint privé.
       laatsteGesprekGedeeld: magDelen(kind.leeftijdsgroep) ? (g.gesprekken?.nieuwste(kind.id)?.gedeeld ?? false) : false,
       // 6–8: heeft een ouder een heel gesprek geopend? Het kind ziet dat (eenmalig, tot bevestigd).
