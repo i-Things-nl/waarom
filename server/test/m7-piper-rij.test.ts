@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { maakLogger } from '../src/logger.js';
 import { maakPiper, MAX_RIJ, SpraakFout, type Stemmen } from '../src/spraak/piper.js';
-import { ZINNEN_PER_TABLET } from '../src/routes/kind.js';
+import { ZINNEN_PER_TABLET, ZINNEN_WACHTEND_PER_TABLET } from '../src/routes/kind.js';
 import { tijdelijkeMap } from './hulp.js';
 import { m4Omgeving } from './m4-hulp.js';
 
@@ -82,16 +82,46 @@ describe('O4: zinnen per tablet', () => {
     const t2 = o.tablet();
     const lopend = Array.from({ length: ZINNEN_PER_TABLET }, () => t1.vraag('POST', '/zin', { zin: 'Hallo.' }));
     await new Promise((r) => setTimeout(r, 20));
-    expect((await t1.vraag('POST', '/zin', { zin: 'Te veel.' })).status).toBe(429);
+    // De derde zin wacht op zijn beurt (geen 429: dan was hij stil gebleven) en komt pas bij Piper als er plek is.
+    const derde = t1.vraag('POST', '/zin', { zin: 'Derde.' });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(wachtend).toHaveLength(ZINNEN_PER_TABLET);
     const ander = t2.vraag('POST', '/zin', { zin: 'Andere tablet.' });
     await new Promise((r) => setTimeout(r, 20));
     expect(wachtend).toHaveLength(ZINNEN_PER_TABLET + 1);
     for (const w of wachtend.splice(0)) w();
     expect((await Promise.all([...lopend, ander])).map((r) => r.status)).toEqual([200, 200, 200]);
+    await new Promise((r) => setTimeout(r, 20));
+    for (const w of wachtend.splice(0)) w();
+    expect((await derde).status).toBe(200);
     // Klaar = weer ruimte.
     const weer = t1.vraag('POST', '/zin', { zin: 'Weer.' });
     await new Promise((r) => setTimeout(r, 20));
     for (const w of wachtend.splice(0)) w();
     expect((await weer).status).toBe(200);
+  });
+
+  it(`een antwoord van veel zinnen: allemaal in volgorde; boven ${ZINNEN_PER_TABLET} + ${ZINNEN_WACHTEND_PER_TABLET} wachtend 429`, async () => {
+    const wachtend: { zin: string; klaar: () => void }[] = [];
+    const stemmen: Stemmen = {
+      zin: (_stem, zin) => new Promise((klaar) => wachtend.push({ zin, klaar: () => klaar(Buffer.alloc(0)) })),
+      beschikbaar: () => true,
+      sluit: () => {},
+    };
+    const t = m4Omgeving({ stemmen }).tablet();
+    const totaal = ZINNEN_PER_TABLET + ZINNEN_WACHTEND_PER_TABLET;
+    const alle = Array.from({ length: totaal }, (_, i) => t.vraag('POST', '/zin', { zin: `Zin ${i}.` }));
+    await new Promise((r) => setTimeout(r, 30));
+    expect((await t.vraag('POST', '/zin', { zin: 'Te veel.' })).status).toBe(429);
+    const volgorde: string[] = [];
+    while (volgorde.length < totaal) {
+      await new Promise((r) => setTimeout(r, 10));
+      for (const w of wachtend.splice(0)) {
+        volgorde.push(w.zin);
+        w.klaar();
+      }
+    }
+    expect((await Promise.all(alle)).every((r) => r.status === 200)).toBe(true);
+    expect(volgorde).toEqual(Array.from({ length: totaal }, (_, i) => `Zin ${i}.`));
   });
 });

@@ -158,8 +158,13 @@ export const VERBORGEN_GEDRAG: ReadonlySet<string> = new Set(['crisistekst', 'cr
 /** Spraakherkenning per kind per dag bij gesloten toegang (review-r2 M1). */
 export const SPRAAK_DICHT_PER_DAG = 10;
 
-/** Review-r2 O4: zoveel zinnen tegelijk per tablet (de app vraagt de volgende zin terwijl de vorige speelt). */
+/** Review-r2 O4: zoveel zinnen tegelijk per tablet naar Piper. */
 export const ZINNEN_PER_TABLET = 2;
+/**
+ * Zoveel zinnen van één tablet mogen daarachter op hun beurt wachten. De kind-app vraagt alle zinnen van een
+ * antwoord meteen op (spraak-wachtrij.ts); een harde 429 vanaf de derde zin maakte die zin stil. Daarboven 429.
+ */
+export const ZINNEN_WACHTEND_PER_TABLET = 12;
 
 export function kindRoutes({
   opslag,
@@ -402,7 +407,38 @@ export function kindRoutes({
     }
   });
 
-  const lopendeZinnen = new Map<string, number>();
+  /** Per tablet: hoeveel zinnen lopen, en wie er (in volgorde) op een plek wacht. */
+  const zinPlekken = new Map<string, { bezig: number; wacht: (() => void)[] }>();
+  /** Een plek voor een zin van deze tablet: meteen, na wachten, of false (te veel wachtend of afgebroken). */
+  const neemZinPlek = (id: string, signal: AbortSignal): Promise<boolean> => {
+    const p = zinPlekken.get(id) ?? { bezig: 0, wacht: [] };
+    zinPlekken.set(id, p);
+    if (p.bezig < ZINNEN_PER_TABLET) {
+      p.bezig += 1;
+      return Promise.resolve(true);
+    }
+    if (p.wacht.length >= ZINNEN_WACHTEND_PER_TABLET) return Promise.resolve(false);
+    return new Promise((klaar) => {
+      const beurt = () => {
+        signal.removeEventListener('abort', weg);
+        klaar(true); // de plek is al doorgegeven door geefZinPlek
+      };
+      const weg = () => {
+        const i = p.wacht.indexOf(beurt);
+        if (i >= 0) p.wacht.splice(i, 1);
+        klaar(false);
+      };
+      p.wacht.push(beurt);
+      signal.addEventListener('abort', weg, { once: true });
+    });
+  };
+  const geefZinPlek = (id: string) => {
+    const p = zinPlekken.get(id);
+    if (!p) return;
+    const volgende = p.wacht.shift();
+    if (volgende) volgende(); // de plek gaat direct over: bezig blijft gelijk
+    else if (--p.bezig <= 0) zinPlekken.delete(id);
+  };
   /** Eén zin als WAV (Piper). Langzaam = echt langzamer gesproken. */
   app.post('/zin', async (c) => {
     const x = kindVan(c);
@@ -412,10 +448,12 @@ export function kindRoutes({
     const zin = body?.['zin'];
     if (typeof zin !== 'string' || !zin.trim() || zin.length > 400) return c.json({ fout: 'Ongeldige zin.' }, 400);
     if (!zinRem.probeer(x.k.apparaatId)) return c.json({ fout: 'Even wachten en opnieuw proberen.' }, 429);
-    // Review-r2 O4: hoogstens ZINNEN_PER_TABLET tegelijk per tablet, zodat één tablet de stem niet vult.
-    const bezig = lopendeZinnen.get(x.k.apparaatId) ?? 0;
-    if (bezig >= ZINNEN_PER_TABLET) return c.json({ fout: 'Even wachten en opnieuw proberen.' }, 429);
-    lopendeZinnen.set(x.k.apparaatId, bezig + 1);
+    // Review-r2 O4: hoogstens ZINNEN_PER_TABLET tegelijk per tablet naar Piper, zodat één tablet de stem niet vult;
+    // de rest wacht op zijn beurt (in volgorde), tot ZINNEN_WACHTEND_PER_TABLET.
+    if (!(await neemZinPlek(x.k.apparaatId, c.req.raw.signal))) {
+      if (c.req.raw.signal.aborted) return c.body(null, 499 as 400);
+      return c.json({ fout: 'Even wachten en opnieuw proberen.' }, 429);
+    }
     const gekozen = x.g.instellingen.haal(x.kind.id)['stem'];
     const stem: Stem = STEMMEN.includes(gekozen as Stem) ? (gekozen as Stem) : 'nl_NL-pim-medium';
     try {
@@ -426,9 +464,7 @@ export function kindRoutes({
       logger.waarschuwing('stem mislukt', {});
       return c.json({ fout: 'De stem werkt nu niet.' }, 503);
     } finally {
-      const n = (lopendeZinnen.get(x.k.apparaatId) ?? 1) - 1;
-      if (n <= 0) lopendeZinnen.delete(x.k.apparaatId);
-      else lopendeZinnen.set(x.k.apparaatId, n);
+      geefZinPlek(x.k.apparaatId);
     }
   });
 
