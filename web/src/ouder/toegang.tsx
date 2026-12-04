@@ -1,6 +1,7 @@
 import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { OuderApi } from '../gemeen/ouder-api.ts';
+import { Entree } from './entree.tsx';
 
 // Toegang tot de ouder-app: installeren (eerste ouder), inloggen met passkey, herstellen met de herstelcode en een
 // uitnodiging accepteren. Daarna altijd eerst de herstelkaart, want een verloren sleutel is niet terug te halen.
@@ -69,7 +70,7 @@ function Fout(p: { tekst: string | null }): JSX.Element | null {
 
 function Inloggen(p: { fout: string | null; bezig: boolean; onGa: () => void; onHerstel: () => void }): JSX.Element {
   return (
-    <div class="telefoon" data-testid="scherm-login">
+    <Entree testid="scherm-login">
       <h1>Inloggen bij Waarom</h1>
       <p class="uitleg">Log in met de vingerafdruk, het gezicht of de pincode van dit apparaat.</p>
       <Fout tekst={p.fout} />
@@ -77,7 +78,7 @@ function Inloggen(p: { fout: string | null; bezig: boolean; onGa: () => void; on
         <button type="button" class="hoofdknop" data-testid="login" disabled={p.bezig} onClick={p.onGa}>Inloggen met passkey</button>
         <button type="button" class="knop" data-testid="naar-herstel" onClick={p.onHerstel}>Ik kom er niet in</button>
       </div>
-    </div>
+    </Entree>
   );
 }
 
@@ -87,7 +88,7 @@ function Installatie(p: { fout: string | null; bezig: boolean; onGa: (v: { insta
   const [naam, zetNaam] = useState('');
   const klaar = installatiecode.trim() !== '' && gezinsnaam.trim() !== '' && naam.trim() !== '';
   return (
-    <div class="telefoon" data-testid="scherm-installatie">
+    <Entree testid="scherm-installatie">
       <h1>Welkom bij Waarom</h1>
       <p class="uitleg">Je bent de eerste ouder. Je maakt nu het gezin aan en een passkey om mee in te loggen.</p>
       <div class="veld">
@@ -107,14 +108,14 @@ function Installatie(p: { fout: string | null; bezig: boolean; onGa: (v: { insta
       <div style={{ marginTop: 'auto' }}>
         <button type="button" class="hoofdknop" data-testid="installeer" disabled={!klaar || p.bezig} onClick={() => p.onGa({ installatiecode: installatiecode.trim(), gezinsnaam: gezinsnaam.trim(), naam: naam.trim() })}>Gezin maken en passkey instellen</button>
       </div>
-    </div>
+    </Entree>
   );
 }
 
 function Uitnodiging(p: { fout: string | null; bezig: boolean; onGa: (naam: string) => void }): JSX.Element {
   const [naam, zetNaam] = useState('');
   return (
-    <div class="telefoon" data-testid="scherm-uitnodiging">
+    <Entree testid="scherm-uitnodiging">
       <h1>Je bent uitgenodigd</h1>
       <p class="uitleg">Je hoort straks bij het gezin in Waarom. Je maakt een passkey aan om mee in te loggen.</p>
       <div class="veld">
@@ -125,14 +126,14 @@ function Uitnodiging(p: { fout: string | null; bezig: boolean; onGa: (naam: stri
       <div style={{ marginTop: 'auto' }}>
         <button type="button" class="hoofdknop" data-testid="uitnodiging-accepteer" disabled={naam.trim() === '' || p.bezig} onClick={() => p.onGa(naam.trim())}>Uitnodiging accepteren</button>
       </div>
-    </div>
+    </Entree>
   );
 }
 
 function Herstel(p: { fout: string | null; bezig: boolean; onTerug: () => void; onGa: (code: string) => void }): JSX.Element {
   const [code, zetCode] = useState('');
   return (
-    <div class="telefoon" data-testid="scherm-herstel">
+    <Entree testid="scherm-herstel">
       <button type="button" class="terug" aria-label="Terug" data-testid="terug" onClick={p.onTerug}>←</button>
       <h1>Inloggen met je herstelcode</h1>
       <p class="uitleg">Geen passkey meer? Typ de herstelcode van je herstelkaart. Je maakt dan een nieuwe passkey en krijgt een nieuwe kaart.</p>
@@ -144,7 +145,7 @@ function Herstel(p: { fout: string | null; bezig: boolean; onTerug: () => void; 
       <div style={{ marginTop: 'auto' }}>
         <button type="button" class="hoofdknop" data-testid="herstel" disabled={code.trim() === '' || p.bezig} onClick={() => p.onGa(code.trim())}>Herstellen</button>
       </div>
-    </div>
+    </Entree>
   );
 }
 

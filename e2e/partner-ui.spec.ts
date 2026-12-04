@@ -219,6 +219,47 @@ test('verwijderen in partnermodus: tekst over de server en optioneel sleutel int
   await expect(page.getByTestId('herstelsleutel').locator('span')).toHaveCount(8);
 });
 
+test('welkom: waar de gegevens staan, de hele privacyverklaring vóór het inloggen, en geen demomelding op een gewone server', async ({ page }) => {
+  const fouten = await startPartner(page);
+  const waar = page.getByTestId('waar-staat-wat');
+  await expect(waar).toContainText('Op de tablet van je kind');
+  await expect(waar).toContainText('Op je eigen telefoon');
+  await expect(waar).toContainText('Op deze server');
+  await expect(waar).toContainText('Bij de AI-dienst, via je eigen account');
+  await expect(waar).toContainText('De server kan ze niet lezen.');
+  await expect(page.getByTestId('demo-melding')).toHaveCount(0);
+  await expect(page.getByTestId('bron-link')).toHaveCount(0);
+  // de knoppen om te beginnen staan boven de uitleg
+  const begin = (await page.getByTestId('beginnen').boundingBox())!;
+  expect(begin.y).toBeLessThan((await waar.boundingBox())!.y);
+
+  await page.getByTestId('naar-privacy').click();
+  await expect(page.getByTestId('privacy-ouders')).toContainText('Welke gegevens wij bewaren');
+  await page.getByTestId('terug').click();
+  await expect(page.getByTestId('scherm-welkom')).toBeVisible();
+  expect(fouten).toEqual([]);
+});
+
+test('welkom op een demoserver: demo, eigen risico, geen rechten, en een link naar de broncode', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await startPartner(page, 'account=nieuw&demo=1&bron=https://code.example/waarom');
+  const demo = page.getByTestId('demo-melding');
+  await expect(demo).toContainText('Dit is een demo');
+  await expect(demo).toContainText('partneromgeving');
+  await expect(demo).toContainText('op eigen risico');
+  await expect(demo).toContainText('geen rechten aan ontlenen');
+  await expect(demo).toContainText('zelf te installeren');
+  for (const link of await page.getByTestId('bron-link').all()) {
+    await expect(link).toHaveAttribute('href', 'https://code.example/waarom');
+    await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+  await expect(page.getByTestId('bron-link')).toHaveCount(2);
+  // de melding staat boven de knop om te beginnen, en niets loopt over op een smalle telefoon
+  expect((await demo.boundingBox())!.y).toBeLessThan((await page.getByTestId('beginnen').boundingBox())!.y);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
 test('partnerschermen: geen horizontale overloop en tikdoelen van 44 px op 360 px', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await startPartner(page);

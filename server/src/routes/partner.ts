@@ -29,6 +29,10 @@ export interface PartnerRouteAfhankelijkheden {
   readonly origin: string;
   readonly nu: () => Date;
   readonly clientAdres?: ClientAdres;
+  /** Deze server is een demo; de beginpagina van de ouder-app zegt dat (WAAROM_DEMO). */
+  readonly demo?: boolean;
+  /** Waar de broncode en de installatie-uitleg staan (WAAROM_BRON_URL). */
+  readonly bronUrl?: string;
   /** Review-r2 B1: een login met een e-maillink melden aan het hele gezin. */
   readonly meldBeveiliging?: (gezinId: GezinId, soort: 'inloglink', sessieHash: string) => void;
 }
@@ -46,7 +50,7 @@ export function partnerRoutes(a: PartnerRouteAfhankelijkheden): Hono<{ Variables
   /** Naam en logo van de partner, voor de ouder- en beheerschermen (nooit op kindschermen). */
   app.get('/info', (c) => {
     const h = a.instellingen.huisstijl();
-    return c.json({ naam: h.naam, logo: h.logo, privacy: a.instellingen.privacy() });
+    return c.json({ naam: h.naam, logo: h.logo, privacy: a.instellingen.privacy(), ...(a.demo ? { demo: true } : {}), ...(a.bronUrl ? { bron: a.bronUrl } : {}) });
   });
 
   app.get('/sessie', (c) => {

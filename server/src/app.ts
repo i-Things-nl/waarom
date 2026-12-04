@@ -40,7 +40,7 @@ import { bewaarHerstelkaart } from './thuis/herstelkaart.js';
 import { leesInstallatie, type Https } from './thuis/installatie.js';
 
 export interface AppAfhankelijkheden {
-  readonly config: Pick<Config, 'modus' | 'webMap'> & Partial<Pick<Config, 'origin' | 'tijdzone' | 'vertrouwdeProxies' | 'tijdslimieten' | 'pushDiensten' | 'beheerEmails'>>;
+  readonly config: Pick<Config, 'modus' | 'webMap'> & Partial<Pick<Config, 'origin' | 'tijdzone' | 'vertrouwdeProxies' | 'tijdslimieten' | 'pushDiensten' | 'beheerEmails' | 'demo' | 'bronUrl'>>;
   /** E-mail uit de omgeving (WAAROM_SMTP_URL); in Partner gaat de SMTP uit het beheerscherm voor. */
   readonly mail?: Mailer;
   /** Tests: de client zelf bepalen (er is dan geen socket). */
@@ -272,7 +272,7 @@ export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts
       minuten: () => instellingen.bewaartermijnen().magicLinkMinuten,
       afzender: () => instellingen.huisstijl().naam,
     });
-    app.route('/api/partner', partnerRoutes({ opslag, partner: opslag.partner, instellingen, links, logger, origin, nu, clientAdres: client, ...(meldBeveiliging ? { meldBeveiliging } : {}) }));
+    app.route('/api/partner', partnerRoutes({ opslag, partner: opslag.partner, instellingen, links, logger, origin, nu, clientAdres: client, demo: config.demo ?? false, ...(config.bronUrl ? { bronUrl: config.bronUrl } : {}), ...(meldBeveiliging ? { meldBeveiliging } : {}) }));
     app.route('/api/beheer', beheerRoutes({ opslag, partner: opslag.partner, instellingen, links, mail: pm.mailer, logger, origin, nu, tijdzone, beheerders: config.beheerEmails ?? [], clientAdres: client }));
   }
 

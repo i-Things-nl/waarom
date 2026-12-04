@@ -16,6 +16,7 @@ import './ouder.css';
 //   ?backup=mislukt|uitgebleven|uit|geen  back-upstand in het gezin
 //   ?koppelfout=1  melding "Koppelen is niet gelukt" op de AI-uitleg   ?nep  nep zonder verdere opties
 // Partnermodus (M7, alleen nep): ?modus=partner  met  ?account=nieuw|bekend  ?passkey=niet  ?wacht=<seconden>  ?partnernaam=<naam>
+//   ?demo=1  demomelding op het welkomstscherm   ?bron=<https-adres>  link naar de broncode
 // OpenRouter komt na "AI koppelen" terug met ?code=…&state=…: dat is géén nep-parameter.
 const q = new URLSearchParams(location.search);
 const NEP_PARAMS = ['nep', 'gezin', 'melding', 'ai', 'rol', 'limiet', 'pauze', 'koppelfout', 'sessie', 'push', 'pushweigert', 'authfout', 'toestemmingfout', 'nietverstuurd', 'backup', 'modus', 'privacy', 'account', 'partnernaam', 'wacht', 'beveiliging'];
@@ -62,7 +63,8 @@ async function nepPartner() {
   const partnerOpties: Partial<NepPartnerOpties> = { account: q.get('account') === 'bekend' ? 'bekend' : 'nieuw' };
   if (q.get('passkey') === 'niet') partnerOpties.passkey = 'niet-beschikbaar';
   const naam = q.get('partnernaam');
-  if (naam) partnerOpties.partner = { naam, logo: null };
+  const bron = q.get('bron');
+  partnerOpties.partner = { naam: naam ?? 'Bibliotheek Voorbeeld', logo: null, ...(q.get('demo') === '1' ? { demo: true } : {}), ...(bron?.startsWith('https://') ? { bron } : {}) };
   // De nep-mailer: alleen voor tests, zodat een e2e de inloglink kan "openen".
   const postvak: NepPostvak = { berichten: [] };
   (window as unknown as { __nepPostvak: NepPostvak }).__nepPostvak = postvak;

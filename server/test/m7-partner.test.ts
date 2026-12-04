@@ -378,6 +378,13 @@ describe('M7 punt 6: beheerscherm', () => {
     expect(r.status).toBe(401);
   });
 
+  it('demo: /info zegt dat dit een demo is en waar de broncode staat; zonder instelling staat er niets', async () => {
+    const p = partner();
+    expect((await p.vraag('GET', '/api/partner/info')).json).not.toHaveProperty('demo');
+    const app2 = maakApp({ config: { modus: 'partner', webMap: undefined, origin: ORIGIN, beheerEmails: [BEHEER], demo: true, bronUrl: 'https://code.voorbeeld.nl/waarom' }, logger: maakLogger('fout', () => {}), opslag: p.opslag, nu: () => p.klok.nu, prompts, serversleutel: Buffer.alloc(32, 7), ai: () => undefined });
+    expect(await (await app2.request('/api/partner/info')).json()).toMatchObject({ demo: true, bron: 'https://code.voorbeeld.nl/waarom' });
+  });
+
   it('maskeer en gezinCode', () => {
     expect(maskeer('jan@voorbeeld.nl')).toBe('j***@voorbeeld.nl');
     expect(maskeer(null)).toBe('');

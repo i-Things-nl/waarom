@@ -62,6 +62,13 @@ export interface Config {
   readonly backupPaden: readonly string[];
   /** Partner (M7): e-mailadressen van de beheerders (WAAROM_BEHEER_EMAILS, komma's). Verplicht in partnermodus. */
   readonly beheerEmails: readonly string[];
+  /**
+   * Partner: deze server is een demo (WAAROM_DEMO=1). De beginpagina van de ouder-app zegt dat dan: gebruik op eigen
+   * risico, geen rechten, en Waarom is bedoeld om zelf te installeren.
+   */
+  readonly demo: boolean;
+  /** Waar de broncode en de installatie-uitleg staan (WAAROM_BRON_URL, https). De beginpagina linkt ernaar. */
+  readonly bronUrl: string | undefined;
 }
 
 export class ConfigFout extends Error {
@@ -223,9 +230,24 @@ export function leesConfig(env: Omgeving): Config {
   const beheerEmails = (leesTekst(env, 'WAAROM_BEHEER_EMAILS') ?? '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
   for (const e of beheerEmails) if (!/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(e)) fouten.push(`WAAROM_BEHEER_EMAILS: "${e}" is geen e-mailadres.`);
   if (modus === 'partner' && beheerEmails.length === 0) fouten.push('WAAROM_BEHEER_EMAILS ontbreekt: wie mag het beheerscherm gebruiken? (e-mailadressen, gescheiden door komma\'s)');
+  const demoTekst = leesTekst(env, 'WAAROM_DEMO') ?? '0';
+  if (demoTekst !== '0' && demoTekst !== '1') fouten.push(`WAAROM_DEMO="${demoTekst}" is ongeldig. Kies 1 (dit is een demo) of 0.`);
+  const demo = demoTekst === '1';
+
+  let bronUrl = leesTekst(env, 'WAAROM_BRON_URL');
+  if (bronUrl !== undefined) {
+    try {
+      const url = new URL(bronUrl);
+      if (url.protocol !== 'https:' || url.username || url.password) throw new Error('geen https');
+      bronUrl = url.href;
+    } catch {
+      fouten.push(`WAAROM_BRON_URL="${bronUrl}" moet een adres zijn dat met https:// begint.`);
+    }
+  }
+
   if (fouten.length > 0 || modus === undefined) {
     throw new ConfigFout(`Waarom start niet: de configuratie klopt niet.\n- ${fouten.join('\n- ')}`);
   }
 
-  return { modus, dataMap, poort, host, webMap, logNiveau, origin, tijdzone, vertrouwdeProxies, piperMap, nepAi, smtpUrl, mailVan, smtpOauth, pushContact, pushDiensten, tijdslimieten, tailscale, backupPaden, beheerEmails };
+  return { modus, dataMap, poort, host, webMap, logNiveau, origin, tijdzone, vertrouwdeProxies, piperMap, nepAi, smtpUrl, mailVan, smtpOauth, pushContact, pushDiensten, tijdslimieten, tailscale, backupPaden, beheerEmails, demo, bronUrl };
 }

@@ -25,6 +25,15 @@ describe('leesConfig', () => {
     expect(leesConfig({ WAAROM_MODUS: 'thuis' }).beheerEmails).toEqual([]);
   });
 
+  it('demo en bron-adres: standaard uit; alleen 0/1 en een https-adres', () => {
+    expect(leesConfig({ WAAROM_MODUS: 'thuis' })).toMatchObject({ demo: false, bronUrl: undefined });
+    expect(leesConfig({ WAAROM_MODUS: 'partner', WAAROM_BEHEER_EMAILS: 'b@voorbeeld.nl', WAAROM_DEMO: '1', WAAROM_BRON_URL: 'https://code.voorbeeld.nl/waarom' })).toMatchObject({ demo: true, bronUrl: 'https://code.voorbeeld.nl/waarom' });
+    expect(() => leesConfig({ WAAROM_MODUS: 'thuis', WAAROM_DEMO: 'ja' })).toThrow(/WAAROM_DEMO/);
+    for (const adres of ['http://code.voorbeeld.nl', 'javascript:alert(1)', 'geen adres', 'https://naam:geheim@code.voorbeeld.nl']) {
+      expect(() => leesConfig({ WAAROM_MODUS: 'thuis', WAAROM_BRON_URL: adres })).toThrow(/WAAROM_BRON_URL/);
+    }
+  });
+
   it('weigert een ongeldige poort of logniveau', () => {
     for (const poort of ['0', '65536', '80a', '-1', '8080.5']) {
       expect(() => leesConfig({ WAAROM_MODUS: 'thuis', WAAROM_POORT: poort })).toThrow(/WAAROM_POORT/);

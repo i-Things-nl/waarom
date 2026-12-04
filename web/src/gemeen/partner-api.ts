@@ -13,6 +13,10 @@ export interface PartnerInfo {
   privacy?: PrivacyGegevens;
   /** alleen op ouder- en beheerschermen en in e-mails; nooit op kindschermen */
   logo: string | null;
+  /** deze server is een demo: de beginpagina zegt dat (gebruik op eigen risico, geen rechten) */
+  demo?: boolean;
+  /** waar de broncode en de installatie-uitleg staan (https); de beginpagina linkt ernaar */
+  bron?: string;
 }
 
 /**

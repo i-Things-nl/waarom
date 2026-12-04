@@ -55,6 +55,8 @@ WAAROM_SMTP_URL=smtps://gebruiker:wachtwoord@smtp.bibliotheek.nl:465
 WAAROM_MAIL_VAN=noreply@bibliotheek.nl          # of SMTP later in het beheerscherm
 ```
 
+Draait u een **demo** in plaats van een dienst voor gezinnen? Zet dan `WAAROM_DEMO=1`. De beginpagina van de ouder-app zegt dan dat het een demo is: gebruik op eigen risico, geen rechten, en Waarom is bedoeld om zelf te installeren. Met `WAAROM_BRON_URL=https://…` linkt de beginpagina naar de broncode en de installatie-uitleg.
+
 Wat het bestand al doet:
 
 - `WAAROM_MODUS=partner`. **Zonder deze variabele start de server niet**; er is bewust geen standaard.
