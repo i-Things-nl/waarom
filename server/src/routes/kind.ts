@@ -301,6 +301,9 @@ export function kindRoutes({
       // Partner: de id's voor de lokale sleutels en AAD's (G_t uit tablet+kind, relais en back-up per tablet).
       // Niet geheim voor de tablet zelf; in Thuis niet nodig.
       ...(opslag.modus === 'partner' ? { backup: inst['backupUit'] !== true, gezinId: k.gezinId, kindId: k.kindId, apparaatId: k.apparaatId } : {}),
+      // Review-r1 B1: in Partner ziet het kind nooit dat een ouder een heel gesprek las (de server bewaart niets);
+      // de kind-app belooft dat dan ook niet. In Thuis wel (bekekenDoorOuder).
+      ouderLeesMelding: opslag.modus !== 'partner',
       // 9+: deelt het kind het laatste gesprek met de ouders? Een nieuw gesprek begint privé.
       laatsteGesprekGedeeld: magDelen(kind.leeftijdsgroep) ? (g.gesprekken?.nieuwste(kind.id)?.gedeeld ?? false) : false,
       // 6–8: heeft een ouder een heel gesprek geopend? Het kind ziet dat (eenmalig, tot bevestigd).
@@ -314,7 +317,13 @@ export function kindRoutes({
     if (!x) return nietGekoppeld(c);
     const gedeeld = (await leesJson(c))?.['gedeeld'];
     if (typeof gedeeld !== 'boolean') return c.json({ fout: 'Ongeldig.' }, 400);
-    if (!magDelen(x.kind.leeftijdsgroep) || !x.g.gesprekken) return c.json({ fout: 'Delen is er vanaf 9 jaar.' }, 409);
+    if (!magDelen(x.kind.leeftijdsgroep)) return c.json({ fout: 'Delen is er vanaf 9 jaar.' }, 409);
+    // Partner (review-r1 M1): de server bewaart geen gesprekken. De tablet zet het delen in zijn eigen meta en de
+    // back-up neemt het gedeelde gesprek mee; hier alleen de regel in het wijzigingslog (zonder inhoud).
+    if (!x.g.gesprekken) {
+      x.g.wijzigingen.log(gedeeld ? `${x.kind.bijnaam} deelde het laatste gesprek` : `${x.kind.bijnaam} deelt het laatste gesprek niet meer`, { kindId: x.kind.id });
+      return c.json({ gedeeld });
+    }
     const laatste = x.g.gesprekken.nieuwste(x.kind.id);
     if (!laatste) return c.json({ fout: 'Er is nog geen gesprek.' }, 409);
     x.g.gesprekken.zetGedeeld(laatste.id, gedeeld);
