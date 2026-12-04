@@ -145,6 +145,8 @@ export function maakServerBeheerApi(o: ServerPartnerOpties = {}): BeheerApi & { 
     async bewaarKoppelingen(k) {
       await json('PUT', `${B}/koppelingen`, k);
     },
+    privacygegevens: async () => (await json<PartnerInfo>('GET', '/api/partner/info')).privacy ?? { adres: '', contact: '', links: '', contactBibliotheek: '' },
+    bewaarPrivacygegevens: (p) => json<{ ok: true } | { ok: false; uitleg: string }>('PUT', `${B}/privacygegevens`, p),
     huisstijl: () => json<Huisstijl>('GET', `${B}/huisstijl`),
     bewaarHuisstijl: (h) => json<{ ok: true } | { ok: false; uitleg: string }>('PUT', `${B}/huisstijl`, h),
     smtp: () => json<SmtpInstelling>('GET', `${B}/smtp`),

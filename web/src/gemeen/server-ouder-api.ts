@@ -118,8 +118,9 @@ export function maakServerOuderApi(o: ServerOuderOpties = {}): OuderApi & OuderS
     geefToestemming: (versie) => leeg('PUT', '/toestemming', { versie }),
     // Alleen in de partnermodus (M7); de partner-server en zijn routes komen later. Tot dan eerlijk weigeren.
     zetNaam: () => nietInThuis(),
-    toestemmingKind: () => nietInThuis(),
-    trekToestemmingIn: () => nietInThuis(),
+    // Alleen in Partner (de server kent deze routes in Thuis niet: 404)
+    toestemmingKind: (kindId, versie) => leeg('PUT', `/kinderen/${encodeURIComponent(kindId)}/toestemming`, { versie }),
+    trekToestemmingIn: (kindId) => leeg('DELETE', `/kinderen/${encodeURIComponent(kindId)}/toestemming`),
     poortcode: () => nietInThuis(),
     koppelTelefoon: () => nietInThuis(),
     maakBackup: () => nietInThuis(),

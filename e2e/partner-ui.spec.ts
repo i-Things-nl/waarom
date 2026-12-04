@@ -381,6 +381,19 @@ test.describe('beheer', () => {
     await expect(page.getByTestId('huisstijl-domein')).toHaveText('waarom.voorbeeld.nl');
   });
 
+  test('privacyverklaring: rode regel zolang de gegevens leeg zijn, weg na invullen', async ({ page }) => {
+    await page.goto('/beheer/?pauze=0#huisstijl');
+    await expect(page.getByTestId('privacy-leeg')).toContainText('Vul de gegevens voor de privacyverklaring in');
+    await page.getByTestId('privacy-adres').fill('Markt 1, Zuid');
+    await page.getByTestId('privacy-contact').fill('privacy@zuid.nl');
+    await page.getByTestId('privacy-links').fill('zuid.nl/privacy');
+    await page.getByTestId('privacy-contactBibliotheek').fill('088 123 45 67');
+    await page.getByTestId('bewaar-privacy').click();
+    await expect(page.getByTestId('privacy-bewaard')).toBeVisible();
+    await page.getByTestId('nav-overzicht').click();
+    await expect(page.getByTestId('privacy-leeg')).toHaveCount(0);
+  });
+
   test('e-mail: het wachtwoord is nooit terug te lezen en de testmail meldt de uitkomst', async ({ page }) => {
     await page.goto('/beheer/?pauze=0#email');
     await expect(page.getByTestId('smtp-ww')).toHaveValue('');

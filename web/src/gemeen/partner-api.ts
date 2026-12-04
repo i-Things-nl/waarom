@@ -1,7 +1,16 @@
 // Partnermodus (M7): inloggen van ouders en het beheerscherm. Echte server = één wissel in main.tsx.
 
+/** Gegevens die de beheerder invult voor de privacyverklaring; een lege tekst = nog niet ingevuld */
+export interface PrivacyGegevens {
+  adres: string;
+  contact: string;
+  links: string;
+  contactBibliotheek: string;
+}
+
 export interface PartnerInfo {
   naam: string;
+  privacy?: PrivacyGegevens;
   /** alleen op ouder- en beheerschermen en in e-mails; nooit op kindschermen */
   logo: string | null;
 }
@@ -121,6 +130,9 @@ export interface BeheerApi {
   auditlog(): Promise<AuditRegel[]>;
   koppelingen(): Promise<BeheerKoppelingen>;
   bewaarKoppelingen(k: BeheerKoppelingen): Promise<void>;
+  /** gegevens voor de privacyverklaring (adres, contact, links); leeg = nog niet ingevuld */
+  privacygegevens(): Promise<PrivacyGegevens>;
+  bewaarPrivacygegevens(p: PrivacyGegevens): Promise<{ ok: true } | { ok: false; uitleg: string }>;
   huisstijl(): Promise<Huisstijl>;
   bewaarHuisstijl(h: Huisstijl): Promise<{ ok: true } | { ok: false; uitleg: string }>;
   smtp(): Promise<SmtpInstelling>;

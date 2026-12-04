@@ -20,6 +20,7 @@ export const T = {
     geen: 'Deze tablet is nog niet gekoppeld. Vraag een grote mens.',
     ongeldig: 'Deze koppelcode werkt niet. Vraag een grote mens om een nieuwe.',
     verlopen: 'Deze koppelcode is verlopen. Vraag een grote mens om een nieuwe.',
+    'token-verlopen': 'Deze tablet moet opnieuw gekoppeld worden. Vraag je ouder.',
     storing: 'Het koppelen lukte niet. Vraag een grote mens, of probeer het straks nog eens.',
     opnieuw: 'Probeer nog eens',
   },

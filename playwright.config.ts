@@ -147,6 +147,7 @@ export default defineConfig({
       timeout: 30_000,
       env: {
         WAAROM_MODUS: 'partner',
+        WAAROM_BEHEER_EMAILS: 'beheer@voorbeeld.nl',
         WAAROM_POORT: String(PARTNER_POORT),
         WAAROM_HOST: '127.0.0.1',
         WAAROM_DATA_MAP: mkdtempSync(join(tmpdir(), 'waarom-e2e-partner-')),
