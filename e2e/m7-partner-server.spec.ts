@@ -225,9 +225,14 @@ test('ouder: welkom → inloglink uit de mail → passkey → voornaam → toest
   await page.goto('/ouder/');
   await expect(page.getByTestId('dashboard')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId('overzicht-laatste')).toBeVisible();
+  // Partner is eerlijk: geen bewaartermijn van de server en geen belofte dat het kind ziet dat de ouder las.
+  await expect(page.getByTestId('kosten-uitleg')).toContainText('maximum voor je hele OpenRouter-account');
+  await expect(page.getByTestId('gesprekken-bewaar')).toContainText('staan versleuteld op de tablet');
+  await expect(page.getByTestId('inzage-uitleg')).not.toContainText('ziet Sam in de app');
   await expect(page.getByTestId('gesprekken')).toContainText('Eén vraag over de lucht.');
   await page.locator('[data-testid^="heel-"]').first().click();
   await expect(page.getByTestId('gesprek-beurten')).toContainText('De lucht is blauw door het licht van de zon.');
+  await expect(page.getByTestId('gesprek-kind-ziet-niet')).toContainText('Sam ziet niet dat je dit leest.');
   telefoonState = await context.storageState({ indexedDB: true });
   expect(tabletFouten).toEqual([]);
   await tabletCtx.close();

@@ -175,6 +175,8 @@ export interface Kluis {
    */
   /** het gesprek met de laatste start (voor "deel het laatste gesprek" na een herstart van de tablet) */
   laatsteGesprek(kindId: string): Promise<string | null>;
+  /** staat het laatste gesprek (de laatste start) op gedeeld? Partner: de server weet dit niet, de tablet wel. */
+  laatsteGedeeld(kindId: string): Promise<boolean>;
   maakBackup(a: { kindId: string; groep: '3-5' | '6-8' | '9-11' | '12+'; tijdstip: string; maxBytes: number }): Promise<{ tijdstip: string; bytes: Uint8Array } | null>;
   wisBeurten(): Promise<void>;
   wisAlles(): Promise<void>;
@@ -223,6 +225,17 @@ export async function maakKluis(opslag: KluisOpslag): Promise<Kluis> {
       const huidig: GesprekMeta = open ? (JSON.parse(new TextDecoder().decode(open)) as GesprekMeta) : { start, gedeeld: false, onderwerpen: [] };
       const nieuw = f(huidig);
       await opslag.zetMeta({ sleutel, kindId, gesprekId, c: C.versleutel(s.g, new TextEncoder().encode(JSON.stringify(nieuw)), aad) });
+    },
+    async laatsteGedeeld(kindId) {
+      const s = await opslag.haalSleutels();
+      if (!s) return false;
+      let beste: { start: string; gedeeld: boolean } | null = null;
+      for (const m of await opslag.lijstMeta(kindId)) {
+        const open = C.ontsleutel(s.g, m.c, aadGesprekMeta(kindId, m.gesprekId));
+        const meta = open ? (JSON.parse(new TextDecoder().decode(open)) as GesprekMeta) : null;
+        if (meta && (!beste || meta.start > beste.start)) beste = { start: meta.start, gedeeld: meta.gedeeld === true };
+      }
+      return beste?.gedeeld ?? false;
     },
     async laatsteGesprek(kindId) {
       const s = await opslag.haalSleutels();

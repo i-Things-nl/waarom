@@ -25,6 +25,11 @@ export interface KindProfiel {
   laatsteGesprekGedeeld: boolean;
   /** 6–8: de ouder opende een heel gesprek; het kind ziet dat één keer (daarna `bevestigBekeken`) */
   bekekenDoorOuder: { door: string; tijd: string } | null;
+  /**
+   * Thuis: een ouder die een heel gesprek opent, laat het kind dat zien (6–8). Partner: dat gebeurt niet (de server
+   * weet niet wat de ouder opent). `false` = de eerlijke tekst "je ouders kunnen je hele gesprekken lezen". Ontbreekt = true.
+   */
+  ouderLeesMelding?: boolean;
 }
 
 export interface HoeWeetJeDat {

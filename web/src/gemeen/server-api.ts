@@ -262,7 +262,13 @@ export function maakServerApi(o: ServerApiOpties = {}): KindApi & { spraak: WebS
       if (k && eigen && (eigen.ids.apparaatId !== ids?.apparaatId || eigen.ids.kindId !== ids?.kindId)) await k.wisAlles();
     }).catch(() => undefined);
     // een oudere server stuurt deze velden niet mee: veilige standaard (privé, niets te melden)
-    return { ...p, laatsteGesprekGedeeld: p.laatsteGesprekGedeeld ?? false, bekekenDoorOuder: p.bekekenDoorOuder ?? null };
+    let gedeeld = p.laatsteGesprekGedeeld ?? false;
+    // Partner: de server bewaart geen gesprekken en weet dus niet of het laatste gedeeld is; de tablet wel.
+    if (ids && (p.leeftijdsgroep === '9-11' || p.leeftijdsgroep === '12+') && (p as unknown as { ouderLeesMelding?: boolean }).ouderLeesMelding === false) {
+      const k = await kluis().catch(() => null);
+      gedeeld = (await k?.laatsteGedeeld(ids.kindId).catch(() => false)) ?? false;
+    }
+    return { ...p, laatsteGesprekGedeeld: gedeeld, bekekenDoorOuder: p.bekekenDoorOuder ?? null };
   }
 
   async function vraag(tekst: string): Promise<VraagUitkomst> {

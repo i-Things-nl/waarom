@@ -131,6 +131,8 @@ export function maakServerOuderApi(o: ServerOuderOpties = {}): OuderApi & OuderS
       return new Promise<Gezin['ai']>(() => {});
     },
     trekAiSleutelIn: () => leeg('DELETE', '/ai'),
+    beveiligingGezien: () => leeg('POST', '/beveiliging/gezien', {}),
+    zetInloglink: (aan) => leeg('PUT', '/inloglink', { aan }),
     maakKind: (kind: NieuwKind) => json<KindKort>('POST', '/kinderen', kind),
     async koppelCode(kindId) {
       const r = await json<{ link: string; verlooptOpMs: number; sinds: string }>('POST', `/kinderen/${encodeURIComponent(kindId)}/koppelcode`, {});

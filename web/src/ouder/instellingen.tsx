@@ -22,6 +22,7 @@ export function Instellingen(p: { api: OuderApi; gezinNaam: string; rol: Rol; aa
   const [bevestig, zetBevestig] = useState('');
   const [verwijderFout, zetVerwijderFout] = useState(false);
   const [bewaard, zetBewaard] = useState(false);
+  const [inloglinkFout, zetInloglinkFout] = useState<string | null>(null);
   const [email, zetEmail] = useState<string | null>(null);
   const [emailBewaard, zetEmailBewaard] = useState(false);
   const [lees, zetLees] = useState<PrivacyKeuze | null>(null);
@@ -65,6 +66,19 @@ export function Instellingen(p: { api: OuderApi; gezinNaam: string; rol: Rol; aa
         {emailBewaard && <span class="klein goed" role="status" data-testid="email-bewaard">Bewaard.</span>}
         {test && <span class="klein" role="status" data-testid="test-uitkomst">{test.gelukt === test.apparaten ? `Gelukt: de testmelding kwam aan op ${test.gelukt} ${test.gelukt === 1 ? 'apparaat' : 'apparaten'}.` : `Op ${test.gelukt} van de ${test.apparaten} apparaten kwam de testmelding aan. Open op het andere apparaat Waarom en zet meldingen aan.`}</span>}
       </section>
+
+      {p.partner && gezin?.inloglink && (
+        <section class="kaart" data-testid="inloglink-kaart">
+          <h2>Inloggen met een e-maillink</h2>
+          <span class="uitleg">Met een e-maillink kom je in Waarom als je je passkey kwijt bent. Maar wie jouw mail kan lezen, kan dan ook in jouw account. Zet het uit als je alleen met je passkey wilt inloggen.</span>
+          <label class="rij" style={{ gap: '12px', alignItems: 'center' }}>
+            <input type="checkbox" data-testid="inloglink-aan" checked={gezin.inloglink.aan} disabled={gezin.inloglink.aan && !gezin.inloglink.magUit} onChange={(e) => { const aan = (e.currentTarget as HTMLInputElement).checked; zetInloglinkFout(null); void p.api.zetInloglink(aan).then(() => p.api.gezin().then(zetGezin), (x) => zetInloglinkFout(x instanceof Error ? x.message : 'Dit lukte niet.')); }} />
+            <span>Inloggen met een e-maillink staat {gezin.inloglink.aan ? 'aan' : 'uit'}</span>
+          </label>
+          {gezin.inloglink.aan && !gezin.inloglink.magUit && <span class="klein" data-testid="inloglink-eerst-passkey">Maak eerst een passkey op dit toestel. Zonder passkey kun je de e-maillink niet uitzetten: dan kom je er niet meer in.</span>}
+          {inloglinkFout && <span class="klein" role="alert" data-testid="inloglink-fout">{inloglinkFout}</span>}
+        </section>
+      )}
 
       {p.rol === 'beheerder' && (
       <section class="kaart" data-testid="rollen">

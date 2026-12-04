@@ -45,6 +45,13 @@ export interface Gezin {
   backup?: { status: 'ok' | 'mislukt' | 'uitgebleven' | 'uit'; laatsteOk: string | null; fout: string | null } | null;
   /** M7 (Partner): huidige versie van de privacyverklaring; wijkt die af van toestemmingVersie, dan vraagt het dashboard om opnieuw te bevestigen */
   privacyVersieNu?: string;
+  /**
+   * Partner: wat het hele gezin moet weten over de beveiliging, ongezien en uit de laatste 30 dagen (nieuwste eerst);
+   * leeg voor de verzorger. `inloglink`: iemand logde in met een e-maillink; `koppeling`: de AI-koppeling veranderde.
+   */
+  beveiliging?: { soort: 'inloglink' | 'koppeling'; tijd: string }[];
+  /** Partner: mag deze ouder inloggen met een e-maillink? `magUit`: er is een passkey, dus uitzetten kan. */
+  inloglink?: { aan: boolean; magUit: boolean };
   /** onderwerp van de eerste zorgmelding die bovenaan moet staan (alleen kindId + id; geen inhoud) */
   meldingen: { id: string; kindId: string; kindBijnaam: string; tijd: string; ernst: Ernst; titel: string | null; nietVerstuurd?: boolean }[];
 }
@@ -215,6 +222,10 @@ export interface OuderApi {
   geefToestemming(versie: string): Promise<void>;
   koppelAi(opties: { limietEuro: number | null; vervalMaanden: number }): Promise<Gezin['ai']>;
   trekAiSleutelIn(): Promise<void>;
+  /** Partner: de ouder heeft de beveiligingsberichten gezien ("Ja, dat was ik"; ook na het intrekken van de sleutel). */
+  beveiligingGezien(): Promise<void>;
+  /** Partner: inloggen met een e-maillink aan of uit voor deze ouder. Zonder passkey weigert de server (409). */
+  zetInloglink(aan: boolean): Promise<void>;
   maakKind(kind: NieuwKind): Promise<KindKort>;
   /** eenmalige code voor de QR (5 minuten); de nep levert een tekst, de echte server een echte QR-inhoud */
   koppelCode(kindId: string): Promise<{ code: string; verlooptOpMs: number }>;

@@ -345,6 +345,7 @@ export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
         <Ouders
           leeftijd={s.leeftijd}
           ouders={ouders}
+          {...(s.profiel?.ouderLeesMelding === false ? { ouderLeesMelding: false } : {})}
           onTerug={() => dispatch({ t: 'terug' })}
           onLeesVoor={() => void spraak.leesVoor(`Wat zien ${ouders}?`, { langzaam: false })}
           gedeeld={s.gedeeld}

@@ -18,7 +18,7 @@ import './ouder.css';
 // Partnermodus (M7, alleen nep): ?modus=partner  met  ?account=nieuw|bekend  ?passkey=niet  ?wacht=<seconden>  ?partnernaam=<naam>
 // OpenRouter komt na "AI koppelen" terug met ?code=…&state=…: dat is géén nep-parameter.
 const q = new URLSearchParams(location.search);
-const NEP_PARAMS = ['nep', 'gezin', 'melding', 'ai', 'rol', 'limiet', 'pauze', 'koppelfout', 'sessie', 'push', 'pushweigert', 'authfout', 'toestemmingfout', 'nietverstuurd', 'backup', 'modus', 'privacy', 'account', 'partnernaam', 'wacht'];
+const NEP_PARAMS = ['nep', 'gezin', 'melding', 'ai', 'rol', 'limiet', 'pauze', 'koppelfout', 'sessie', 'push', 'pushweigert', 'authfout', 'toestemmingfout', 'nietverstuurd', 'backup', 'modus', 'privacy', 'account', 'partnernaam', 'wacht', 'beveiliging'];
 const metNep = __NEP__ && NEP_PARAMS.some((p) => q.has(p));
 const partnerNep = metNep && q.get('modus') === 'partner';
 
@@ -41,6 +41,8 @@ async function nepApi() {
   if (q.get('authfout') === '1') opties.authFout = true;
   if (q.get('toestemmingfout') === '1') opties.toestemmingFout = true;
   if (q.get('nietverstuurd') === '1') opties.nietVerstuurd = true;
+  if (q.get('beveiliging') === '1') opties.beveiliging = true;
+  if (q.get('passkey') === 'niet') opties.zonderPasskey = true;
   const backup = q.get('backup');
   if (backup === 'ok' || backup === 'mislukt' || backup === 'uitgebleven' || backup === 'uit' || backup === 'geen') opties.backup = backup;
   const pauze = Number(q.get('pauze'));

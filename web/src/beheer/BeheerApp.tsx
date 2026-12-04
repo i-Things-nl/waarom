@@ -64,7 +64,7 @@ export function BeheerApp({ api, auth, info, wachtS }: { api: BeheerApi; auth: P
     <>
       <header class="kop" data-testid="beheer-kop">
         <div>
-          <span class="merk">{info.logo ? <img src={info.logo} alt="" height="28" /> : null}Waarom · {info.naam} <span class="klein" style={{ fontWeight: 400 }}>voor beheerders</span></span>
+          <span class="merk">{info.logo ? <img src={info.logo} alt="" height="28" /> : null}Waarom{info.naam !== 'Waarom' ? ` · ${info.naam}` : ''} <span class="klein" style={{ fontWeight: 400 }}>voor beheerders</span></span>
         </div>
       </header>
       <div class="pagina beheer">

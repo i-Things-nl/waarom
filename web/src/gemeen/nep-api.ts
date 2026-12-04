@@ -16,6 +16,8 @@ export interface NepOpties {
   introGezien: boolean;
   /** de ouder las een gesprek (6–8): het kind krijgt één keer de melding */
   bekeken: boolean;
+  /** ?modus=partner: de server weet niet wat een ouder opent, dus geen "ouder las" en de eerlijke 6–8-tekst */
+  partner?: boolean;
   /** `true`: delen weigert */
   deelFout: boolean;
   /** `true`: bevestigen dat het gelezen is mislukt */
@@ -101,7 +103,8 @@ export function maakNepApi(opties: Partial<NepOpties> = {}): KindApi {
         leesgemak: true,
         introGezien,
         laatsteGesprekGedeeld: gedeeld,
-        bekekenDoorOuder: bekeken,
+        bekekenDoorOuder: o.partner ? null : bekeken,
+        ...(o.partner ? { ouderLeesMelding: false } : {}),
         ...thema,
       };
     },

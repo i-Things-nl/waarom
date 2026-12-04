@@ -190,3 +190,17 @@ describe('tabletkluis: back-up (deel C)', () => {
     expect(inhoud.gesprekken.map((g) => g.id)).toEqual(['nieuw']);
   });
 });
+
+describe('tabletkluis: laatsteGedeeld (Partner: de server weet niet of het laatste gesprek gedeeld is)', () => {
+  it('geeft het delen van het gesprek met de laatste start; zonder gesprekken false', async () => {
+    const kluis = await maakKluis(maakGeheugenKluis());
+    expect(await kluis.laatsteGedeeld(ids.kindId)).toBe(false);
+    await kluis.ontvangRelais(ids, I.r, C.vanBase64(U.relais.tablet.c));
+    expect(await kluis.laatsteGedeeld(ids.kindId)).toBe(false);
+    await kluis.werkGesprekBij(ids.kindId, 'g-oud', (m) => ({ ...m, gedeeld: true }), '2026-12-01T10:00:00.000Z');
+    await kluis.werkGesprekBij(ids.kindId, 'g-nieuw', (m) => m, '2026-12-02T10:00:00.000Z');
+    expect(await kluis.laatsteGedeeld(ids.kindId)).toBe(false);
+    await kluis.werkGesprekBij(ids.kindId, 'g-nieuw', (m) => ({ ...m, gedeeld: true }), '2026-12-02T10:00:00.000Z');
+    expect(await kluis.laatsteGedeeld(ids.kindId)).toBe(true);
+  });
+});

@@ -306,3 +306,21 @@ describe('tablet: back-up uploaden', () => {
     expect((await t.lees(t.uploads[0]!))!.gesprekken[0]!.beurten).toHaveLength(2);
   });
 });
+
+describe('tablet: delen 9+ in Partner (r1-M1)', () => {
+  it('profiel.laatsteGesprekGedeeld komt uit de meta van de tablet (de server geeft false), en delen zet het in de meta', async () => {
+    const kluisOpslag = maakGeheugenKluis();
+    const kluis = await maakKluis(kluisOpslag);
+    await kluis.ontvangRelais({ gezinId: I.gezinId, kindId: I.kindId, apparaatId: I.tabletId }, I.r, C.vanBase64(U.relais.tablet.c));
+    await kluis.werkGesprekBij(I.kindId, 'g1', (m) => ({ ...m, gedeeld: true }), '2026-12-04T08:00:00.000Z');
+    const api = maakServerApi({
+      opslag: opslag({ waarom_apparaat: 'tok' }) as unknown as Storage,
+      kluis: kluisOpslag,
+      backupControleMs: 0,
+      fetch: async (url) => (String(url).endsWith('/profiel') ? new Response(JSON.stringify({ ...PROFIEL, leeftijdsgroep: '9-11', groep: '9-11', ouderLeesMelding: false, laatsteGesprekGedeeld: false })) : new Response('{"gedeeld":true}')),
+    });
+    const p = await api.profiel();
+    expect(p.laatsteGesprekGedeeld).toBe(true);
+    expect(p.ouderLeesMelding).toBe(false);
+  });
+});

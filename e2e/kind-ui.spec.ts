@@ -516,3 +516,20 @@ test('losgekoppelde tablet: het koppelscherm toont de Kindertelefoon', async ({ 
   await expect(page.getByTestId('scherm-koppelen')).toBeVisible();
   await expect(page.getByTestId('kindertelefoon')).toContainText('0800-0432');
 });
+
+test('Partner 6–8 (r1-B1): geen "ouder las je gesprek" en geen samenvatting; eerlijk "kunnen je hele gesprekken lezen"', async ({ page }) => {
+  const fouten = await open(page, 'modus=partner&leeftijd=6-8&bekeken=1');
+  await expect(page.getByTestId('bekeken-melding')).toHaveCount(0);
+  await page.getByTestId('tegel-ouders').click();
+  await expect(page.getByTestId('ouders-lezen-eerlijk')).toContainText('kunnen je hele gesprekken lezen');
+  const tekst = await page.getByTestId('scherm-ouders').innerText();
+  expect(tekst).not.toMatch(/korte samenvatting|las je gesprek|dan zie je dat hier/i);
+  expect(fouten).toEqual([]);
+});
+
+test('Thuis 6–8 blijft: voorbeeld "las je gesprek" en korte samenvatting', async ({ page }) => {
+  await open(page, 'leeftijd=6-8');
+  await page.getByTestId('tegel-ouders').click();
+  await expect(page.getByTestId('scherm-ouders')).toContainText('Een korte samenvatting van je gesprek.');
+  await expect(page.getByTestId('scherm-ouders')).toContainText('las je gesprek');
+});
