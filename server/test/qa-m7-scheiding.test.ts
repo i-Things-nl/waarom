@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 // QA (dev-qa), M7 punt 1: drie gezinnen op één Partner-server. Met de sessie of het tablettoken van gezin B (en C)
 // wordt ELKE route uit de app zelf (app.routes) aangeroepen met de echte ids van gezin A, en met verzonnen ids.
 // Eisen: nooit 2xx voor een route met een A-id; het antwoord lekt niets van A; het antwoord op een A-id is gelijk

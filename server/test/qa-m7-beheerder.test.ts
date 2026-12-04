@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 // QA (dev-qa), M7 punt 6: de partnerbeheerder ziet nooit gesprekken, meldinginhoud, AI-sleutels of herstelgegevens,
 // via geen enkele beheerroute (uit app.routes), geen export en geen mail. Blokkeren en verwijderen werken meteen:
 // lopende ouder-sessies en tablets worden direct afgesloten, de andere gezinnen merken er niets van.
@@ -64,7 +63,7 @@ describe('M7 punt 6: de beheerder ziet nooit inhoud', () => {
       const pad = p.replace(/:[A-Za-z]+/g, 'x');
       const res = await w.vraag(m, pad, { cookie: beheer, ...(m === 'GET' || m === 'DELETE' ? {} : { body: {} }) });
       expect(res.status, `${s} met beheersessie`).toBe(401);
-      const als = await w.vraag(m, pad, { token: beheer.split('=')[1], ...(m === 'GET' || m === 'DELETE' ? {} : { body: {} }) });
+      const als = await w.vraag(m, pad, { token: beheer.split('=')[1]!, ...(m === 'GET' || m === 'DELETE' ? {} : { body: {} }) });
       expect([401, 403, 404], `${s} met beheertoken als tablet`).toContain(als.status);
     }
   });
