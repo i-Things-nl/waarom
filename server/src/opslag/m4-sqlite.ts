@@ -96,6 +96,19 @@ export function maakGesprekken(db: DatabaseSync, gezinId: GezinId, tijd: () => s
         `UPDATE bericht SET verborgen = 1 WHERE id = (SELECT id FROM bericht WHERE gezin_id = ? AND gesprek_id = ? AND rol = 'kind' AND (tijd < ? OR (tijd = ? AND rowid < ?)) ORDER BY tijd DESC, rowid DESC LIMIT 1)`,
       ).run(gezinId, w['gesprek_id'] as string, w['tijd'] as string, w['tijd'] as string, w['rowid'] as number);
     },
+    heeftVerborgen(gesprekId) {
+      return !!db.prepare('SELECT 1 FROM bericht WHERE gezin_id = ? AND gesprek_id = ? AND verborgen = 1 LIMIT 1').get(gezinId, gesprekId);
+    },
+    verbergNaEersteVerborgen() {
+      return Number(
+        db
+          .prepare(
+            `UPDATE bericht SET verborgen = 1 WHERE gezin_id = ? AND verborgen = 0 AND rowid > (
+               SELECT min(v.rowid) FROM bericht v WHERE v.gezin_id = bericht.gezin_id AND v.gesprek_id = bericht.gesprek_id AND v.verborgen = 1)`,
+          )
+          .run(gezinId).changes,
+      );
+    },
     zetOnderwerp(gesprekId, label) {
       db.prepare(
         `UPDATE bericht SET label = ? WHERE id = (SELECT id FROM bericht WHERE gezin_id = ? AND gesprek_id = ? AND rol = 'waarom' ORDER BY tijd DESC, rowid DESC LIMIT 1)`,

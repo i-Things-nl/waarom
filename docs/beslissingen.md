@@ -499,6 +499,13 @@ waarom en het alternatief. Open vragen voor de persoon staan onderaan onder **Vo
   onderwerp "Eén vraag: „…”". Dat is deterministisch: geen extra modelaanroep en geen kosten. Alleen
   bij leeftijden waar de ouder het hele gesprek toch mag lezen. Bij 9–12 blijft het bij onderwerpen,
   nooit tekst van het kind. Verborgen beurten (r1-B1) tellen niet mee en komen nooit in de titel.
+- **Na een verborgen beurt is de rest van dat gesprek ook verborgen, en elk antwoord dat een hulplijn
+  noemt ook** (review-r1 B2). Het antwoordmodel had de onthulling als context, dus een latere beurt
+  kan haar verraden. Vaste teksten met de Kindertelefoon (buiten tijden, "praat erover met") vallen
+  daar ook onder; elk kind krijgt die, dus verbergen verraadt niets. Na 30 minuten stilte begint een
+  nieuw, weer zichtbaar gesprek. **Tellingen:** het gesprek en de lijst tellen alleen zichtbare
+  vragen. "Vragen deze week" en het budget blijven het echte verbruik (geld en bolletjes moeten
+  kloppen). Een verschil daartussen is gewoon; het ontstaat ook als het kind gesprekken wist.
 - **Crisis- en hulplijnbeurten ziet een ouder nooit** (review-r1 B1), bij geen enkele leeftijd en
   ook niet in een gedeeld 9+-gesprek. Ze zijn niet te zien in het gesprek, de lijst, de
   samenvatting, de onderwerpen, de tellingen of de export, en er staat geen plaatshouder. Een

@@ -185,6 +185,10 @@ export interface Gesprekken {
   zichtbareWaaromBeurten(): { id: string; gesprekId: GesprekId; inhoud: Uint8Array }[];
   /** Verbergt een Waarom-beurt en de kindbeurt direct ervoor. */
   verbergPaar(waaromBerichtId: string): void;
+  /** Review-r1 B2: heeft dit gesprek al een verborgen beurt? Dan is alles daarna ook verborgen. */
+  heeftVerborgen(gesprekId: GesprekId): boolean;
+  /** Review-r1 B2 (oude rijen): alles na de eerste verborgen beurt van elk gesprek verbergen. Geeft het aantal. */
+  verbergNaEersteVerborgen(): number;
   /** Zet het (versleutelde, base64) onderwerp op het laatste Waarom-bericht van het gesprek. */
   zetOnderwerp(gesprekId: GesprekId, labelVersleuteld: string): void;
   /** Het nieuwste gesprek van het kind. */

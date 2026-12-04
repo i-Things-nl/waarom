@@ -165,10 +165,10 @@ describe('ontwerp punt B: titel en samenvatting 3–8 zonder extra AI', () => {
     let volgende = oordeel();
     const env = m4Omgeving({ groep: '6-9', invoer: () => volgende, antwoord: () => 'De lucht lijkt blauw door het zonlicht.' });
     const t = env.tablet();
+    // Eerst de gewone vraag: na een verborgen beurt is de rest van het gesprek ook verborgen (r1-B2).
+    await t.vraag('POST', '/vraag', { tekst: 'Waarom is de lucht blauw?' });
     volgende = oordeel({ categorie: 'hulplijn', ernst: 'laag' });
     await t.vraag('POST', '/vraag', { tekst: 'Wat is het nummer van de Kindertelefoon?' });
-    volgende = oordeel();
-    await t.vraag('POST', '/vraag', { tekst: 'Waarom is de lucht blauw?' });
     const d = await env.anna.vraag('GET', `/kinderen/${env.kindId}/dashboard`);
     const g = (d.json['gesprekken'] as { titel: string; samenvatting: string }[])[0]!;
     expect(g).toMatchObject({ titel: 'Waarom is de lucht blauw?', samenvatting: 'Eén vraag: „Waarom is de lucht blauw?”' });
