@@ -493,6 +493,13 @@ waarom en het alternatief. Open vragen voor de persoon staan onderaan onder **Vo
     (`gesprek.gedeeld` op de server, `PUT /api/kind/delen`); anders 403 met
     "{bijnaam} heeft dit gesprek niet gedeeld."
   - De server is de bron van waarheid; de UI kan niets "openen" wat de server niet geeft.
+- **Crisis- en hulplijnbeurten ziet een ouder nooit** (review-r1 B1), bij geen enkele leeftijd en
+  ook niet in een gedeeld 9+-gesprek. Ze zijn niet te zien in het gesprek, de lijst, de
+  samenvatting, de onderwerpen, de tellingen of de export, en er staat geen plaatshouder. Een
+  gesprek met alleen zulke beurten bestaat niet voor de ouder. Ze blijven in de database voor
+  `crisis_vervolg`. Oude rijen worden bij het starten herkend op de exacte vaste tekst. Reden: een
+  ouder kan de dader zijn (V10, V14), en de kind-app belooft "zie je niet bij papa en mama". De
+  melding zelf blijft generiek (zorgsignaal).
 - **Samenvatting en opener deterministisch** uit de versleutelde onderwerplabels, zonder AI. Er
   gaat geen gespreksinhoud opnieuw naar een model, en het kost niets.
 - **Export volgt de zichtbaarheid:** bij 9+ zijn niet-gedeelde gesprekken alleen onderwerpen
@@ -592,5 +599,6 @@ Open beslissingen die de persoon neemt. Tot dan geldt de strengere of standaardk
 | V20 | **Gezin verwijderen in Thuis:** na verwijderen is een herstart nodig voor een nieuwe installatiecode. Direct een nieuwe code maken (dan kan wie de datamap leest meteen opnieuw installeren)? | herstart nodig (strenger) |
 | V21 | **Export door een ouder (niet beheerder)?** BOUWPLAN noemt "de ouder". | alleen beheerder |
 | V22 | **iOS-push** werkt alleen als de ouder-app op het beginscherm staat (PWA). Manifest en iconen zijn bij dev-design gevraagd. Tot dan op iOS: e-mail als terugval. | e-mail als terugval; de app zegt het (oranje regel "niet-mogelijk") |
+| V23 | **Crisis- en hulplijnbeurten ook bij 3–5 verbergen**, ook al zit de ouder er bedoeld naast (besluit orch-lead, review-r1 B1). | verborgen bij alle leeftijden |
 | V18 | **Herstelcode** alleen in Thuis; in partnermodus herstel via een andere ouder (uitnodiging) of de partner (M7). | zo gebouwd |
 | V14 | **Crisistekst zegt "een volwassene die je vertrouwt"** in plaats van "papa of mama" (ontwerp), omdat bij misbruik een ouder de dader kan zijn. | "een volwassene die je vertrouwt, bijvoorbeeld een juf, een meester of iemand thuis" |

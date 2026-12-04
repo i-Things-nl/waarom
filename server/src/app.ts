@@ -5,6 +5,7 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { gezinssleutel, gezinssleutelLeesbaar } from './opslag/gezinssleutel.js';
+import { verbergOudeCrisisbeurten } from './ouder/verbergen.js';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -119,7 +120,10 @@ export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts
     const gezinId = opslag.gezinnen.enige();
     if (gezinId) {
       try {
-        gezinssleutel(opslag.voorGezin(gezinId), sleutel, false);
+        const g = opslag.voorGezin(gezinId);
+        const s = gezinssleutel(g, sleutel, false);
+        // Review-r1 B1: oude crisis- en hulplijnbeurten alsnog verbergen voor ouders.
+        if (s) verbergOudeCrisisbeurten(g, s, prompts ?? laadPrompts(), logger);
       } catch {
         logger.fout('gezinssleutel niet te openen met deze serversleutel (/data/secret); gesprekken worden niet bewaard', {});
       }

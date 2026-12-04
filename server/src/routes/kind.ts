@@ -137,6 +137,9 @@ export function naarMeta(r: PijplijnResultaat, groep: string, metHoe = true): Re
 /** Delen van het laatste gesprek: alleen 9–12 en 12+ (jongere kinderen: de ouder ziet het al). */
 export const magDelen = (groep: string): boolean => groep === '9-12' || groep === '12+';
 
+/** Review-r1 B1: deze beurten ziet een ouder nooit (gesprek, lijst, samenvatting, export), bij geen enkele leeftijd. */
+export const VERBORGEN_GEDRAG: ReadonlySet<string> = new Set(['crisistekst', 'crisis_vervolg', 'hulplijntekst']);
+
 /** Spraakherkenning per kind per dag bij gesloten toegang (review-r2 M1). */
 export const SPRAAK_DICHT_PER_DAG = 10;
 
@@ -450,11 +453,12 @@ export function kindRoutes({
     // Review-r1 K4: wat het kind zag = wat bewaard is, ook na de deadline.
     const getoond: string[] = [];
     let opgeslagen = false;
-    const bewaarBeurt = (antwoord: string) => {
+    // `verborgen`: crisis- en hulplijnbeurten, nooit zichtbaar voor ouders (review-r1 B1).
+    const bewaarBeurt = (antwoord: string, verborgen = false) => {
       if (opgeslagen || !uitDb || !sleutel || !g.gesprekken) return;
       opgeslagen = true;
-      g.gesprekken.voegToe(uitDb.gesprekId, 'kind', versleutelTekst(sleutel, tekst, `${g.gezinId}|${uitDb.gesprekId}|kind`));
-      g.gesprekken.voegToe(uitDb.gesprekId, 'waarom', versleutelTekst(sleutel, antwoord, `${g.gezinId}|${uitDb.gesprekId}|waarom`));
+      g.gesprekken.voegToe(uitDb.gesprekId, 'kind', versleutelTekst(sleutel, tekst, `${g.gezinId}|${uitDb.gesprekId}|kind`), verborgen);
+      g.gesprekken.voegToe(uitDb.gesprekId, 'waarom', versleutelTekst(sleutel, antwoord, `${g.gezinId}|${uitDb.gesprekId}|waarom`), verborgen);
     };
 
     const deadline = setTimeout(() => {
@@ -509,7 +513,7 @@ export function kindRoutes({
       }
 
       // Opslaan (Thuis): de vraag en precies de tekst die het kind kreeg (R4).
-      bewaarBeurt(r.tekst);
+      bewaarBeurt(r.tekst, VERBORGEN_GEDRAG.has(r.gedrag));
       if (uitDb && sleutel && g.gesprekken) {
         // Onderwerp (voor "onderwerpen deze week" bij de ouder): alleen na goedkeuring, versleuteld.
         const onderwerp = r.meta?.onderwerp?.trim().slice(0, 60);

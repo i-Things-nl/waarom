@@ -36,7 +36,9 @@ export function maakGesprekken(db: DatabaseSync, gezinId: GezinId, tijd: () => s
     bekekenDoor: tn(r, 'bekeken_door'),
   });
   const kolommen = `g.id, g.kind_id, g.gestart_op, g.gedeeld, g.bekeken_op, g.bekeken_door,
-    (SELECT max(b.tijd) FROM bericht b WHERE b.gesprek_id = g.id AND b.gezin_id = g.gezin_id) AS laatste_op`;
+    (SELECT max(b.tijd) FROM bericht b WHERE b.gesprek_id = g.id AND b.gezin_id = g.gezin_id AND b.verborgen = 0) AS laatste_op`;
+  // Review-r1 B1: een gesprek met alleen verborgen beurten (crisis/hulplijn) bestaat niet voor ouders.
+  const zichtbaar = `EXISTS (SELECT 1 FROM bericht b WHERE b.gesprek_id = g.id AND b.gezin_id = g.gezin_id AND b.verborgen = 0)`;
   return {
     aantal() {
       return Number(db.prepare('SELECT count(*) AS n FROM gesprek WHERE gezin_id = ?').get(gezinId)?.['n'] ?? 0);
@@ -55,8 +57,8 @@ export function maakGesprekken(db: DatabaseSync, gezinId: GezinId, tijd: () => s
       db.prepare('INSERT INTO gesprek (id, gezin_id, kind_id, gestart_op) VALUES (?, ?, ?, ?)').run(id, gezinId, kindId, tijd());
       return id;
     },
-    voegToe(gesprekId, rol, inhoud) {
-      db.prepare('INSERT INTO bericht (id, gezin_id, gesprek_id, rol, inhoud_versleuteld, tijd) VALUES (?, ?, ?, ?, ?, ?)').run(randomUUID(), gezinId, gesprekId, rol, inhoud, tijd());
+    voegToe(gesprekId, rol, inhoud, verborgen = false) {
+      db.prepare('INSERT INTO bericht (id, gezin_id, gesprek_id, rol, inhoud_versleuteld, tijd, verborgen) VALUES (?, ?, ?, ?, ?, ?, ?)').run(randomUUID(), gezinId, gesprekId, rol, inhoud, tijd(), verborgen ? 1 : 0);
     },
     laatste(gesprekId, n) {
       const rijen = db
@@ -66,19 +68,33 @@ export function maakGesprekken(db: DatabaseSync, gezinId: GezinId, tijd: () => s
     },
     lijst(kindId, sinds, max) {
       return db
-        .prepare(`SELECT ${kolommen} FROM gesprek g WHERE g.gezin_id = ? AND g.kind_id = ? AND g.gestart_op >= ? ORDER BY g.gestart_op DESC LIMIT ?`)
+        .prepare(`SELECT ${kolommen} FROM gesprek g WHERE g.gezin_id = ? AND g.kind_id = ? AND g.gestart_op >= ? AND ${zichtbaar} ORDER BY g.gestart_op DESC LIMIT ?`)
         .all(gezinId, kindId, sinds, max)
         .map(naarGesprek);
     },
     haalGesprek(gesprekId) {
-      const r = db.prepare(`SELECT ${kolommen} FROM gesprek g WHERE g.gezin_id = ? AND g.id = ?`).get(gezinId, gesprekId);
+      const r = db.prepare(`SELECT ${kolommen} FROM gesprek g WHERE g.gezin_id = ? AND g.id = ? AND ${zichtbaar}`).get(gezinId, gesprekId);
       return r ? naarGesprek(r) : undefined;
     },
     berichten(gesprekId) {
       return db
-        .prepare(`SELECT rol, inhoud_versleuteld, label, tijd FROM bericht WHERE gezin_id = ? AND gesprek_id = ? AND rol IN ('kind', 'waarom') ORDER BY tijd, rowid`)
+        .prepare(`SELECT rol, inhoud_versleuteld, label, tijd FROM bericht WHERE gezin_id = ? AND gesprek_id = ? AND rol IN ('kind', 'waarom') AND verborgen = 0 ORDER BY tijd, rowid`)
         .all(gezinId, gesprekId)
         .map((x) => ({ rol: x['rol'] === 'kind' ? ('kind' as const) : ('waarom' as const), inhoud: x['inhoud_versleuteld'] as Uint8Array, label: tn(x, 'label'), tijd: t(x, 'tijd') }));
+    },
+    zichtbareWaaromBeurten() {
+      return db
+        .prepare(`SELECT id, gesprek_id, inhoud_versleuteld FROM bericht WHERE gezin_id = ? AND rol = 'waarom' AND verborgen = 0`)
+        .all(gezinId)
+        .map((x) => ({ id: t(x, 'id'), gesprekId: t(x, 'gesprek_id') as GesprekId, inhoud: x['inhoud_versleuteld'] as Uint8Array }));
+    },
+    verbergPaar(waaromBerichtId) {
+      const w = db.prepare('SELECT gesprek_id, tijd, rowid FROM bericht WHERE gezin_id = ? AND id = ?').get(gezinId, waaromBerichtId);
+      if (!w) return;
+      db.prepare('UPDATE bericht SET verborgen = 1 WHERE gezin_id = ? AND id = ?').run(gezinId, waaromBerichtId);
+      db.prepare(
+        `UPDATE bericht SET verborgen = 1 WHERE id = (SELECT id FROM bericht WHERE gezin_id = ? AND gesprek_id = ? AND rol = 'kind' AND (tijd < ? OR (tijd = ? AND rowid < ?)) ORDER BY tijd DESC, rowid DESC LIMIT 1)`,
+      ).run(gezinId, w['gesprek_id'] as string, w['tijd'] as string, w['tijd'] as string, w['rowid'] as number);
     },
     zetOnderwerp(gesprekId, label) {
       db.prepare(

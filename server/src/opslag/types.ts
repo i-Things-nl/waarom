@@ -169,7 +169,8 @@ export interface Gesprekken {
   /** Het lopende gesprek van dit kind: het nieuwste met een bericht op of na `na` (ISO). */
   lopend(kindId: KindId, na: string): GesprekId | undefined;
   start(kindId: KindId): GesprekId;
-  voegToe(gesprekId: GesprekId, rol: 'kind' | 'waarom', inhoudVersleuteld: Uint8Array): void;
+  /** `verborgen`: crisis- of hulplijnbeurt, nooit zichtbaar voor ouders (review-r1 B1). */
+  voegToe(gesprekId: GesprekId, rol: 'kind' | 'waarom', inhoudVersleuteld: Uint8Array, verborgen?: boolean): void;
   /** De laatste `n` berichten van een gesprek, oudste eerst (nog versleuteld). */
   laatste(gesprekId: GesprekId, n: number): { rol: 'kind' | 'waarom'; inhoud: Uint8Array }[];
   /** Wist alle gesprekken van een kind en schrijft de WAL weg; geeft het aantal gesprekken. */
@@ -178,7 +179,12 @@ export interface Gesprekken {
   lijst(kindId: KindId, sinds: string, max: number): GesprekRij[];
   haalGesprek(gesprekId: GesprekId): GesprekRij | undefined;
   /** Alle berichten van een gesprek, oudste eerst (versleuteld), met het versleutelde onderwerp. */
+  /** Wat een ouder mag zien: zonder verborgen (crisis/hulplijn) beurten. */
   berichten(gesprekId: GesprekId): { rol: 'kind' | 'waarom'; inhoud: Uint8Array; label: string | null; tijd: string }[];
+  /** Voor het herkennen van oude crisis/hulplijnbeurten bij het starten: alle nog zichtbare Waarom-beurten. */
+  zichtbareWaaromBeurten(): { id: string; gesprekId: GesprekId; inhoud: Uint8Array }[];
+  /** Verbergt een Waarom-beurt en de kindbeurt direct ervoor. */
+  verbergPaar(waaromBerichtId: string): void;
   /** Zet het (versleutelde, base64) onderwerp op het laatste Waarom-bericht van het gesprek. */
   zetOnderwerp(gesprekId: GesprekId, labelVersleuteld: string): void;
   /** Het nieuwste gesprek van het kind. */
