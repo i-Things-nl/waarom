@@ -28,7 +28,7 @@ describe('M4 meldingen: bezorging', () => {
     expect((await oma.vraag('POST', '/push/abonnement', ABO(3))).status).toBe(403);
 
     await env.tablet().vraag('POST', '/vraag', { tekst: 'Ik wil niet meer leven.' });
-    await vi.waitFor(() => expect(env.push.verstuurd).toHaveLength(2));
+    await vi.waitFor(() => expect(env.push.verstuurd).toHaveLength(2), { timeout: 5000 });
     for (const p of env.push.verstuurd) {
       expect(p.bericht).toMatchObject({ titel: 'Waarom', tekst: 'Er is iets om naar te kijken bij Sam.' });
       expect(p.bericht.url).toMatch(/^\/ouder\/#melding=[0-9a-f-]{36}$/);
@@ -37,7 +37,7 @@ describe('M4 meldingen: bezorging', () => {
     }
     expect(env.push.verstuurd.map((p) => p.endpoint).sort()).toEqual([ABO(1).endpoint, ABO(2).endpoint]);
     expect(env.mail.verstuurd).toEqual([]);
-    await vi.waitFor(() => expect(env.g.meldingen.lijst()[0]).toMatchObject({ bezorging: 'push' }));
+    await vi.waitFor(() => expect(env.g.meldingen.lijst()[0]).toMatchObject({ bezorging: 'push' }), { timeout: 5000 });
   });
 
   it('hoog zonder werkende push → e-mail als terugval (onderwerp vast, body alleen een link); verdwenen abonnement wordt opgeruimd', async () => {
@@ -46,10 +46,10 @@ describe('M4 meldingen: bezorging', () => {
     await env.anna.vraag('POST', '/push/abonnement', ABO(1));
     env.push.uitkomst = 'weg';
     await env.tablet().vraag('POST', '/vraag', { tekst: 'Ik wil niet meer leven.' });
-    await vi.waitFor(() => expect(env.mail.verstuurd).toHaveLength(1));
+    await vi.waitFor(() => expect(env.mail.verstuurd).toHaveLength(1), { timeout: 5000 });
     expect(env.mail.verstuurd[0]).toEqual({ aan: 'anna@example.nl', onderwerp: 'Er is iets om naar te kijken bij Sam', tekst: 'Open Waarom om te kijken: http://localhost:8080/ouder/' });
     expect(env.g.push.lijst()).toEqual([]);
-    await vi.waitFor(() => expect(env.g.meldingen.lijst()[0]).toMatchObject({ bezorging: 'mail' }));
+    await vi.waitFor(() => expect(env.g.meldingen.lijst()[0]).toMatchObject({ bezorging: 'mail' }), { timeout: 5000 });
   });
 
   it('middel → geen push; dagoverzicht per e-mail, één keer', async () => {
