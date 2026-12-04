@@ -42,6 +42,7 @@ async function nepApi() {
   if (q.get('toestemmingfout') === '1') opties.toestemmingFout = true;
   if (q.get('nietverstuurd') === '1') opties.nietVerstuurd = true;
   if (q.get('beveiliging') === '1') opties.beveiliging = true;
+  if (q.get('beveiliging') === 'elders') opties.beveiliging = 'elders';
   if (q.get('passkey') === 'niet') opties.zonderPasskey = true;
   const backup = q.get('backup');
   if (backup === 'ok' || backup === 'mislukt' || backup === 'uitgebleven' || backup === 'uit' || backup === 'geen') opties.backup = backup;

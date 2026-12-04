@@ -56,6 +56,12 @@ export function Dashboard(p: {
   const [intrekken, zetIntrekken] = useState<string | null>(null);
   const [sleutelIntrekken, zetSleutel] = useState(false);
   const [koppelen, zetKoppelen] = useState(false);
+  // Review-r2 nacontrole: zonder push is de beveiligingsbanner het enige signaal; zeg dat.
+  const [pushAan, zetPushAan] = useState(true);
+  const beveiliging = p.gezin.beveiliging ?? [];
+  useEffect(() => {
+    if (beveiliging.length > 0) void p.api.meldingenStatus().then((s) => zetPushAan(s === 'aan'), () => undefined);
+  }, [beveiliging.length]);
   const { api, kind } = p;
 
   const laad = () => void api.dashboard(kind.id).then(zetD);
@@ -126,8 +132,12 @@ export function Dashboard(p: {
               </span>
             ))}
             <span style={{ display: 'block' }}>Was jij dit niet? Trek dan de sleutel in en log opnieuw in met je passkey.</span>
+            {beveiliging.some((b) => !b.bevestigHier) && (
+              <span style={{ display: 'block' }} data-testid="beveiliging-ander-apparaat">Bevestig dit op een telefoon waar je al eerder was ingelogd. Doe je dat niet, dan blijft deze melding 30 dagen staan.</span>
+            )}
+            {!pushAan && <span style={{ display: 'block' }} data-testid="beveiliging-push-uit">Meldingen staan uit op dit apparaat, dus je hoort dit niet meteen. Zet ze aan bij Instellingen.</span>}
           </span>
-          <button type="button" data-testid="beveiliging-ja" onClick={() => void api.beveiligingGezien().then(() => p.onGezinVernieuw())}>Ja, dat was ik</button>
+          {beveiliging.some((b) => b.bevestigHier) && <button type="button" data-testid="beveiliging-ja" onClick={() => void api.beveiligingGezien().then(() => p.onGezinVernieuw())}>Ja, dat was ik</button>}
           {rol === 'beheerder' && <button type="button" class="gevaar" data-testid="beveiliging-intrek" onClick={() => void api.trekAiSleutelIn().then(() => api.beveiligingGezien()).then(() => p.onGezinVernieuw())}>Sleutel intrekken</button>}
         </div>
       )}

@@ -250,8 +250,8 @@ export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts
   // (gebeurtenis voor de banner, en push; nooit via SMTP, want die kan de partnerbeheerder lezen).
   const partnerOpslag = config.modus === 'partner' ? opslag.partner : undefined;
   const meldBeveiliging = partnerOpslag
-    ? (gezinId: GezinId, soort: BeveiligingSoort) => {
-        partnerOpslag.beveiligingNieuw(gezinId, soort, nu().toISOString());
+    ? (gezinId: GezinId, soort: BeveiligingSoort, sessieHash: string) => {
+        partnerOpslag.beveiligingNieuw(gezinId, soort, nu().toISOString(), sessieHash);
         void bezorger.beveiliging(gezinId, soort).catch(() => logger.waarschuwing('beveiligingspush mislukt', {}));
       }
     : undefined;

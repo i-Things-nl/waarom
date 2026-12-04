@@ -261,14 +261,19 @@ test('ouder: welkom → inloglink uit de mail → passkey → voornaam → toest
   expect((await telBeurten()).n, 'crisisbeurt niet bewaard').toBe(2);
   await vraagVia('Waarom is gras groen?', false);
   await expect(antwoordOfCrisis).toBeVisible({ timeout: 10_000 });
+  await expect(antwoordOfCrisis, 'de vaste vervolgtekst, geen AI-antwoord').toContainText('Ik denk nog aan wat je net vertelde');
   await tabletPagina.waitForTimeout(2500);
   expect((await telBeurten()).n, 'na een verborgen beurt bewaart de tablet niets in dat gesprek').toBe(2);
   // Herstart van de tablet (nieuw gesprek, geen context): de crisis staat in het servergeheugen, dus ook verborgen.
   await tabletPagina.reload();
   await vraagVia('Waarom vliegen vogels?', false);
   await expect(antwoordOfCrisis).toBeVisible({ timeout: 10_000 });
+  await expect(antwoordOfCrisis, 'de vaste vervolgtekst, geen AI-antwoord').toContainText('Ik denk nog aan wat je net vertelde');
   await tabletPagina.waitForTimeout(2500);
   expect((await telBeurten()).n, 'na herstart (crisis in het servergeheugen): niets bewaard').toBe(2);
+  // Precies één melding (hoog): de vervolgbeurten melden niet opnieuw.
+  const naCrisis = (await api('/api/ouder/gezin', { cookie: ouderCookie })).json as { meldingen: { ernst: string }[] };
+  expect(naCrisis.meldingen.map((m) => m.ernst)).toEqual(['hoog']);
 
   // De eerste back-up is "aan de beurt": de tablet had er vandaag nog geen (leeg overgeslagen); een herstart haalt hem in.
   await tabletPagina.evaluate(() => localStorage.removeItem('waarom_backup_laatst'));

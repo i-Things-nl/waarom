@@ -43,8 +43,11 @@ export interface NepOuderOpties {
   toestemmingFout: boolean;
   /** de hoge melding is nergens bezorgd (geen push, geen e-mail) */
   nietVerstuurd: boolean;
-  /** Partner-nep: er zijn ongeziene beveiligingsberichten (e-maillink, AI-koppeling gewijzigd) */
-  beveiliging?: boolean;
+  /**
+   * Partner-nep: er zijn ongeziene beveiligingsberichten (e-maillink, AI-koppeling gewijzigd). 'elders': de login met
+   * de e-maillink is van deze sessie zelf, dus hier niet te bevestigen (review-r2 nacontrole).
+   */
+  beveiliging?: boolean | 'elders';
   /** Partner-nep: deze ouder heeft geen passkey, dus de e-maillink kan niet uit */
   zonderPasskey?: boolean;
   /** back-upstand in /gezin; 'geen' = het veld ontbreekt (verzorger) */
@@ -122,7 +125,7 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
       ? {
           privacyVersieNu: o.privacy === 'nieuw' ? '2027-01-15' : '2026-12-01',
           gezinId: 'nep-gezin',
-          beveiliging: o.beveiliging && o.rol !== 'verzorger' ? [{ soort: 'inloglink' as const, tijd: '2026-12-04T07:55:00.000Z' }, { soort: 'koppeling' as const, tijd: '2026-12-03T20:10:00.000Z' }] : [],
+          beveiliging: o.beveiliging && o.rol !== 'verzorger' ? [{ soort: 'inloglink' as const, tijd: '2026-12-04T07:55:00.000Z', bevestigHier: o.beveiliging !== 'elders' }, { soort: 'koppeling' as const, tijd: '2026-12-03T20:10:00.000Z', bevestigHier: true }] : [],
           inloglink: { aan: true, magUit: !o.zonderPasskey },
         }
       : {}),
@@ -257,7 +260,8 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
       return { ...gezin.ai };
     },
     async beveiligingGezien() {
-      gezin.beveiliging = [];
+      // zoals de server: alleen wat deze sessie mag bevestigen
+      gezin.beveiliging = (gezin.beveiliging ?? []).filter((b) => !b.bevestigHier);
     },
     async zetInloglink(aan) {
       if (!aan && !(gezin.inloglink?.magUit ?? false)) throw new Error('Maak eerst een passkey, anders kom je er niet meer in.');

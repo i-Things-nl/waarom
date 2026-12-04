@@ -31,6 +31,11 @@ export interface GezinOverzichtRij {
 }
 
 export type BeveiligingSoort = 'inloglink' | 'koppeling';
+export interface BeveiligingGebeurtenis {
+  readonly soort: BeveiligingSoort;
+  readonly tijd: string;
+  readonly bevestigHier: boolean;
+}
 
 export interface PartnerOpslag {
   /** Ouder met dit e-mailadres (hoofdletters maken niet uit), over alle gezinnen. */
@@ -43,11 +48,23 @@ export interface PartnerOpslag {
   /** Review-r2 B1 (d): heeft deze ouder inloggen met een e-maillink uitgezet? */
   inloglinkUit(ouderId: OuderId): boolean;
   zetInloglinkUit(ouderId: OuderId, uit: boolean): void;
-  /** Review-r2 B1 (a, b): een login met een e-maillink of een nieuwe AI-koppeling in dit gezin. */
-  beveiligingNieuw(gezinId: GezinId, soort: BeveiligingSoort, tijd: string): void;
-  /** Gebeurtenissen na `sinds` die deze ouder nog niet als gezien markeerde, nieuwste eerst (hooguit 20). */
-  beveiligingOngezien(gezinId: GezinId, ouderId: OuderId, sinds: string): { soort: BeveiligingSoort; tijd: string }[];
-  zetBeveiligingGezien(ouderId: OuderId, tijd: string): void;
+  /**
+   * Review-r2 B1 (a, b): een login met een e-maillink of een nieuwe AI-koppeling in dit gezin. `sessieHash`: de
+   * sessie die hem veroorzaakte (de nieuwe loginsessie, of de sessie die koppelde).
+   */
+  beveiligingNieuw(gezinId: GezinId, soort: BeveiligingSoort, tijd: string, sessieHash: string): void;
+  /**
+   * Gebeurtenissen na `sinds` die deze ouder nog niet als gezien markeerde, nieuwste eerst (hooguit 20).
+   * `bevestigHier`: mag de sessie `sessieHash` hem als gezien markeren (zie zetBeveiligingGezien)?
+   */
+  beveiligingOngezien(gezinId: GezinId, ouderId: OuderId, sinds: string, sessieHash: string): BeveiligingGebeurtenis[];
+  /**
+   * Review-r2 nacontrole: markeert als gezien voor deze ouder, alleen de gebeurtenissen na `sinds` die deze sessie
+   * mag bevestigen: de sessie bestond al vóór de gebeurtenis en veroorzaakte hem niet. Wie met een onderschepte link
+   * inlogde, heeft alleen sessies van ná zijn eigen gebeurtenissen en kan de banner van de ouder dus niet wegklikken.
+   * Geeft het aantal gemarkeerde gebeurtenissen.
+   */
+  zetBeveiligingGezien(gezinId: GezinId, ouderId: OuderId, sinds: string, sessieHash: string): number;
 
   maakInloglink(tokenHash: string, email: string, doel: LinkDoel, verlooptOp: string): void;
   /** Eenmalig en atomair. `undefined` bij onbekend of ander doel. */
@@ -89,6 +106,13 @@ export interface PartnerOpslag {
 /** Zo lang toont het ouderdashboard een login met een e-maillink of een nieuwe koppeling. */
 export const BEVEILIGING_DAGEN = 30;
 
+/**
+ * Mag de sessie (parameters: sessie-hash, ouder-id, sessie-hash) gebeurtenis `e` als gezien markeren? Alleen een
+ * sessie van deze ouder die al bestond vóór de gebeurtenis en hem niet zelf veroorzaakte.
+ */
+const MAG_BEVESTIGEN = `EXISTS (SELECT 1 FROM sessie s WHERE s.token_hash = ? AND s.ouder_id = ? AND s.gemaakt_op < e.tijd)
+  AND (e.sessie_hash IS NULL OR e.sessie_hash <> ?)`;
+
 export function normaliseerEmail(email: string): string {
   return email.trim().toLowerCase();
 }
@@ -121,19 +145,29 @@ export function maakPartnerOpslag(db: DatabaseSync, tijd: () => string): Partner
     zetInloglinkUit(ouderId, uit) {
       db.prepare('UPDATE ouder SET inloglink_uit = ? WHERE id = ?').run(uit ? 1 : 0, ouderId);
     },
-    beveiligingNieuw(gezinId, soort, tijdstip) {
-      db.prepare('INSERT INTO beveiliging_gebeurtenis (gezin_id, soort, tijd) VALUES (?, ?, ?)').run(gezinId, soort, tijdstip);
+    beveiligingNieuw(gezinId, soort, tijdstip, sessieHash) {
+      db.prepare('INSERT INTO beveiliging_gebeurtenis (gezin_id, soort, tijd, sessie_hash) VALUES (?, ?, ?, ?)').run(gezinId, soort, tijdstip, sessieHash);
     },
-    beveiligingOngezien(gezinId, ouderId, sinds) {
-      const gezien = db.prepare('SELECT beveiliging_gezien_op FROM ouder WHERE id = ? AND gezin_id = ?').get(ouderId, gezinId)?.['beveiliging_gezien_op'];
-      const vanaf = typeof gezien === 'string' && gezien > sinds ? gezien : sinds;
+    beveiligingOngezien(gezinId, ouderId, sinds, sessieHash) {
       return db
-        .prepare('SELECT soort, tijd FROM beveiliging_gebeurtenis WHERE gezin_id = ? AND tijd > ? ORDER BY tijd DESC, id DESC LIMIT 20')
-        .all(gezinId, vanaf)
-        .map((r) => ({ soort: String(r['soort']) as BeveiligingSoort, tijd: String(r['tijd']) }));
+        .prepare(
+          `SELECT e.soort, e.tijd, (${MAG_BEVESTIGEN}) AS hier FROM beveiliging_gebeurtenis e
+           WHERE e.gezin_id = ? AND e.tijd > ?
+             AND NOT EXISTS (SELECT 1 FROM beveiliging_gezien z WHERE z.gebeurtenis_id = e.id AND z.ouder_id = ?)
+           ORDER BY e.tijd DESC, e.id DESC LIMIT 20`,
+        )
+        .all(sessieHash, ouderId, sessieHash, gezinId, sinds, ouderId)
+        .map((r) => ({ soort: String(r['soort']) as BeveiligingSoort, tijd: String(r['tijd']), bevestigHier: Number(r['hier']) === 1 }));
     },
-    zetBeveiligingGezien(ouderId, tijdstip) {
-      db.prepare('UPDATE ouder SET beveiliging_gezien_op = ? WHERE id = ?').run(tijdstip, ouderId);
+    zetBeveiligingGezien(gezinId, ouderId, sinds, sessieHash) {
+      return Number(
+        db
+          .prepare(
+            `INSERT OR IGNORE INTO beveiliging_gezien (gebeurtenis_id, ouder_id)
+             SELECT e.id, ? FROM beveiliging_gebeurtenis e WHERE e.gezin_id = ? AND e.tijd > ? AND (${MAG_BEVESTIGEN})`,
+          )
+          .run(ouderId, gezinId, sinds, sessieHash, ouderId, sessieHash).changes,
+      );
     },
 
     maakInloglink(tokenHash, email, doel, verlooptOp) {

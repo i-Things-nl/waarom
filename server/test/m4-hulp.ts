@@ -119,6 +119,8 @@ export function m4Omgeving(o: M4Opties = {}) {
     kindId: kind.id,
     anna: browser(app, opslag, gezin.id, beheerder!.id),
     ouder,
+    /** Nog een sessie voor een bestaande ouder (bv. wie met een onderschepte inloglink als die ouder inlogde). */
+    alsOuder: (ouderId: OuderId) => browser(app, opslag, gezin.id, ouderId),
     tablet: () => tablet(app, opslag, gezin.id, kind.id),
     /** M7: een tablet voor een ander kind, of op een opnieuw gestarte server (`bouwApp()`). */
     tabletVoor: (kindId: KindId, a: ReturnType<typeof maakApp> = app) => tablet(a, opslag, gezin.id, kindId),

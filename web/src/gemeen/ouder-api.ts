@@ -49,7 +49,11 @@ export interface Gezin {
    * Partner: wat het hele gezin moet weten over de beveiliging, ongezien en uit de laatste 30 dagen (nieuwste eerst);
    * leeg voor de verzorger. `inloglink`: iemand logde in met een e-maillink; `koppeling`: de AI-koppeling veranderde.
    */
-  beveiliging?: { soort: 'inloglink' | 'koppeling'; tijd: string }[];
+  /**
+   * `bevestigHier`: mag deze sessie hem als gezien markeren? Alleen een sessie die al bestond vóór de gebeurtenis en
+   * hem niet zelf veroorzaakte (review-r2 nacontrole: wie met een onderschepte link inlogde, kan hem niet wegklikken).
+   */
+  beveiliging?: { soort: 'inloglink' | 'koppeling'; tijd: string; bevestigHier: boolean }[];
   /** Partner: mag deze ouder inloggen met een e-maillink? `magUit`: er is een passkey, dus uitzetten kan. */
   inloglink?: { aan: boolean; magUit: boolean };
   /** onderwerp van de eerste zorgmelding die bovenaan moet staan (alleen kindId + id; geen inhoud) */

@@ -139,21 +139,25 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4, backup, wisBacku
    */
   const partnerBeveiliging = (c: C, rol: Rol | undefined) => {
     const p = opslag.partner;
-    const { gezinId, ouderId } = c.get('ouder');
+    const { gezinId, ouderId, tokenHash } = c.get('ouder');
     if (!p) return {};
     const sinds = new Date(nu().getTime() - BEVEILIGING_DAGEN * 86_400_000).toISOString();
     return {
-      beveiliging: rol === 'verzorger' ? [] : p.beveiligingOngezien(gezinId, ouderId, sinds),
+      beveiliging: rol === 'verzorger' ? [] : p.beveiligingOngezien(gezinId, ouderId, sinds, tokenHash),
       inloglink: { aan: !p.inloglinkUit(ouderId), magUit: gezin(c).ouders.passkeys(ouderId).length > 0 },
     };
   };
 
   if (opslag.partner) {
     const p = opslag.partner;
-    /** De banner is gezien ("Ja, dat was ik", of na het intrekken). */
+    /**
+     * De banner is gezien ("Ja, dat was ik", of na het intrekken). Review-r2 nacontrole: alleen voor de gebeurtenissen
+     * die deze sessie mag bevestigen (ze bestond al ervoor en veroorzaakte ze niet); de rest blijft staan.
+     */
     app.post('/beveiliging/gezien', (c) => {
-      p.zetBeveiligingGezien(c.get('ouder').ouderId, nu().toISOString());
-      return c.json({ ok: true });
+      const { gezinId, ouderId, tokenHash } = c.get('ouder');
+      const sinds = new Date(nu().getTime() - BEVEILIGING_DAGEN * 86_400_000).toISOString();
+      return c.json({ ok: true, gezien: p.zetBeveiligingGezien(gezinId, ouderId, sinds, tokenHash) });
     });
     /** Inloggen met een e-maillink aan of uit, per ouder; uit kan alleen met een passkey. */
     app.put('/inloglink', async (c) => {

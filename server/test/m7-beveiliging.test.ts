@@ -86,7 +86,7 @@ describe('review-r2 B1: login met een e-maillink', () => {
     o.klok.nu = new Date('2026-12-04T11:00:00.000Z');
     await o.login('bo@voorbeeld.nl');
     const lees = async () => ((await o.vraag('GET', '/api/ouder/gezin', undefined, o.janCookie)).json['beveiliging'] as unknown[]);
-    expect(await lees()).toEqual([{ soort: 'inloglink', tijd: '2026-12-04T11:00:00.000Z' }]);
+    expect(await lees()).toEqual([{ soort: 'inloglink', tijd: '2026-12-04T11:00:00.000Z', bevestigHier: true }]);
     expect((await o.vraag('GET', '/api/ouder/gezin', undefined, o.omaCookie)).json['beveiliging']).toEqual([]);
     expect((await o.vraag('POST', '/api/ouder/beveiliging/gezien', {}, o.janCookie)).status).toBe(200);
     expect(await lees()).toEqual([]);
@@ -95,7 +95,7 @@ describe('review-r2 B1: login met een e-maillink', () => {
     await o.login('bo@voorbeeld.nl');
     expect(await lees()).toHaveLength(1);
     // Na 30 dagen niet meer (direct in de opslag: de sessie zelf is dan ook verlopen).
-    const ongezien = (nu: string) => o.opslag.partner!.beveiligingOngezien(o.gezinId, o.boId, new Date(new Date(nu).getTime() - 30 * 86_400_000).toISOString());
+    const ongezien = (nu: string) => o.opslag.partner!.beveiligingOngezien(o.gezinId, o.boId, new Date(new Date(nu).getTime() - 30 * 86_400_000).toISOString(), 'geen-sessie');
     expect(ongezien('2027-01-02T12:00:00.000Z')).toHaveLength(2);
     expect(ongezien('2027-01-03T12:00:01.000Z')).toEqual([]);
   });
@@ -104,7 +104,59 @@ describe('review-r2 B1: login met een e-maillink', () => {
     const p = partner();
     await p.login('nieuw@voorbeeld.nl');
     const wie = p.opslag.partner!.ouderMetEmail('nieuw@voorbeeld.nl')!;
-    expect(p.opslag.partner!.beveiligingOngezien(wie.gezinId, wie.ouderId, '2000-01-01T00:00:00.000Z')).toEqual([]);
+    expect(p.opslag.partner!.beveiligingOngezien(wie.gezinId, wie.ouderId, '2000-01-01T00:00:00.000Z', 'geen-sessie')).toEqual([]);
+  });
+});
+
+describe('review-r2 nacontrole: de indringer kan de banner niet zelf wegklikken', () => {
+  type Gebeurtenis = { soort: string; tijd: string; bevestigHier: boolean };
+
+  it("r2's probe: eenoudergezin zonder push, login met een onderschepte link; ook een latere sessie (passkey) van de indringer helpt niet", async () => {
+    const p = partner();
+    const echt = await p.login('jan@voorbeeld.nl'); // nieuw gezin, 10:00: de echte telefoon
+    const wie = p.opslag.partner!.ouderMetEmail('jan@voorbeeld.nl')!;
+    const echtCookie = (echt as { cookie: string }).cookie;
+    p.klok.nu = new Date('2026-12-04T11:00:00.000Z');
+    const indringer = await p.login('jan@voorbeeld.nl');
+    const indringerCookie = (indringer as { cookie: string }).cookie;
+    await wacht();
+    expect(p.push.verstuurd, 'geen pushabonnement: de banner is het enige signaal').toEqual([]);
+    const lees = async (cookie: string) => (await p.vraag('GET', '/api/ouder/gezin', undefined, cookie)).json['beveiliging'] as Gebeurtenis[];
+    const gezien = async (cookie: string) => (await p.vraag('POST', '/api/ouder/beveiliging/gezien', {}, cookie)).json;
+
+    expect(await lees(indringerCookie)).toEqual([{ soort: 'inloglink', tijd: '2026-12-04T11:00:00.000Z', bevestigHier: false }]);
+    expect(await gezien(indringerCookie)).toEqual({ ok: true, gezien: 0 });
+    // Ook niet met een tweede sessie van later (bv. met een eigen passkey die de indringer toevoegde).
+    p.klok.nu = new Date('2026-12-04T11:05:00.000Z');
+    const later = nieuwToken();
+    p.opslag.toegang.maakSessie(hashToken(later), wie.gezinId, wie.ouderId, 'volledig', '2099-01-01T00:00:00.000Z');
+    expect(await gezien(`waarom_sessie=${later}`)).toEqual({ ok: true, gezien: 0 });
+
+    // De echte ouder ziet de banner nog, en kan hem op zijn eigen (oudere) telefoon bevestigen.
+    expect(await lees(echtCookie)).toEqual([{ soort: 'inloglink', tijd: '2026-12-04T11:00:00.000Z', bevestigHier: true }]);
+    expect(await gezien(echtCookie)).toEqual({ ok: true, gezien: 1 });
+    expect(await lees(echtCookie)).toEqual([]);
+  });
+
+  it('een AI-koppeling door de indringer: de echte ouder houdt de banner; de indringer markeert niets', async () => {
+    const f = () => Promise.resolve(new Response(JSON.stringify({ key: 'sk-or-v1-' + 'a'.repeat(64) }), { status: 200 }));
+    const env = m4Omgeving({ modus: 'partner', zonderAi: true, openRouterFetch: f });
+    await env.anna.vraag('PUT', '/toestemming', { versie: '2026-12-07' });
+    env.klok.nu = new Date(env.klok.nu.getTime() + 60_000);
+    const indringer = env.alsOuder(env.anna.ouderId);
+    env.klok.nu = new Date(env.klok.nu.getTime() + 60_000);
+    const start = await indringer.vraag('POST', '/ai/start', { limietEuro: 10, vervalMaanden: 3 });
+    const state = new URL(String(start.json['url'])).searchParams.get('state');
+    expect((await indringer.vraag('POST', '/ai/voltooi', { code: 'de-code', state })).status).toBe(200);
+    await wacht();
+    expect(env.push.verstuurd).toEqual([]);
+
+    expect((await indringer.vraag('GET', '/gezin')).json['beveiliging']).toEqual([{ soort: 'koppeling', tijd: env.klok.nu.toISOString(), bevestigHier: false }]);
+    expect((await indringer.vraag('POST', '/beveiliging/gezien', {})).json).toEqual({ ok: true, gezien: 0 });
+    expect((await env.anna.vraag('GET', '/gezin')).json['beveiliging']).toEqual([{ soort: 'koppeling', tijd: env.klok.nu.toISOString(), bevestigHier: true }]);
+    // Per ouder: wat Anna bevestigt, ziet een andere ouder nog.
+    expect((await env.anna.vraag('POST', '/beveiliging/gezien', {})).json).toEqual({ ok: true, gezien: 1 });
+    expect((await env.anna.vraag('GET', '/gezin')).json['beveiliging']).toEqual([]);
   });
 });
 
@@ -154,7 +206,7 @@ describe('review-r2 B1: nieuwe AI-koppeling', () => {
       [PUSH('anna'), BEVEILIGING_TEKST.koppeling],
       [PUSH('bo'), BEVEILIGING_TEKST.koppeling],
     ]);
-    expect((await bo.vraag('GET', '/gezin')).json['beveiliging']).toEqual([{ soort: 'koppeling', tijd: env.klok.nu.toISOString() }]);
+    expect((await bo.vraag('GET', '/gezin')).json['beveiliging']).toMatchObject([{ soort: 'koppeling', tijd: env.klok.nu.toISOString() }]);
     env.push.verstuurd.length = 0;
     env.klok.nu = new Date(env.klok.nu.getTime() + 60_000);
     await koppel();

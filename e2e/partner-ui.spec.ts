@@ -444,6 +444,25 @@ test('beveiligingsbanner (r2-B1): e-maillink en gewijzigde AI-koppeling zichtbaa
   await expect(banner).toHaveCount(0);
 });
 
+test('beveiligingsbanner (r2-nacontrole): een login van deze sessie zelf blijft staan tot een ander apparaat hem bevestigt; zonder push staat dat erbij', async ({ page }) => {
+  await loginBekend(page, 'beveiliging=elders&push=uit');
+  const banner = page.getByTestId('banner-beveiliging');
+  await expect(page.getByTestId('beveiliging-ander-apparaat')).toContainText('Bevestig dit op een telefoon waar je al eerder was ingelogd.');
+  await expect(page.getByTestId('beveiliging-push-uit')).toHaveText('Meldingen staan uit op dit apparaat, dus je hoort dit niet meteen. Zet ze aan bij Instellingen.');
+  // "Ja, dat was ik" bevestigt alleen de koppeling; de e-maillink blijft.
+  await page.getByTestId('beveiliging-ja').click();
+  await expect(page.getByTestId('beveiliging-koppeling')).toHaveCount(0);
+  await expect(banner).toContainText('Er is ingelogd met een e-maillink');
+  await expect(page.getByTestId('beveiliging-ja')).toHaveCount(0);
+});
+
+test('beveiligingsbanner: met push aan geen push-zin', async ({ page }) => {
+  await loginBekend(page, 'beveiliging=1');
+  await expect(page.getByTestId('banner-beveiliging')).toBeVisible();
+  await expect(page.getByTestId('beveiliging-push-uit')).toHaveCount(0);
+  await expect(page.getByTestId('beveiliging-ander-apparaat')).toHaveCount(0);
+});
+
 test('beveiligingsbanner: "Sleutel intrekken" trekt in en wist de banner', async ({ page }) => {
   await loginBekend(page, 'beveiliging=1');
   await page.getByTestId('beveiliging-intrek').click();

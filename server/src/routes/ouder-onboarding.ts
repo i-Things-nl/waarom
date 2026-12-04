@@ -27,7 +27,7 @@ export interface OnboardingAfhankelijkheden {
   /** Partner (M7): staat de beheerder OpenRouter toe? Zonder: altijd. */
   readonly openRouterToegestaan?: () => boolean;
   /** Partner (review-r2 B1): een nieuwe AI-koppeling melden aan het hele gezin. */
-  readonly meldBeveiliging?: (gezinId: GezinId, soort: 'koppeling') => void;
+  readonly meldBeveiliging?: (gezinId: GezinId, soort: 'koppeling', sessieHash: string) => void;
 }
 
 export const VOORBEELDZIN = 'Hallo, ik ben een computerprogramma. Ik lees het antwoord voor.';
@@ -121,7 +121,7 @@ export function onboardingRoutes(app: Hono<{ Variables: AuthVariabelen }>, h: Ou
     });
     g.gezinInstellingen.zet({ ...g.gezinInstellingen.haal(), tegoedLaag: false });
     h.log(c, 'AI gekoppeld (OpenRouter)');
-    a.meldBeveiliging?.(g.gezinId, 'koppeling');
+    a.meldBeveiliging?.(g.gezinId, 'koppeling', c.get('ouder').tokenHash);
     return c.json(aiStatus(g, h.nu()));
   });
 

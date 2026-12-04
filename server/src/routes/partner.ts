@@ -30,7 +30,7 @@ export interface PartnerRouteAfhankelijkheden {
   readonly nu: () => Date;
   readonly clientAdres?: ClientAdres;
   /** Review-r2 B1: een login met een e-maillink melden aan het hele gezin. */
-  readonly meldBeveiliging?: (gezinId: GezinId, soort: 'inloglink') => void;
+  readonly meldBeveiliging?: (gezinId: GezinId, soort: 'inloglink', sessieHash: string) => void;
 }
 
 export function partnerRoutes(a: PartnerRouteAfhankelijkheden): Hono<{ Variables: AuthVariabelen }> {
@@ -100,8 +100,8 @@ export function partnerRoutes(a: PartnerRouteAfhankelijkheden): Hono<{ Variables
     if (a.opslag.gezinnen.haal(wie.gezinId)?.geblokkeerdOp) return c.json({ ok: false, fout: 'geblokkeerd' }, 403);
     // Een link van vóór het uitzetten werkt ook niet meer (dezelfde fout als een verlopen link).
     if (!nieuw && a.partner.inloglinkUit(wie.ouderId)) return c.json({ ok: false, fout: 'verlopen' });
-    startSessie(c, a.opslag, a.origin, a.nu(), wie, 'volledig');
-    if (!nieuw) a.meldBeveiliging?.(wie.gezinId, 'inloglink');
+    const sessieHash = startSessie(c, a.opslag, a.origin, a.nu(), wie, 'volledig');
+    if (!nieuw) a.meldBeveiliging?.(wie.gezinId, 'inloglink', sessieHash);
     return c.json({ ok: true, nieuw: nieuw || a.partner.naamNodig(wie.ouderId) });
   });
 
