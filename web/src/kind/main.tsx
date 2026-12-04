@@ -12,7 +12,7 @@ import { KindApp } from './KindApp.tsx';
 // van de nep-parameters hieronder heeft (?nep=crisis&leeftijd=3-5&intro=over …): ontwerp-e2e en demo's. Echte
 // tablets krijgen nooit een querystring (de koppellink gebruikt #koppel=), en de nep raakt de server niet.
 const q = new URLSearchParams(location.search);
-const NEP_PARAMS = ['smal', 'leesfout', 'bekeken', 'deelfout', 'nep', 'leeftijd', 'dagbudget', 'gebruikt', 'intro', 'pauze', 'denk', 'metaMs', 'ongekoppeld', 'wisfout', 'herkend', 'mic', 'woord', 'haal', 'zin'];
+const NEP_PARAMS = ['denkhoud', 'smal', 'leesfout', 'bekeken', 'deelfout', 'nep', 'leeftijd', 'dagbudget', 'gebruikt', 'intro', 'pauze', 'denk', 'metaMs', 'ongekoppeld', 'wisfout', 'herkend', 'mic', 'woord', 'haal', 'zin'];
 const metNep = NEP_PARAMS.some((p) => q.has(p));
 const getal = (naam: string, standaard: number) => {
   const n = Number(q.get(naam));
@@ -27,6 +27,7 @@ const nepApi = () => maakNepApi({
   introGezien: q.get('intro') === 'over',
   zinPauzeMs: getal('pauze', 150),
   denkMs: getal('denk', 400),
+  denkHoud: q.get('denkhoud') === '1',
   metaMs: q.get('metaMs') === 'mislukt' ? 'mislukt' : getal('metaMs', 0),
   ongekoppeld: q.get('ongekoppeld') === '1',
   wisFout: q.get('wisfout') === '1',
