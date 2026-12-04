@@ -58,7 +58,9 @@ handleiding.)
 - **Crisistoestand op de server, in het geheugen (review-r1 C1).** Per kind, TTL 30 minuten (= gesprekspauze),
   zonder inhoud: `gemeldNiveau` (null/middel/hoog), `smalSignaalOp` + `kindbeurtenSinds` (voor crisis_vervolg,
   geteld in beurten zoals Thuis), `besmet` (er was een verborgen crisis- of hulplijnbeurt) en een hash van het
-  gesprekId. Niets hiervan wordt weggeschreven. Na een herstart van de server komt `gemeldNiveau` terug uit de
+  gesprekId. **Alles geldt per kind, ongeacht het gesprekId** (een herstarte tablet begint een nieuw gesprek; de
+  hash is alleen voor dedupe en logboek). **De TTL glijdt:** elke beurt van het kind verlengt hem zolang `besmet`,
+  zoals de gesprekspauze in Thuis. Niets hiervan wordt weggeschreven. Na een herstart van de server komt `gemeldNiveau` terug uit de
   meldingtabel (zorgsignaal van dit kind in de laatste 30 minuten); vervolg en besmetting zijn dan weg, net als K5
   in Thuis. **De server beslist `verborgen: true`**, niet de tablet: bij crisistekst, crisis_vervolg of
   hulplijntekst, bij een antwoord dat een hulplijn noemt, en bij elke beurt zolang `besmet`. Een kind dat de app
@@ -70,7 +72,8 @@ handleiding.)
 - Tests (review-r1 C3, Partner, nep-AI): crisis → tablet herstart (geen context) → vervolgvraag: vervolgtekst,
   `verborgen: true`, niets in de back-up; hulplijnvraag → gewone vraag: `verborgen: true`; crisis middel →
   modelcrisis hoog in hetzelfde gesprek: één nieuwe melding hoog; hoog → hoog: geen tweede melding; beurten of
-  context van een ander kind of gesprek doen niets. Plus: een test die een back-up opent en bewijst dat er geen
+  context van een ander kind of gesprek doen niets; crisis → tablet herstart met een nieuw gesprekId → gewone vraag:
+  `verborgen: true`; crisis + 40 minuten doorpraten met een beurt per 5 minuten: nog steeds verborgen. Plus: een test die een back-up opent en bewijst dat er geen
   verborgen beurt in zit.
 
 ## 4. Wat de server wel bewaart (punt 5)
