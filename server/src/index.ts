@@ -63,7 +63,7 @@ function start(): void {
   if (!mail) logger.waarschuwing('geen SMTP ingesteld: geen e-mail bij meldingen (wel push en dashboard)', {});
   // Testhaak (e2e): pushberichten naar een bestand in plaats van naar een pushdienst.
   const push = process.env['WAAROM_E2E_PUSH_LOG'] && config.nepAi ? maakBestandPush(process.env['WAAROM_E2E_PUSH_LOG'], vapid.publicKey) : maakWebPush(vapid, config.pushContact);
-  const bezorger = maakBezorger({ opslag, logger, origin: config.origin, nu: () => new Date(), push, ...(mail ? { mail } : {}) });
+  const bezorger = maakBezorger({ opslag, logger, origin: config.origin, nu: () => new Date(), push, pushDiensten: config.pushDiensten, ...(mail ? { mail } : {}) });
   const taken = planTaken({ opslag, logger, tijdzone: config.tijdzone, nu: () => new Date(), serversleutel, bezorger, tegoedLaag: (id) => productie.tegoedLaag(id) });
   void taken.tik();
 

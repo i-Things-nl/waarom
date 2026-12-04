@@ -300,14 +300,27 @@ export function maakKoppelingen(db: DatabaseSync, gezinId: GezinId, tijd: () => 
 
 export function maakPush(db: DatabaseSync, gezinId: GezinId, tijd: () => string): PushAbonnementen {
   return {
-    zet(ouderId, a, naam) {
+    zet(ouderId, a, naam, max = 10) {
       if (!db.prepare('SELECT 1 FROM ouder WHERE id = ? AND gezin_id = ?').get(ouderId, gezinId)) throw new OpslagFout('Onbekende ouder.');
       if (!/^https:\/\//.test(a.endpoint) || a.endpoint.length > 1000 || !/^[A-Za-z0-9_-]{20,200}$/.test(a.p256dh) || !/^[A-Za-z0-9_-]{10,100}$/.test(a.auth)) {
         throw new OpslagFout('Ongeldig push-abonnement.');
       }
       db.exec('BEGIN IMMEDIATE');
       try {
-        db.prepare('DELETE FROM push_abonnement WHERE endpoint = ?').run(a.endpoint);
+        const bestaand = db.prepare('SELECT gezin_id, apparaat_id FROM push_abonnement WHERE endpoint = ?').get(a.endpoint);
+        if (bestaand && bestaand['gezin_id'] !== gezinId) {
+          db.exec('ROLLBACK');
+          return 'ander-gezin';
+        }
+        // Review-r2 L1a: het oude apparaat (met zijn abonnement, via cascade) gaat weg; geen wees.
+        if (bestaand) db.prepare("DELETE FROM apparaat WHERE id = ? AND gezin_id = ? AND soort = 'ouder'").run(t(bestaand, 'apparaat_id'), gezinId);
+        const aantal = Number(
+          db.prepare("SELECT count(*) AS n FROM push_abonnement p JOIN apparaat a ON a.id = p.apparaat_id AND a.gezin_id = p.gezin_id WHERE p.gezin_id = ? AND a.ouder_id = ?").get(gezinId, ouderId)?.['n'] ?? 0,
+        );
+        if (aantal >= max) {
+          db.exec('ROLLBACK');
+          return 'te-veel';
+        }
         const apparaatId = randomUUID();
         db.prepare("INSERT INTO apparaat (id, gezin_id, soort, ouder_id, token_hash, naam, laatst_gezien, gemaakt_op) VALUES (?, ?, 'ouder', ?, ?, ?, ?, ?)").run(
           apparaatId,
@@ -332,6 +345,7 @@ export function maakPush(db: DatabaseSync, gezinId: GezinId, tijd: () => string)
         db.exec('ROLLBACK');
         throw fout;
       }
+      return 'ok';
     },
     lijst() {
       return db

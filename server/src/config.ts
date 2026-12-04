@@ -3,6 +3,8 @@
  * een waarde ongeldig, dan start de server niet (zie BOUWPLAN §1.1).
  */
 
+import { isDienstnaam, STANDAARD_PUSH_DIENSTEN } from './meldingen/push-diensten.js';
+
 export const MODI = ['thuis', 'partner'] as const;
 export type Modus = (typeof MODI)[number];
 
@@ -42,6 +44,8 @@ export interface Config {
   readonly mailVan: string | undefined;
   /** Contact voor de pushdiensten (VAPID `sub`): mailto:… of https://… Standaard de origin. */
   readonly pushContact: string;
+  /** Pushdiensten waarheen de server mag POSTen (host-suffix; review-r2 M1). */
+  readonly pushDiensten: readonly string[];
 }
 
 export class ConfigFout extends Error {
@@ -142,9 +146,13 @@ export function leesConfig(env: Omgeving): Config {
     if (!pushContact.startsWith('http://localhost') && !pushContact.startsWith('http://127.0.0.1')) fouten.push('WAAROM_PUSH_CONTACT moet met mailto: of https:// beginnen.');
   }
 
+  const dienstenTekst = leesTekst(env, 'WAAROM_PUSH_DIENSTEN');
+  const pushDiensten = dienstenTekst ? dienstenTekst.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean) : [...STANDAARD_PUSH_DIENSTEN];
+  for (const d of pushDiensten) if (!isDienstnaam(d)) fouten.push(`WAAROM_PUSH_DIENSTEN: "${d}" is geen hostnaam (bijv. fcm.googleapis.com).`);
+
   if (fouten.length > 0 || modus === undefined) {
     throw new ConfigFout(`Waarom start niet: de configuratie klopt niet.\n- ${fouten.join('\n- ')}`);
   }
 
-  return { modus, dataMap, poort, host, webMap, logNiveau, origin, tijdzone, vertrouwdeProxies, piperMap, nepAi, smtpUrl, mailVan, pushContact };
+  return { modus, dataMap, poort, host, webMap, logNiveau, origin, tijdzone, vertrouwdeProxies, piperMap, nepAi, smtpUrl, mailVan, pushContact, pushDiensten };
 }

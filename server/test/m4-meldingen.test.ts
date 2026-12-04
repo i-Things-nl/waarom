@@ -15,7 +15,7 @@ import { nachtTaak, planTaken } from '../src/taken/nacht.js';
 import { tijdelijkeMap } from './hulp.js';
 import { m4Omgeving, oordeel } from './m4-hulp.js';
 
-const ABO = (n = 1) => ({ endpoint: `https://push.example/abc${n}`, keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) }, naam: `Telefoon ${n}` });
+const ABO = (n = 1) => ({ endpoint: `https://fcm.googleapis.com/fcm/send/abc${n}`, keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) }, naam: `Telefoon ${n}` });
 const GEEN_INHOUD = /Kindertelefoon|113|leven|pesten|egel|zorgsignaal/i;
 
 describe('M4 meldingen: bezorging', () => {
@@ -195,7 +195,7 @@ describe('Web Push-versleuteling (echte bibliotheek, zonder netwerk)', () => {
     const vapid = generateVAPIDKeys();
     const ecdh = createECDH('prime256v1');
     ecdh.generateKeys();
-    const abo = { endpoint: 'https://push.example/x', keys: { p256dh: ecdh.getPublicKey('base64url'), auth: randomBytes(16).toString('base64url') } };
+    const abo = { endpoint: 'https://fcm.googleapis.com/fcm/send/x', keys: { p256dh: ecdh.getPublicKey('base64url'), auth: randomBytes(16).toString('base64url') } };
     const d = generateRequestDetails(abo, JSON.stringify({ titel: 'Waarom', tekst: 'Er is iets om naar te kijken bij Sam.' }), {
       vapidDetails: { subject: 'mailto:test@example.nl', publicKey: vapid.publicKey, privateKey: vapid.privateKey },
       TTL: 60,

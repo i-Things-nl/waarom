@@ -358,7 +358,11 @@ export interface PushAbonnement {
 
 export interface PushAbonnementen {
   /** Registreert (of vervangt) het abonnement van dit ouderapparaat. */
-  zet(ouderId: OuderId, a: { endpoint: string; p256dh: string; auth: string }, apparaatNaam: string): void;
+  /**
+   * Hetzelfde endpoint opnieuw: het oude apparaat gaat weg (review-r2 L1a). 'ander-gezin': het
+   * endpoint hoort bij een ander gezin (niets gewijzigd). 'te-veel': de ouder heeft er al `max`.
+   */
+  zet(ouderId: OuderId, a: { endpoint: string; p256dh: string; auth: string }, apparaatNaam: string, max?: number): 'ok' | 'ander-gezin' | 'te-veel';
   lijst(): PushAbonnement[];
   verwijder(endpoint: string): void;
   /** Ouderapparaat met zijn abonnement weg. */

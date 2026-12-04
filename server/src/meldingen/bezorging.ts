@@ -7,6 +7,7 @@
  * Nooit inhoud in push of e-mail: alleen de vaste tekst met de bijnaam en een link naar het
  * dashboard (geen onderwerp, geen leeftijd, nooit Kindertelefoon of 113).
  */
+import { pushEndpointToegestaan, STANDAARD_PUSH_DIENSTEN } from './push-diensten.js';
 import type { Logger } from '../logger.js';
 import type { GezinId, GezinOpslag, MeldingRij, Opslag, OuderId, PushAbonnement } from '../opslag/types.js';
 
@@ -38,6 +39,8 @@ export interface BezorgAfhankelijkheden {
   readonly nu: () => Date;
   readonly push?: PushZender | undefined;
   readonly mail?: Mailer | undefined;
+  /** Review-r2 M1: alleen naar deze pushdiensten (standaard STANDAARD_PUSH_DIENSTEN). */
+  readonly pushDiensten?: readonly string[];
 }
 
 export interface Bezorger {
@@ -52,14 +55,15 @@ export interface Bezorger {
   test(gezinId: GezinId, ouderId: OuderId): Promise<{ push: number; gelukt: number }>;
 }
 
-export function maakBezorger({ opslag, logger, origin, nu, push, mail }: BezorgAfhankelijkheden): Bezorger {
+export function maakBezorger({ opslag, logger, origin, nu, push, mail, pushDiensten = STANDAARD_PUSH_DIENSTEN }: BezorgAfhankelijkheden): Bezorger {
   const dashboard = `${origin}/ouder/`;
   const ontvangers = (g: GezinOpslag) => g.ouders.lijst().filter((o) => o.rol !== 'verzorger');
 
   /** Push naar alle apparaten van één ouder; true als er minstens één aankwam. */
   async function pushNaar(g: GezinOpslag, ouderId: OuderId, bericht: PushBericht, dringend: boolean): Promise<{ push: number; gelukt: number }> {
     if (!push) return { push: 0, gelukt: 0 };
-    const abonnementen = g.push.lijst().filter((a) => a.ouderId === ouderId);
+    // Ook bij het versturen: een oud abonnement buiten de lijst krijgt niets (review-r2 M1).
+    const abonnementen = g.push.lijst().filter((a) => a.ouderId === ouderId && pushEndpointToegestaan(a.endpoint, pushDiensten));
     let gelukt = 0;
     for (const a of abonnementen) {
       let u: PushUitkomst;

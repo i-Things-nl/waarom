@@ -45,6 +45,7 @@ export interface OuderAfhankelijkheden {
 export interface OuderM4Afhankelijkheden extends GezinslaagAfhankelijkheden, Omit<OnboardingAfhankelijkheden, 'serversleutel' | 'logger'> {
   readonly serversleutel: Uint8Array;
   readonly bezorger?: Bezorger;
+  readonly pushDiensten?: readonly string[];
 }
 
 export type C = Context<{ Variables: AuthVariabelen }>;
@@ -58,12 +59,12 @@ export interface OuderHulp {
   gezin(c: C): GezinOpslag;
   kindVan(c: C): { g: GezinOpslag; kind: Kind } | undefined;
   log(c: C, wat: string, kindId?: KindId): void;
-  fout(c: C, status: 400 | 403 | 404 | 409 | 503, tekst: string): Response;
+  fout(c: C, status: 400 | 403 | 404 | 409 | 429 | 503, tekst: string): Response;
   readonly inhoud: MiddlewareHandler;
   readonly beheer: MiddlewareHandler;
 }
 
-const fout = (c: C, status: 400 | 403 | 404 | 409 | 503, tekst: string) => c.json({ fout: tekst }, status);
+const fout = (c: C, status: 400 | 403 | 404 | 409 | 429 | 503, tekst: string) => c.json({ fout: tekst }, status);
 
 function leesTijden(waarde: unknown): Tijden | null | undefined {
   if (waarde === null) return null;
@@ -310,7 +311,7 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4 }: OuderAfhankeli
   if (m4) {
     gezinslaagRoutes(app, hulp, m4);
     dashboardRoutes(app, hulp, m4);
-    meldingRoutes(app, hulp, m4.bezorger);
+    meldingRoutes(app, hulp, m4.bezorger, m4.pushDiensten);
     onboardingRoutes(app, hulp, m4);
     instellingenRoutes(app, hulp, m4);
   }
