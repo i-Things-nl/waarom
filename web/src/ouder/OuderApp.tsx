@@ -93,6 +93,8 @@ function OuderAppBinnen({ api, koppelFout, partner }: { api: OuderApi; koppelFou
   const sleutelStand = useRef<SleutelStand | null>(null);
   const ververs = async () => {
     const g = await api.gezin();
+    // Een verzorger krijgt S nooit; werd iemand later verzorger, dan gaat S van dit toestel af.
+    if (partner && g.ikBen.rol === 'verzorger') await partner.sleutel.wisS().catch(() => undefined);
     sleutelStand.current = partner && g.ikBen.rol !== 'verzorger' ? await partner.sleutel.stand() : null;
     zetGezin(g);
     return g;

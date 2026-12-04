@@ -23,6 +23,24 @@ export interface OpgeslagenBeurt {
   c: Uint8Array;
 }
 
+/** Wat de tablet per gesprek onthoudt voor de back-up. Versleuteld met G_t (alleen lokaal; geen deel van de testvectoren). */
+export interface GesprekMeta {
+  start: string;
+  /** 9–11 en 12+: het kind deelde dit gesprek met de ouders */
+  gedeeld: boolean;
+  onderwerpen: string[];
+}
+
+export interface OpgeslagenMeta {
+  /** `${kindId}|${gesprekId}` */
+  sleutel: string;
+  kindId: string;
+  gesprekId: string;
+  c: Uint8Array;
+}
+
+export const aadGesprekMeta = (kindId: string, gesprekId: string): string => `waarom-gesprek-meta-v1|${kindId}|${gesprekId}`;
+
 export interface KluisSleutels {
   ids: TabletIds;
   g: Uint8Array;
@@ -35,6 +53,9 @@ export interface KluisOpslag {
   zetSleutels(s: KluisSleutels): Promise<void>;
   zetBeurt(b: OpgeslagenBeurt): Promise<void>;
   lijstBeurten(kindId: string): Promise<OpgeslagenBeurt[]>;
+  zetMeta(m: OpgeslagenMeta): Promise<void>;
+  haalMeta(sleutel: string): Promise<OpgeslagenMeta | null>;
+  lijstMeta(kindId: string): Promise<OpgeslagenMeta[]>;
   /** alle beurten weg (het kind wist zijn gesprekken); de sleutels blijven */
   wisBeurten(): Promise<void>;
   /** alles weg: ook de sleutels */
@@ -44,33 +65,44 @@ export interface KluisOpslag {
 export function maakGeheugenKluis(): KluisOpslag {
   let sl: KluisSleutels | null = null;
   const beurten = new Map<string, OpgeslagenBeurt>();
+  const metas = new Map<string, OpgeslagenMeta>();
   return {
     haalSleutels: async () => (sl ? { ids: { ...sl.ids }, g: new Uint8Array(sl.g), b: new Uint8Array(sl.b) } : null),
     zetSleutels: async (s) => void (sl = { ids: { ...s.ids }, g: new Uint8Array(s.g), b: new Uint8Array(s.b) }),
     zetBeurt: async (b) => void beurten.set(b.sleutel, { ...b, c: new Uint8Array(b.c) }),
     lijstBeurten: async (kindId) => [...beurten.values()].filter((b) => b.kindId === kindId),
-    wisBeurten: async () => void beurten.clear(),
+    zetMeta: async (m) => void metas.set(m.sleutel, { ...m, c: new Uint8Array(m.c) }),
+    haalMeta: async (k) => metas.get(k) ?? null,
+    lijstMeta: async (kindId) => [...metas.values()].filter((m) => m.kindId === kindId),
+    wisBeurten: async () => {
+      beurten.clear();
+      metas.clear();
+    },
     wisAlles: async () => {
       sl = null;
       beurten.clear();
+      metas.clear();
     },
   };
 }
 
 const DB = 'waarom-tablet';
+type StoreNaam = 'sleutels' | 'beurten' | 'gesprekken';
 
 export function maakIndexedDbKluis(): KluisOpslag {
   const open = () =>
     new Promise<IDBDatabase>((ok, mis) => {
-      const r = indexedDB.open(DB, 1);
+      const r = indexedDB.open(DB, 2);
       r.onupgradeneeded = () => {
-        r.result.createObjectStore('sleutels');
-        r.result.createObjectStore('beurten', { keyPath: 'sleutel' });
+        const db = r.result;
+        if (!db.objectStoreNames.contains('sleutels')) db.createObjectStore('sleutels');
+        if (!db.objectStoreNames.contains('beurten')) db.createObjectStore('beurten', { keyPath: 'sleutel' });
+        if (!db.objectStoreNames.contains('gesprekken')) db.createObjectStore('gesprekken', { keyPath: 'sleutel' });
       };
       r.onsuccess = () => ok(r.result);
       r.onerror = () => mis(r.error ?? new Error('IndexedDB niet beschikbaar'));
     });
-  const doe = async <T>(store: 'sleutels' | 'beurten', modus: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> => {
+  const doe = async <T>(store: StoreNaam, modus: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> => {
     const db = await open();
     try {
       return await new Promise<T>((ok, mis) => {
@@ -96,9 +128,19 @@ export function maakIndexedDbKluis(): KluisOpslag {
       const alle = await doe('beurten', 'readonly', (s) => s.getAll() as IDBRequest<OpgeslagenBeurt[]>);
       return alle.filter((b) => b.kindId === kindId);
     },
-    wisBeurten: async () => void (await doe('beurten', 'readwrite', (s) => s.clear())),
+    zetMeta: async (m) => void (await doe('gesprekken', 'readwrite', (st) => st.put(m))),
+    haalMeta: async (k) => ((await doe('gesprekken', 'readonly', (s) => s.get(k) as IDBRequest<OpgeslagenMeta | undefined>)) ?? null),
+    async lijstMeta(kindId) {
+      const alle = await doe('gesprekken', 'readonly', (s) => s.getAll() as IDBRequest<OpgeslagenMeta[]>);
+      return alle.filter((m) => m.kindId === kindId);
+    },
+    async wisBeurten() {
+      await doe('beurten', 'readwrite', (s) => s.clear());
+      await doe('gesprekken', 'readwrite', (s) => s.clear());
+    },
     async wisAlles() {
       await doe('beurten', 'readwrite', (s) => s.clear());
+      await doe('gesprekken', 'readwrite', (s) => s.clear());
       await doe('sleutels', 'readwrite', (s) => s.clear());
     },
   };
@@ -124,6 +166,16 @@ export interface Kluis {
   bewaar(b: { kindId: string; gesprekId: string; volgnummer: number; rol: 'kind' | 'waarom'; tekst: string; tijd: string }): Promise<boolean>;
   /** Alle bewaarde beurten van een kind, ontsleuteld (voor de back-up). Beurten die niet openen worden overgeslagen. */
   leesBeurten(kindId: string): Promise<{ gesprekId: string; volgnummer: number; rol: 'kind' | 'waarom'; tijd: string; tekst: string }[]>;
+  /** Werkt de gegevens van een gesprek bij (start, gedeeld, onderwerpen); maakt ze aan als ze er nog niet zijn. */
+  werkGesprekBij(kindId: string, gesprekId: string, f: (m: GesprekMeta) => GesprekMeta, start: string): Promise<void>;
+  /**
+   * De back-up (deel C): de inhoud volgens de leeftijdsregel, met B_t versleuteld. null = geen sleutels voor dit kind.
+   * 3–5 en 6–8: elk gesprek met alle beurten. 9–11 en 12+: de onderwerpen, en de beurten alleen van gesprekken die het
+   * kind deelde (anders `null`). Verborgen beurten staan hier nooit: ze zijn nooit bewaard.
+   */
+  /** het gesprek met de laatste start (voor "deel het laatste gesprek" na een herstart van de tablet) */
+  laatsteGesprek(kindId: string): Promise<string | null>;
+  maakBackup(a: { kindId: string; groep: '3-5' | '6-8' | '9-11' | '12+'; tijdstip: string; maxBytes: number }): Promise<{ tijdstip: string; bytes: Uint8Array } | null>;
   wisBeurten(): Promise<void>;
   wisAlles(): Promise<void>;
   /** de sleutels, voor de back-up (deel C) */
@@ -132,7 +184,7 @@ export interface Kluis {
 
 export async function maakKluis(opslag: KluisOpslag): Promise<Kluis> {
   await C.startCrypto();
-  return {
+  const kluis: Kluis = {
     heeftSleutels: async () => (await opslag.haalSleutels()) !== null,
     async ontvangRelais(ids, relaiscode, c) {
       const r = C.relaisSleutels(relaiscode);
@@ -161,10 +213,62 @@ export async function maakKluis(opslag: KluisOpslag): Promise<Kluis> {
       }
       return uit.sort((a, b) => (a.gesprekId === b.gesprekId ? a.volgnummer - b.volgnummer : a.tijd.localeCompare(b.tijd)));
     },
+    async werkGesprekBij(kindId, gesprekId, f, start) {
+      const s = await opslag.haalSleutels();
+      if (!s || s.ids.kindId !== kindId) return;
+      const sleutel = `${kindId}|${gesprekId}`;
+      const aad = aadGesprekMeta(kindId, gesprekId);
+      const bestaand = await opslag.haalMeta(sleutel);
+      const open = bestaand ? C.ontsleutel(s.g, bestaand.c, aad) : null;
+      const huidig: GesprekMeta = open ? (JSON.parse(new TextDecoder().decode(open)) as GesprekMeta) : { start, gedeeld: false, onderwerpen: [] };
+      const nieuw = f(huidig);
+      await opslag.zetMeta({ sleutel, kindId, gesprekId, c: C.versleutel(s.g, new TextEncoder().encode(JSON.stringify(nieuw)), aad) });
+    },
+    async laatsteGesprek(kindId) {
+      const s = await opslag.haalSleutels();
+      if (!s) return null;
+      let beste: { id: string; start: string } | null = null;
+      for (const m of await opslag.lijstMeta(kindId)) {
+        const open = C.ontsleutel(s.g, m.c, aadGesprekMeta(kindId, m.gesprekId));
+        const meta = open ? (JSON.parse(new TextDecoder().decode(open)) as GesprekMeta) : null;
+        if (meta && (!beste || meta.start > beste.start)) beste = { id: m.gesprekId, start: meta.start };
+      }
+      return beste?.id ?? null;
+    },
+    async maakBackup(a) {
+      const s = await opslag.haalSleutels();
+      if (!s || s.ids.kindId !== a.kindId) return null;
+      const alleBeurten = await kluis.leesBeurten(a.kindId);
+      const perGesprek = new Map<string, typeof alleBeurten>();
+      for (const b of alleBeurten) perGesprek.set(b.gesprekId, [...(perGesprek.get(b.gesprekId) ?? []), b]);
+      const gesprekken: { id: string; start: string; gedeeld: boolean; onderwerpen: string[]; beurten: { rol: 'kind' | 'waarom'; tekst: string; tijd: string }[] | null }[] = [];
+      for (const m of await opslag.lijstMeta(a.kindId)) {
+        const open = C.ontsleutel(s.g, m.c, aadGesprekMeta(a.kindId, m.gesprekId));
+        if (!open) continue;
+        const meta = JSON.parse(new TextDecoder().decode(open)) as GesprekMeta;
+        const beurten = perGesprek.get(m.gesprekId) ?? [];
+        if (beurten.length === 0) continue; // een gesprek zonder bewaarde beurt (bv. alleen crisis) bestaat voor de ouders niet
+        const heel = a.groep === '3-5' || a.groep === '6-8' || meta.gedeeld;
+        gesprekken.push({ id: m.gesprekId, start: meta.start, gedeeld: meta.gedeeld, onderwerpen: meta.onderwerpen, beurten: heel ? beurten.map((b) => ({ rol: b.rol, tekst: b.tekst, tijd: b.tijd })) : null });
+      }
+      gesprekken.sort((x, y) => x.start.localeCompare(y.start));
+      const maak = (g: typeof gesprekken) => {
+        const inhoud = { versie: 1, kindId: a.kindId, tijdstip: a.tijdstip, gesprekken: g };
+        return C.versleutel(s.b, new TextEncoder().encode(JSON.stringify(inhoud)), C.aadBackup(s.ids.gezinId, s.ids.apparaatId, a.tijdstip));
+      };
+      // Te groot: de oudste gesprekken vallen af tot het past.
+      let bytes = maak(gesprekken);
+      while (bytes.length > a.maxBytes && gesprekken.length > 0) {
+        gesprekken.shift();
+        bytes = maak(gesprekken);
+      }
+      return { tijdstip: a.tijdstip, bytes };
+    },
     wisBeurten: () => opslag.wisBeurten(),
     wisAlles: () => opslag.wisAlles(),
     sleutels: () => opslag.haalSleutels(),
   };
+  return kluis;
 }
 
 /**

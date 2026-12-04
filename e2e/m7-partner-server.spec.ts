@@ -4,9 +4,10 @@
 //
 // S, de herstelkaart en pk gaan via de echte UI (deel A).
 // Ook het relais (deel B) gaat via de echte UI: de telefoon zet G_t en B_t klaar, de tablet haalt ze op en bewaart ze.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { chromium, expect, test, type BrowserContext, type Page } from '@playwright/test';
 import * as C from '../web/src/gemeen/partner-crypto.ts';
 
 const POORT = Number(process.env['WAAROM_E2E_PARTNER_ECHT_POORT']);
@@ -42,6 +43,26 @@ function foutenVan(page: Page): string[] {
   return fouten;
 }
 
+/** Een nep-microfoon: 1,2 s "spraak"; de nep-spraakherkenning van de server verstaat daar "Waarom is de lucht blauw?" in. */
+function micWav(): string {
+  const sr = 16_000;
+  const delen: [number, number][] = [[300, 0], [1200, 0.35], [20_000, 0]];
+  const n = delen.reduce((a, [ms]) => a + Math.round((sr * ms) / 1000), 0);
+  const buf = Buffer.alloc(44 + n * 2);
+  buf.write('RIFF', 0); buf.writeUInt32LE(36 + n * 2, 4); buf.write('WAVEfmt ', 8);
+  buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(1, 22);
+  buf.writeUInt32LE(sr, 24); buf.writeUInt32LE(sr * 2, 28); buf.writeUInt16LE(2, 32); buf.writeUInt16LE(16, 34);
+  buf.write('data', 36); buf.writeUInt32LE(n * 2, 40);
+  let i = 0;
+  for (const [ms, amp] of delen) for (let k = 0; k < Math.round((sr * ms) / 1000); k++, i++) buf.writeInt16LE(Math.round(Math.sin((2 * Math.PI * 220 * k) / sr) * amp * 32767), 44 + i * 2);
+  const pad = join(mkdtempSync(join(tmpdir(), 'waarom-mic-')), 'spraak.wav');
+  writeFileSync(pad, buf);
+  return pad;
+}
+
+/** De sessie en S van de telefoon uit de eerste test, voor de latere tests (nieuwe browsercontext, zelfde telefoon). */
+let telefoonState: Awaited<ReturnType<BrowserContext['storageState']>> | undefined;
+
 const OUDER = 'ouder-e2e@voorbeeld.nl';
 let ouderCookie = '';
 let kindId = '';
@@ -62,7 +83,8 @@ const api = async (pad: string, init: { method?: string; body?: unknown; cookie?
   return { status: res.status, json, tekst };
 };
 
-test('ouder: welkom → inloglink uit de mail → passkey → voornaam → toestemming → OpenRouter met grens → kind met toestemming', async ({ page, context, browser }) => {
+test('ouder: welkom → inloglink uit de mail → passkey → voornaam → toestemming → OpenRouter met grens → kind met toestemming → tablet krijgt sleutels → vraag → lokaal bewaard → back-up → ouder leest het', async ({ page, context }) => {
+  test.setTimeout(120_000);
   const fouten = foutenVan(page);
   await metPasskeys(context, page);
   await page.route('https://openrouter.ai/**', (route) => {
@@ -128,7 +150,8 @@ test('ouder: welkom → inloglink uit de mail → passkey → voornaam → toest
   // de tablet haalt ze op. S zelf komt niet op de tablet: alleen G_t en B_t.
   const qrTekst = await page.getByTestId('koppelcode').innerText();
   expect(qrTekst).toMatch(/#koppel=[^&]+&relais=[0-9A-HJKMNP-TV-Z]{20}$/);
-  const tabletCtx = await browser.newContext({ baseURL: ORIGIN, viewport: { width: 1024, height: 768 }, hasTouch: true });
+  const micBrowser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', `--use-file-for-fake-audio-capture=${micWav()}%noloop`, '--autoplay-policy=no-user-gesture-required'] });
+  const tabletCtx = await micBrowser.newContext({ baseURL: ORIGIN, viewport: { width: 1180, height: 820 }, hasTouch: true, permissions: ['microphone'] });
   const tabletPagina = await tabletCtx.newPage();
   const tabletFouten = foutenVan(tabletPagina);
   await tabletPagina.goto(`/kind/#${qrTekst.split('#')[1]}`);
@@ -140,7 +163,7 @@ test('ouder: welkom → inloglink uit de mail → passkey → voornaam → toest
     tabletPagina.evaluate(
       () =>
         new Promise<{ ids: { gezinId: string; kindId: string; apparaatId: string }; g: number[]; b: number[] } | null>((ok) => {
-          const r = indexedDB.open('waarom-tablet', 1);
+          const r = indexedDB.open('waarom-tablet');
           r.onsuccess = () => {
             const q = r.result.transaction('sleutels').objectStore('sleutels').get('g_b');
             q.onsuccess = () => ok(q.result ? { ids: q.result.ids, g: Array.from(q.result.g as Uint8Array), b: Array.from(q.result.b as Uint8Array) } : null);
@@ -156,9 +179,6 @@ test('ouder: welkom → inloglink uit de mail → passkey → voornaam → toest
   const m = C.hoofdsleutel(sTelefoon);
   expect(Array.from(C.tabletGesprekSleutel(m, kluis.ids.apparaatId, kluis.ids.kindId))).toEqual(kluis.g);
   expect(Array.from(C.tabletBackupSleutel(m, kluis.ids.apparaatId))).toEqual(kluis.b);
-  expect(tabletFouten).toEqual([]);
-  await tabletCtx.close();
-
   // De server weet nu: een gezin, een beheerder met passkey, een AI-koppeling en een kind met toestemming.
   const c = (await context.cookies()).find((k) => k.name.includes('waarom_sessie'));
   expect(c, 'sessiecookie').toBeTruthy();
@@ -169,6 +189,49 @@ test('ouder: welkom → inloglink uit de mail → passkey → voornaam → toest
   expect(gezin.kinderen[0]!.toestemming.versie).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   expect(gezin.ai).toMatchObject({ status: 'actief', limietEuro: 10 });
   kindId = gezin.kinderen[0]!.id;
+
+  // --- Deel C: het kind vraagt iets, de tablet bewaart het versleuteld, maakt een back-up, en de ouder leest het ---
+  expect((await api(`/api/ouder/kinderen/${kindId}/regels`, { method: 'PUT', body: { vragenPerDag: 20, maxPerMaandEuro: 5, tijden: { doordeweeks: ['00:00', '23:59'], weekend: ['00:00', '23:59'] } }, cookie: ouderCookie })).status).toBe(200);
+  const tabletToken = (await tabletPagina.evaluate(() => localStorage.getItem('waarom_apparaat'))) ?? '';
+  expect((await api('/api/kind/intro', { method: 'POST', body: {}, token: tabletToken })).status).toBe(204);
+  await tabletPagina.reload();
+  await expect(tabletPagina.getByTestId('scherm-start')).toBeVisible();
+  await tabletPagina.getByTestId('mic-knop').click();
+  await expect(tabletPagina.getByTestId('scherm-ikhoorde')).toContainText('Waarom is de lucht blauw?', { timeout: 10_000 });
+  await tabletPagina.getByTestId('ja').click();
+  await expect(tabletPagina.getByTestId('antwoord-tekst')).toContainText('De lucht is blauw door het licht van de zon.', { timeout: 10_000 });
+  const telBeurten = () =>
+    tabletPagina.evaluate(
+      () =>
+        new Promise<{ n: number; ruw: string }>((ok) => {
+          const r = indexedDB.open('waarom-tablet');
+          r.onsuccess = () => {
+            const q = r.result.transaction('beurten').objectStore('beurten').getAll();
+            q.onsuccess = () => ok({ n: q.result.length, ruw: JSON.stringify(q.result.map((b: { c: Uint8Array }) => Array.from(b.c))) });
+          };
+        }),
+    );
+  await expect.poll(async () => (await telBeurten()).n, { timeout: 15_000 }).toBe(2);
+  // versleuteld: de tekst staat niet in de opgeslagen bytes (als tekst of als utf-8)
+  const ruweBytes = Buffer.from(JSON.parse((await telBeurten()).ruw).flat()).toString('latin1');
+  expect(ruweBytes).not.toContain('lucht');
+  // De eerste back-up is "aan de beurt": de tablet had er vandaag nog geen (leeg overgeslagen); een herstart haalt hem in.
+  await tabletPagina.evaluate(() => localStorage.removeItem('waarom_backup_laatst'));
+  await tabletPagina.reload();
+  await expect.poll(async () => ((await api('/api/ouder/backups', { cookie: ouderCookie })).json as unknown as unknown[]).length, { timeout: 20_000 }).toBe(1);
+  const backups = (await api('/api/ouder/backups', { cookie: ouderCookie })).json as unknown as { inhoud: string; kindId: string }[];
+  expect(Buffer.from(backups[0]!.inhoud, 'base64').toString('latin1')).not.toContain('lucht');
+  // De telefoon opent hem met S: het gesprek staat op het dashboard en is te lezen.
+  await page.goto('/ouder/');
+  await expect(page.getByTestId('dashboard')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('overzicht-laatste')).toBeVisible();
+  await expect(page.getByTestId('gesprekken')).toContainText('Eén vraag over de lucht.');
+  await page.locator('[data-testid^="heel-"]').first().click();
+  await expect(page.getByTestId('gesprek-beurten')).toContainText('De lucht is blauw door het licht van de zon.');
+  telefoonState = await context.storageState({ indexedDB: true });
+  expect(tabletFouten).toEqual([]);
+  await tabletCtx.close();
+  await micBrowser.close();
   expect(fouten).toEqual([]);
 });
 
@@ -216,7 +279,7 @@ test('tablet: koppelen met de link uit de QR, vraag met ondertekend antwoord, co
   await ctx.close();
 });
 
-test('ouder: de melding staat er (ernst leesbaar, inhoud in een sealed box); push zonder naam', async () => {
+test('ouder: de melding staat er (ernst leesbaar, inhoud in een sealed box); push zonder naam; de telefoon opent de box', async ({ browser }) => {
   const gezin = (await api('/api/ouder/gezin', { cookie: ouderCookie })).json as { meldingen: { id: string; ernst: string }[] };
   expect(gezin.meldingen).toHaveLength(1);
   expect(gezin.meldingen[0]!.ernst).toBe('hoog');
@@ -226,6 +289,17 @@ test('ouder: de melding staat er (ernst leesbaar, inhoud in een sealed box); pus
   // Geen push-abonnement in deze e2e: dit vangt alleen een lek naar het pushlog; push zonder naam zelf
   // staat in server/test/m7-meldingbox.test.ts.
   expect(pushes().join('\n')).not.toContain('Sam');
+
+  // De telefoon (met S uit de eerste test) opent de box: bij een crisis staat er alleen "zorgsignaal" in, dus de generieke melding.
+  expect(telefoonState, 'storageState van de eerste test').toBeTruthy();
+  const tel = await browser.newContext({ baseURL: ORIGIN, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, storageState: telefoonState! });
+  const p = await tel.newPage();
+  const f = foutenVan(p);
+  await p.goto(`/ouder/#melding=${gezin.meldingen[0]!.id}`);
+  await expect(p.getByTestId('scherm-melding')).toHaveAttribute('data-generiek', 'ja', { timeout: 15_000 });
+  await expect(p.getByTestId('melding-tekst')).toContainText('Er is iets gebeurd waar');
+  expect(f).toEqual([]);
+  await tel.close();
 });
 
 test('beheerder: inloglink, overzicht zonder inhoud, gezin blokkeren → tablet geen AI, vangnet werkt', async ({ page }) => {

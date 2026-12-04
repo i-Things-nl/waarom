@@ -19,6 +19,38 @@ export interface PartnerInfo {
  * Het gezinsgeheim S op deze telefoon (M7 punt 4A). S komt nooit bij de server; die krijgt alleen pk.
  * Een verzorger krijgt S nooit.
  */
+/** Een gesprek uit een back-up van een tablet (alleen wat de ouder volgens de leeftijdsregel mag zien). */
+export interface BackupGesprek {
+  id: string;
+  start: string;
+  gedeeld: boolean;
+  onderwerpen: string[];
+  /** null: niet gedeeld (9+); de tekst zit er dan niet in */
+  beurten: { rol: 'kind' | 'waarom'; tekst: string; tijd: string }[] | null;
+}
+
+/** Een geopende back-up. `kindId` en `tijdstip` komen uit de ontsleutelde inhoud, niet uit de lijst van de server. */
+export interface OpenBackup {
+  apparaatId: string;
+  tabletNaam: string;
+  kindId: string;
+  tijdstip: string;
+  gesprekken: BackupGesprek[];
+}
+
+export interface BackupStand {
+  backups: OpenBackup[];
+  /** 'onleesbaar': past niet bij onze sleutel of is beschadigd; 'ouder': ouder dan de vorige (terugdraaien), genegeerd; 'geen-sleutel': S staat niet op deze telefoon */
+  problemen: { tabletNaam: string; soort: 'onleesbaar' | 'ouder' | 'geen-sleutel' }[];
+}
+
+/** De inhoud van een meldingsbox (sealed box naar pk). */
+export interface OpenMelding {
+  categorie: string;
+  tekst?: string;
+  gesprekstip?: string | null;
+}
+
 export interface SleutelApi {
   /** `opTelefoon`: S staat op dit toestel en past bij de pk van de server. `opServer`: het gezin heeft al een pk. */
   stand(): Promise<{ opTelefoon: boolean; opServer: boolean }>;
@@ -38,6 +70,12 @@ export interface SleutelApi {
   zetTabletRelais(a: { gezinId: string | undefined; kindId: string; apparaatId: string; relaiscode: string }): Promise<'ok' | 'verlopen' | 'geen-sleutel'>;
   /** De kaart van de S die al op deze telefoon staat (om opnieuw te tonen of af te drukken); null als er geen is. */
   bestaandeKaart(): Promise<string[] | null>;
+  /** Opent de back-ups van de tablets van dit gezin met B_t uit S. Controleert tijdstip en AAD, en weigert een back-up die ouder is dan de vorige. */
+  leesBackups(gezinId: string | undefined): Promise<BackupStand>;
+  /** Opent een meldingsbox (base64) met sk. null: kon niet geopend worden. 'geen-sleutel': S staat niet op deze telefoon. */
+  openMeldingBox(box: string): Promise<OpenMelding | null | 'geen-sleutel'>;
+  /** Wist S van dit toestel (een verzorger krijgt S nooit; ook niet als de rol later verandert). */
+  wisS(): Promise<void>;
   /** Vraagt de browser om blijvende opslag (Safari wist anders na 7 dagen). */
   vraagBlijvendeOpslag(): Promise<boolean>;
 }

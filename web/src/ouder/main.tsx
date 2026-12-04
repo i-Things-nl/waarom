@@ -96,7 +96,8 @@ async function start() {
     const [{ maakServerPartnerAuth }, { maakServerSleutelApi }] = await Promise.all([import('../gemeen/server-partner-api.ts'), import('../gemeen/partner-sleutel.ts')]);
     const auth = maakServerPartnerAuth('ouder');
     const sleutel = await maakServerSleutelApi();
-    render(<OuderApp api={api} partner={{ auth, sleutel, info: await auth.partner(), wachtS: 60 }} {...(koppelFout ? { koppelFout: true } : {})} />, wortel);
+    const { metBackups } = await import('../gemeen/partner-ouder-api.ts');
+    render(<OuderApp api={metBackups(api, sleutel)} partner={{ auth, sleutel, info: await auth.partner(), wachtS: 60 }} {...(koppelFout ? { koppelFout: true } : {})} />, wortel);
     return;
   }
   render(<Toegang api={api}>{!metNep && <WizardTerug api={api} />}<OuderApp api={api} {...(koppelFout ? { koppelFout: true } : {})} /></Toegang>, wortel);
