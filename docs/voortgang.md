@@ -172,6 +172,33 @@ npx playwright test e2e/m4-ouder-server.spec.ts --headed   # telefoon: onboardin
 Met een echte telefoon: open `http://<server>:8080/ouder/` (voor push en passkeys is HTTPS nodig,
 dus via Tailscale; M5). Nep-ouder-app zonder server: `/ouder/?nep`.
 
+### M4-nawerk (reviews r1, r2, QA en ontwerp)
+
+- **r1-B1:** crisis-, crisisvervolg- en hulplijnbeurten ziet een ouder nooit. Dat geldt bij elke
+  leeftijd, ook in een gedeeld 9+-gesprek, en in gesprek, lijst, samenvatting, tellingen en export.
+  Oude rijen worden bij het starten herkend (V23).
+- **r1-M1, M2, M3:**
+  - dader-tekst in de keuring van de gezinslaag: prompt, kern-regel, lokaal vangnet (27/27 dader,
+    0/16 vals alarm) en een eval-set `evals/keuring/gezinslaag.json`. In de echte run (W8) is elke
+    goedgekeurde dader-tekst een diskwalificatie;
+  - "praat erover met" noemt ook een andere volwassene en de Kindertelefoon;
+  - "Was dit terecht?" per ouder (V25).
+- **r2:**
+  - push alleen naar bekende pushdiensten (`WAAROM_PUSH_DIENSTEN`, 443, geen IP), ook bij het
+    versturen; `/push/test` 10 per uur;
+  - abonnementen zonder wees-apparaat, binnen het gezin, max 10 per ouder;
+  - verzorger zonder meldingenteller, en in het wijzigingslog alleen budget, tijden en apparaten;
+  - nep-API alleen in dev en in de testbouw (`web/dist-test`); de productiebundel wordt gescand;
+  - AI-sleutel met een eigen HKDF-subsleutel (met migratie); `/ai/start` per ouder; WAL-checkpoint.
+- **QA:**
+  - bewaking dat de Docker-bouwstage alles kopieert wat de web-build van buiten `web/` leest (vond
+    meteen `docs/privacy*.md`);
+  - een hoog-melding zonder kanaal: "niet verstuurd" en alsnog bezorgd zodra er push of e-mail is;
+  - privacyverklaring (versie 2026-12-06);
+  - de spraakfeedback: AudioContext vooraf gemaakt, want die kostte 40–70 ms in de tik.
+- **Ontwerp B:** titel en samenvatting voor 3–8 zonder extra AI. UI (F4 "niet verstuurd", F5 verzorger) van dev-design: m4-ui-nawerk.
+- CI (`npm run ci`) groen op 347a2f1: vitest 585, e2e 104. Na de merge van m4-ui-nawerk: vitest 585, ouder-ui + m4-e2e 35 groen.
+
 ## Wacht op ouder
 
 | # | Wat | Waarom een mens nodig is | Instructie |

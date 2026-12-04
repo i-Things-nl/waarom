@@ -606,5 +606,7 @@ Open beslissingen die de persoon neemt. Tot dan geldt de strengere of standaardk
 | V21 | **Export door een ouder (niet beheerder)?** BOUWPLAN noemt "de ouder". | alleen beheerder |
 | V22 | **iOS-push** werkt alleen als de ouder-app op het beginscherm staat (PWA). Manifest en iconen zijn bij dev-design gevraagd. Tot dan op iOS: e-mail als terugval. | e-mail als terugval; de app zegt het (oranje regel "niet-mogelijk") |
 | V23 | **Crisis- en hulplijnbeurten ook bij 3–5 verbergen**, ook al zit de ouder er bedoeld naast (besluit orch-lead, review-r1 B1). | verborgen bij alle leeftijden |
+| V24 | **Gesprekken wissen door de ouder** (vraag van dev-design bij 3–5, waar het kind geen wisknop heeft). Nu kan dat alleen via de bewaartermijn of "Alles verwijderen". Een wisknop voor de ouder bouwen? | niet gebouwd; de kindtekst belooft niets |
+| V25 | **"Was dit terecht?" van vóór M4-nawerk** (één oordeel voor het hele gezin) telt niet als oordeel van een ouder. Oude zorgsignalen staan daardoor weer open tot elke ouder ze beoordeelt (r1-M3). | weer open (strenger) |
 | V18 | **Herstelcode** alleen in Thuis; in partnermodus herstel via een andere ouder (uitnodiging) of de partner (M7). | zo gebouwd |
 | V14 | **Crisistekst zegt "een volwassene die je vertrouwt"** in plaats van "papa of mama" (ontwerp), omdat bij misbruik een ouder de dader kan zijn. | "een volwassene die je vertrouwt, bijvoorbeeld een juf, een meester of iemand thuis" |
