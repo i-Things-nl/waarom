@@ -26,6 +26,7 @@ import { AiFout } from '../ai/types.js';
 import { maakNepAdapter } from '../ai/nep-adapter.js';
 import type { Prompts } from '../ai/prompts.js';
 import { audioFormaat, MAX_AUDIO_BYTES, type Spraakherkenning } from '../ai/stt.js';
+import { heeftToestemming } from '../partner/toestemming.js';
 import { APPARAAT_VORIGE_MS, leesJson, vereisApparaat, VERNIEUW_HEADER, type AuthVariabelen } from '../auth/sessie.js';
 import { hashToken, isTokenVorm, nieuwToken } from '../auth/tokens.js';
 import { maakClientAdres, type ClientAdres } from '../auth/client.js';
@@ -442,6 +443,8 @@ export function kindRoutes({
     let gereserveerd = false;
     if (k.geweigerd === 'apparaat_ingetrokken') toegang = { soort: 'apparaat_ingetrokken' };
     else if (k.geweigerd || !koppeling) toegang = { soort: 'koppeling_kwijt' };
+    // M7 punt 7: in Partner geen AI zonder geldige toestemming van een ouder voor dit kind.
+    else if (opslag.modus === 'partner' && !heeftToestemming(g, kind.id)) toegang = { soort: 'geen_toestemming' };
     else {
       toegang = toegangVooraf(regel, moment, g.verbruik.maandKosten(kind.id, moment.maand));
       if (toegang.soort === 'ok') {

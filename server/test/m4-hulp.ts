@@ -45,11 +45,13 @@ export interface M4Opties {
   antwoord?: () => string;
   openRouterFetch?: (url: string, init?: RequestInit) => Promise<Response>;
   stemmen?: import('../src/spraak/piper.js').Stemmen;
+  /** M7: dezelfde opzet in partnermodus. */
+  modus?: 'thuis' | 'partner';
 }
 
 export function m4Omgeving(o: M4Opties = {}) {
   const klok = { nu: new Date('2026-12-03T14:00:00.000Z') };
-  const opslag = openSqliteOpslag({ modus: 'thuis', bestand: ':memory:', nu: () => klok.nu });
+  const opslag = openSqliteOpslag({ modus: o.modus ?? 'thuis', bestand: ':memory:', nu: () => klok.nu });
   const tel = { invoer: 0, uitvoer: 0, gezinslaag: 0, antwoord: 0 };
   const systeemprompts: string[] = [];
   const controle = maakNepAdapter((v) => {
@@ -79,7 +81,7 @@ export function m4Omgeving(o: M4Opties = {}) {
     bezorger,
     ...(o.openRouterFetch ? { openRouterFetch: o.openRouterFetch } : {}),
     ...(o.stemmen ? { stemmen: o.stemmen } : {}),
-    config: { modus: 'thuis', webMap: undefined, origin: ORIGIN, tijdzone: 'Europe/Amsterdam' },
+    config: { modus: o.modus ?? 'thuis', webMap: undefined, origin: ORIGIN, tijdzone: 'Europe/Amsterdam' },
     logger,
     opslag,
     nu: () => klok.nu,

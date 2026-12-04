@@ -17,7 +17,8 @@ import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import type { Bezorger } from '../meldingen/bezorging.js';
 import { meldingRoutes } from './ouder-meldingen.js';
 import { instellingenRoutes } from './ouder-instellingen.js';
-import { onboardingRoutes, type OnboardingAfhankelijkheden } from './ouder-onboarding.js';
+import { onboardingRoutes, TOESTEMMING_VERSIES, type OnboardingAfhankelijkheden } from './ouder-onboarding.js';
+import { leesToestemming, privacyVersieNu, zetToestemming } from '../partner/toestemming.js';
 import { systeemMelding } from '../meldingen/systeem.js';
 import { dashboardRoutes, kindKort, openMeldingen } from './ouder-dashboard.js';
 import { gezinslaagRoutes, type GezinslaagAfhankelijkheden } from './ouder-gezinslaag.js';
@@ -131,7 +132,13 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4, backup, wisBacku
       naam: g.gezin.naam,
       ikBen: ik ? persoon(ik) : null,
       ouders: g.ouders.lijst().map(persoon),
-      kinderen: g.kinderen.lijst().map((k) => kindKort(g, k, nu(), { ouderId: c.get('ouder').ouderId, rol: ik?.rol ?? 'verzorger' })),
+      kinderen: g.kinderen.lijst().map((k) => {
+        const kort = kindKort(g, k, nu(), { ouderId: c.get('ouder').ouderId, rol: ik?.rol ?? 'verzorger' });
+        if (opslag.modus !== 'partner') return kort;
+        const t = leesToestemming(g, k.id);
+        return { ...kort, toestemming: { versie: t?.versie ?? null, ingetrokken: Boolean(t?.ingetrokkenOp) } };
+      }),
+      ...(opslag.modus === 'partner' ? { privacyVersieNu: privacyVersieNu() } : {}),
       ai: aiStatus(g, nu()),
       toestemmingVersie: typeof g.gezinInstellingen.haal()['toestemmingVersie'] === 'string' ? g.gezinInstellingen.haal()['toestemmingVersie'] : null,
       // M5: de wizard wacht in stap 3 tot de ouder zijn herstelkaart heeft bewaard.
@@ -205,6 +212,27 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4, backup, wisBacku
     const status = opslag.toegang.koppelStatus(c.get('ouder').gezinId, k.kind.id, sinds);
     return c.json({ apparaat: status?.naam ?? null, apparaatId: status?.apparaatId ?? null });
   });
+
+  // M7 punt 7 (Partner): toestemming per kind, met de versie van de privacyverklaring. Ouder of beheerder.
+  if (opslag.modus === 'partner') {
+    app.put('/kinderen/:kindId/toestemming', inhoud, async (c) => {
+      const k = kindVan(c);
+      if (!k) return fout(c, 404, 'Onbekend kind.');
+      const versie = (await leesJson(c))?.['versie'];
+      if (typeof versie !== 'string' || !(TOESTEMMING_VERSIES as readonly string[]).includes(versie)) return fout(c, 400, 'Onbekende versie van de privacyverklaring.');
+      zetToestemming(k.g, k.kind.id, { versie, op: nu().toISOString(), door: c.get('ouder').ouderId, ingetrokkenOp: null });
+      log(c, `Toestemming gegeven voor ${k.kind.bijnaam} (privacyverklaring ${versie})`, k.kind.id);
+      return c.json({ ok: true });
+    });
+    app.delete('/kinderen/:kindId/toestemming', inhoud, (c) => {
+      const k = kindVan(c);
+      if (!k) return fout(c, 404, 'Onbekend kind.');
+      const t = leesToestemming(k.g, k.kind.id);
+      if (t && !t.ingetrokkenOp) zetToestemming(k.g, k.kind.id, { ...t, ingetrokkenOp: nu().toISOString() });
+      log(c, `Toestemming ingetrokken voor ${k.kind.bijnaam}`, k.kind.id);
+      return c.json({ ok: true });
+    });
+  }
 
   app.put('/kinderen/:kindId/regels', async (c) => {
     const k = kindVan(c);
