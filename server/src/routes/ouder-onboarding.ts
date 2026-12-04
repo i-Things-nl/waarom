@@ -24,6 +24,8 @@ export interface OnboardingAfhankelijkheden {
   /** De huidige sleutel (voor de link naar OpenRouter bij intrekken). */
   readonly aiSleutel?: (gezinId: GezinId) => string | undefined;
   readonly stemmen?: Stemmen;
+  /** Partner (M7): staat de beheerder OpenRouter toe? Zonder: altijd. */
+  readonly openRouterToegestaan?: () => boolean;
 }
 
 export const VOORBEELDZIN = 'Hallo, ik ben een computerprogramma. Ik lees het antwoord voor.';
@@ -67,6 +69,7 @@ export function onboardingRoutes(app: Hono<{ Variables: AuthVariabelen }>, h: Ou
     if (typeof verval !== 'number' || !VERVAL_MAANDEN.includes(verval)) return h.fout(c, 400, 'Kies hoe lang de koppeling geldt.');
     const g = h.gezin(c);
     if (typeof g.gezinInstellingen.haal()['toestemmingVersie'] !== 'string') return h.fout(c, 409, 'Geef eerst toestemming.');
+    if (a.openRouterToegestaan && !a.openRouterToegestaan()) return h.fout(c, 409, 'Koppelen met OpenRouter staat op deze server uit. Vraag de beheerder.');
     const nu = h.nu().getTime();
     for (const [k, p] of pogingen) if (p.verlooptOp <= nu) pogingen.delete(k);
     if (pogingen.size >= MAX_POGINGEN) return h.fout(c, 409, 'Even wachten en opnieuw proberen.');

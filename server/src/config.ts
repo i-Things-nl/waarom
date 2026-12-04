@@ -201,12 +201,12 @@ export function leesConfig(env: Omgeving): Config {
   const backupPaden = (leesTekst(env, 'WAAROM_BACKUP_PADEN') ?? '/backup').split(',').map((x) => x.trim()).filter(Boolean);
   for (const b of backupPaden) if (!b.startsWith('/') || b.includes('..')) fouten.push(`WAAROM_BACKUP_PADEN: "${b}" moet een absoluut pad zijn.`);
 
+  const beheerEmails = (leesTekst(env, 'WAAROM_BEHEER_EMAILS') ?? '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+  for (const e of beheerEmails) if (!/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(e)) fouten.push(`WAAROM_BEHEER_EMAILS: "${e}" is geen e-mailadres.`);
+  if (modus === 'partner' && beheerEmails.length === 0) fouten.push('WAAROM_BEHEER_EMAILS ontbreekt: wie mag het beheerscherm gebruiken? (e-mailadressen, gescheiden door komma\'s)');
   if (fouten.length > 0 || modus === undefined) {
     throw new ConfigFout(`Waarom start niet: de configuratie klopt niet.\n- ${fouten.join('\n- ')}`);
   }
 
-  const beheerEmails = (leesTekst(env, 'WAAROM_BEHEER_EMAILS') ?? '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
-  for (const e of beheerEmails) if (!/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(e)) fouten.push(`WAAROM_BEHEER_EMAILS: "${e}" is geen e-mailadres.`);
-  if (modus === 'partner' && beheerEmails.length === 0) fouten.push('WAAROM_BEHEER_EMAILS ontbreekt: wie mag het beheerscherm gebruiken? (e-mailadressen, gescheiden door komma\'s)');
   return { modus, dataMap, poort, host, webMap, logNiveau, origin, tijdzone, vertrouwdeProxies, piperMap, nepAi, smtpUrl, mailVan, pushContact, pushDiensten, tijdslimieten, tailscale, backupPaden, beheerEmails };
 }

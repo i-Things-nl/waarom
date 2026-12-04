@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { maakApp } from '../src/app.js';
+import { kiesModel, maakProductieAi, STANDAARD_ANTWOORDMODEL, STANDAARD_CONTROLEMODEL, versleutelAiSleutel } from '../src/ai/koppeling.js';
 import { maakLogger } from '../src/logger.js';
 import { maakBezorger } from '../src/meldingen/bezorging.js';
 import { openSqliteOpslag, type GezinId, type KindId } from '../src/opslag/index.js';
@@ -356,5 +357,59 @@ describe('M7 punt 6: beheerscherm', () => {
     expect(maskeer(null)).toBe('');
     expect(gezinCode('abc' as GezinId)).toMatch(/^G-[0-9A-HJKMNP-TV-Z]{6}$/);
     expect(gezinCode('abc' as GezinId)).toBe(gezinCode('abc' as GezinId));
+  });
+});
+
+describe('M7 punt 3: wat de partner toestaat, dwingt de server per aanroep af', () => {
+  const ai = () => {
+    const opslag = openSqliteOpslag({ modus: 'partner', bestand: ':memory:' });
+    const g = opslag.voorGezin(opslag.gezinnen.maak('G').id);
+    const sleutel = Buffer.alloc(32, 7);
+    g.koppelingen.nieuw({ soort: 'openrouter', protocol: 'openai', basisUrl: null, sleutel: versleutelAiSleutel(sleutel, g.gezinId, 'sk-or-test'), modelAntwoord: STANDAARD_ANTWOORDMODEL, modelControle: STANDAARD_CONTROLEMODEL, vervaltOp: null, limietMicroEur: null });
+    const regels = { openrouter: true, modellen: ['openai/gpt-5-mini'] };
+    const fetches: string[] = [];
+    const p = maakProductieAi({ opslag, serversleutel: sleutel, logger: maakLogger('fout', () => {}), partnerRegels: () => regels, fetch: (url, init) => (fetches.push(String(init?.body)), Promise.resolve(new Response('{}', { status: 500 }))) });
+    return { p, g, regels, fetches };
+  };
+
+  it('kiesModel: opgeslagen model als het mag, anders een toegestaan model, anders geen', () => {
+    expect(kiesModel('a', 'b', ['a', 'b'])).toBe('a');
+    expect(kiesModel('x', 'b', ['a', 'b'])).toBe('b');
+    expect(kiesModel('x', 'y', ['a'])).toBe('a');
+    expect(kiesModel('x', 'y', [])).toBeUndefined();
+  });
+
+  it('alleen toegestane modellen; een ander model wordt geweigerd vóór er iets verstuurd wordt', async () => {
+    const { p, g, fetches } = ai();
+    const k = p.ai(g.gezinId)!;
+    expect(k.antwoord.model).toBe('openai/gpt-5-mini');
+    expect(k.controle.model).toBe('openai/gpt-5-mini');
+    await expect(k.antwoord.adapter.chat({ model: STANDAARD_ANTWOORDMODEL, berichten: [{ rol: 'gebruiker', inhoud: 'hoi' }] } as never)).rejects.toThrow(/niet toegestaan/);
+    expect(fetches).toEqual([]);
+    // Een toegestaan model gaat wel de deur uit, met zdr, deny en zonder terugval.
+    await k.antwoord.adapter.chat({ model: 'openai/gpt-5-mini', berichten: [{ rol: 'gebruiker', inhoud: 'hoi' }] } as never).catch(() => undefined);
+    expect(JSON.parse(fetches[0]!)).toMatchObject({ model: 'openai/gpt-5-mini', provider: { zdr: true, data_collection: 'deny', allow_fallbacks: false } });
+  });
+
+  it('OpenRouter uit = geen AI; de keuze geldt meteen, zonder herstart', () => {
+    const { p, g, regels } = ai();
+    expect(p.ai(g.gezinId)).toBeDefined();
+    regels.openrouter = false;
+    expect(p.ai(g.gezinId)).toBeUndefined();
+    regels.openrouter = true;
+    regels.modellen = [STANDAARD_ANTWOORDMODEL];
+    expect(p.ai(g.gezinId)?.antwoord.model).toBe(STANDAARD_ANTWOORDMODEL);
+  });
+
+  it('koppelen met OpenRouter weigert als de beheerder het uitzet', async () => {
+    const p = partner();
+    const a = await p.aanmelden('jan@voorbeeld.nl');
+    await p.vraag('PUT', '/api/ouder/toestemming', { versie: '2026-12-06' }, a.cookie);
+    expect((await p.vraag('POST', '/api/ouder/ai/start', { limietEuro: 10, vervalMaanden: 12 }, a.cookie)).status).toBe(200);
+    const c = await p.beheerder();
+    await p.vraag('PUT', '/api/beheer/koppelingen', { openrouter: false, eigenAanbieder: true, lokaalModel: false, modellen: ['openai/gpt-5-mini'] }, c);
+    const r = await p.vraag('POST', '/api/ouder/ai/start', { limietEuro: 10, vervalMaanden: 12 }, a.cookie);
+    expect(r.status).toBe(409);
+    expect(r.tekst).toContain('staat op deze server uit');
   });
 });

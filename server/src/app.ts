@@ -237,13 +237,15 @@ export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts
   const p = prompts ?? laadPrompts();
   const pushDiensten = config.pushDiensten ?? STANDAARD_PUSH_DIENSTEN;
   const bezorger = gegevenBezorger ?? maakBezorger({ opslag, logger, origin, nu, pushDiensten });
+  // M7: instellingen van de partner (ook nodig voor de ouderroutes: welke koppeling mag).
+  const partnerInstellingen = config.modus === 'partner' && opslag.partner ? maakPartnerInstellingen(opslag.partner, sleutel) : undefined;
   const backupNu = thuis ? () => backupGezondheid(leesStand(thuis.dataMap), nu()) : undefined;
-  app.route('/api/ouder', ouderRoutes({ opslag, origin, tijdzone, nu, ...(backupNu && thuis ? { backup: backupNu, wisBackups: () => wisAlleBackups(thuis.dataMap) } : {}), m4: { prompts: p, logger, serversleutel: sleutel, bezorger, pushDiensten, ...(ai ? { ai } : {}), ...(openRouterFetch ? { openRouterFetch } : {}), ...(aiSleutel ? { aiSleutel } : {}), ...(stemmen ? { stemmen } : {}) } }));
+  app.route('/api/ouder', ouderRoutes({ opslag, origin, tijdzone, nu, ...(backupNu && thuis ? { backup: backupNu, wisBackups: () => wisAlleBackups(thuis.dataMap) } : {}), m4: { prompts: p, logger, serversleutel: sleutel, bezorger, pushDiensten, ...(partnerInstellingen ? { openRouterToegestaan: () => partnerInstellingen.koppelingen().openrouter } : {}), ...(ai ? { ai } : {}), ...(openRouterFetch ? { openRouterFetch } : {}), ...(aiSleutel ? { aiSleutel } : {}), ...(stemmen ? { stemmen } : {}) } }));
   app.route('/api/kind', kindRoutes({ opslag, logger, prompts: p, tijdzone, nu, clientAdres: client, serversleutel: sleutel, bezorger, ...(ai ? { ai } : {}), ...(stemmen ? { stemmen } : {}), ...(deadlineMs ? { deadlineMs } : config.tijdslimieten ? { deadlineMs: config.tijdslimieten.totaalMs } : {}), ...(config.tijdslimieten ? { tijdslimieten: config.tijdslimieten } : {}) }));
 
   // M7: partnermodus. Inloggen met een magic link (ouders en beheer) en het beheerscherm.
-  if (config.modus === 'partner' && opslag.partner) {
-    const instellingen = maakPartnerInstellingen(opslag.partner, sleutel);
+  if (partnerInstellingen && opslag.partner) {
+    const instellingen = partnerInstellingen;
     const pm = maakPartnerMailer(instellingen, mail);
     const links = maakInloglinks({
       partner: opslag.partner,

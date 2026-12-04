@@ -15,6 +15,7 @@ import { leesConfig } from './config.js';
 import { zorgVoorServersleutel } from './geheim.js';
 import { maakNepKoppeling } from './ai/nep-koppeling.js';
 import { maakProductieAi } from './ai/koppeling.js';
+import { maakPartnerInstellingen } from './partner/instellingen.js';
 import { maakBestandMail } from './meldingen/bestand-mail.js';
 import { nepOpenRouterFetch } from './ai/nep-openrouter.js';
 import { maakBestandPush } from './meldingen/bestand-push.js';
@@ -56,7 +57,9 @@ function start(): void {
   if (config.nepAi) logger.waarschuwing('NEP-AI staat aan: alleen voor tests', {});
   const nep = config.nepAi ? maakNepKoppeling() : undefined;
   // De AI-koppeling per gezin (OpenRouter, sleutel versleuteld in de database).
-  const productie = maakProductieAi({ opslag, serversleutel, logger, ...(nep ? { fetch: nepOpenRouterFetch } : {}) });
+  // Partner (M7): de beheerder bepaalt welke koppeling en modellen mogen; per aanroep afgedwongen.
+  const partnerRegels = opslag.partner ? maakPartnerInstellingen(opslag.partner, serversleutel) : undefined;
+  const productie = maakProductieAi({ opslag, serversleutel, logger, ...(nep ? { fetch: nepOpenRouterFetch } : {}), ...(partnerRegels ? { partnerRegels: () => partnerRegels.koppelingen() } : {}) });
 
   // Meldingen: Web Push (VAPID-sleutels in de datamap) en e-mail als dat is ingesteld.
   const { vapid, nieuw: vapidNieuw } = zorgVoorVapid(config.dataMap);
