@@ -33,9 +33,10 @@ export const VOORBEELDZIN = 'Hallo, ik ben een computerprogramma. Ik lees het an
  * in docs/privacyverklaring-thuis.md (web/src/ouder/privacy.tsx); een nieuwe tekst = hier een nieuwe versie erbij
  * (de test in m4-onboarding.test.ts bewaakt dat). Oude versies blijven geldig voor bestaande toestemmingen.
  */
-export const TOESTEMMING_VERSIES = ['2026-12-01', '2026-12-04', '2026-12-05'] as const;
+export const TOESTEMMING_VERSIES = ['2026-12-01', '2026-12-04', '2026-12-05', '2026-12-06'] as const;
 const POGING_MS = 10 * 60_000;
 const MAX_POGINGEN = 200;
+const MAX_POGINGEN_PER_OUDER = 5;
 
 interface Poging {
   verifier: string;
@@ -69,6 +70,9 @@ export function onboardingRoutes(app: Hono<{ Variables: AuthVariabelen }>, h: Ou
     const nu = h.nu().getTime();
     for (const [k, p] of pogingen) if (p.verlooptOp <= nu) pogingen.delete(k);
     if (pogingen.size >= MAX_POGINGEN) return h.fout(c, 409, 'Even wachten en opnieuw proberen.');
+    // Review-r2 nit: één ouder kan het globale plafond niet alleen vullen.
+    const eigen = [...pogingen.values()].filter((p) => p.ouderId === c.get('ouder').ouderId).length;
+    if (eigen >= MAX_POGINGEN_PER_OUDER) return h.fout(c, 409, 'Je hebt al een paar koppelpogingen open. Rond er een af of wacht tien minuten.');
     const pkce = nieuwePkce();
     pogingen.set(pkce.state, { verifier: pkce.verifier, ouderId: c.get('ouder').ouderId, limietMicroEur: limiet === null ? null : Math.round(limiet * 1_000_000), vervalMaanden: verval, verlooptOp: nu + POGING_MS });
     const url = autorisatieUrl({

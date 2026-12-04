@@ -1,6 +1,6 @@
 # Waarom en jouw gegevens, voor kinderen
 
-Versie: 2026-12-05
+Versie: 2026-12-06
 
 *Nog niet getest met echte kinderen. Geschreven om samen met een ouder te lezen.*
 

@@ -1,6 +1,6 @@
 # Privacyverklaring Waarom Thuis, voor ouders
 
-Versie: 2026-12-05
+Versie: 2026-12-06
 
 *Bij Waarom Thuis draait de ouder de server zelf, voor het eigen gezin. Per onderdeel staat wat er nu echt is en wat nog niet. Punten met **[jurist]** moeten nog door een jurist worden getoetst. Velden `[ … ]` zijn in te vullen.*
 
@@ -22,8 +22,8 @@ Waarschijnlijk valt het gebruik door een ouder voor het eigen gezin onder de **h
 | AI-sleutel (OpenRouter) | Op je computer, versleuteld | Nooit in logs en nooit op de tablet | gebouwd |
 | Meldingen aan jou (zonder gespreksinhoud) | Op je computer | | gebouwd |
 | Verbruik in euro's en aantal vragen | Op je computer | | gebouwd |
-| Instellingen (tijden, budget, onderwerpen, afspraken) | Op je computer | | gebouwd |
-| Pushabonnementen en je e-mailadres (als je terugval aanzet) | Op je computer | | gebouwd |
+| Instellingen (tijden, budget, onderwerpen, afspraken) | Op je computer, **niet versleuteld** in de database. Dat geldt ook voor de vrije tekst die je bij de afspraken schrijft | Bestandsrechten: alleen de server zelf kan erbij | gebouwd |
+| Pushabonnementen en je e-mailadres (als je terugval aanzet) | Op je computer, **niet versleuteld** in de database | Bestandsrechten: alleen de server zelf kan erbij | gebouwd |
 | Herstelkaart | **Alleen bij jou** (papier of pdf) | Door jou bewaard | gebouwd |
 | Back-up | Op de USB-stick of NAS-map die je kiest | Versleuteld | **nog niet gebouwd** (volgt) |
 
@@ -68,7 +68,7 @@ Het kind ziet in de app, in gewone woorden, wat jij ziet. Bij meerdere ouders in
 
 ## 6. Zorgsignalen
 
-Bij een zorgsignaal krijgt het kind een vaste tekst met de **Kindertelefoon (0800-0432)** en het nummer van **113**, en krijg jij een melding **zonder inhoud**. Alle zorgmeldingen zien er voor jou hetzelfde uit; bij een ernstig signaal is dat een push, met e-mail als terugval. Minder dringende meldingen komen gebundeld (dagelijks of wekelijks). Praat je kind zelf met Waarom over de Kindertelefoon, dan krijg jij daar **geen** melding van. Waarom is geen hulpverlener en kan iets missen. Je kunt bij een melding aangeven of ze terecht was; zo leert Waarom minder onnodig te melden. De categorie van een melding is gevoelig **[jurist]**.
+Bij een zorgsignaal krijgt het kind een vaste tekst met de **Kindertelefoon (0800-0432)** en het nummer van **113**, en krijg jij een melding **zonder inhoud**. Alle zorgmeldingen zien er voor jou hetzelfde uit; bij een ernstig signaal is dat een push, met e-mail als terugval. Minder dringende meldingen komen gebundeld (dagelijks of wekelijks). Praat je kind zelf met Waarom over de Kindertelefoon, dan krijg jij daar **geen** melding van. Wat je kind bij een zorgsignaal of over een hulplijn vraagt, en wat Waarom dan antwoordt, zie je **niet** terug: niet in het gesprek, niet in de samenvatting en niet in de export. Dat geldt bij elke leeftijd, ook als je kind een gesprek met je deelt. Zo kan een kind altijd hulp zoeken. Waarom is geen hulpverlener en kan iets missen. Je kunt bij een melding aangeven of ze terecht was; zo leert Waarom minder onnodig te melden. De categorie van een melding is gevoelig **[jurist]**.
 
 ## 7. Hoe lang
 

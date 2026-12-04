@@ -349,6 +349,8 @@ export interface Koppelingen {
   /** Nieuwe koppeling; trekt de vorige in. */
   nieuw(rij: Omit<KoppelingRij, 'id' | 'gemaaktOp'>): KoppelingRij;
   trekIn(): void;
+  /** Review-r2 nit: de sleutel opnieuw ingepakt (migratie), alleen als de oude blob er nog staat. */
+  vervangSleutel(id: string, oud: Uint8Array, nieuw: Uint8Array): boolean;
 }
 
 export interface PushAbonnement {

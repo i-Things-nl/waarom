@@ -3,10 +3,10 @@
  * sleutel staat versleuteld met de serversleutel in `koppeling_ai`; alleen toegestane modellen
  * (review-r2 P4); spraak via dezelfde sleutel met dezelfde privacyinstellingen.
  */
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, hkdfSync, randomBytes } from 'node:crypto';
 import { KluisFout, ontsleutelTekst, versleutelTekst } from '../kluis.js';
 import type { Logger } from '../logger.js';
-import type { GezinId, KoppelingRij, Opslag } from '../opslag/types.js';
+import type { GezinId, GezinOpslag, KoppelingRij, Opslag } from '../opslag/types.js';
 import type { AiKoppeling } from '../routes/kind.js';
 import { kostenMicroEur, STANDAARD_EUR_PER_USD } from './kosten.js';
 import { maakOpenAiAdapter } from './openai-adapter.js';
@@ -25,10 +25,34 @@ export const OPENROUTER_API = 'https://openrouter.ai/api/v1';
 const VERVAL: Readonly<Record<number, string>> = { 1: '30-days', 3: '90-days', 6: '180-days', 12: '1-year', 0: 'never' };
 export const VERVAL_MAANDEN = Object.keys(VERVAL).map(Number);
 
-const context = (gezinId: GezinId) => `ai-sleutel|${gezinId}`;
+// Review-r2 nit: de AI-sleutel met een eigen HKDF-subsleutel van de serversleutel (niet de serversleutel
+// zelf). De oude vorm (M4 vóór de nit: serversleutel, context `ai-sleutel|<gezin>`) wordt nog gelezen
+// en bij het starten en bij het eerste gebruik opnieuw ingepakt.
+const AI_INFO = 'waarom-ai-sleutel-v1';
+const aiSubsleutel = (serversleutel: Uint8Array) => new Uint8Array(hkdfSync('sha256', serversleutel, new Uint8Array(0), AI_INFO, 32));
+const context = (gezinId: GezinId) => `ai-sleutel-v1|${gezinId}`;
+const oudeContext = (gezinId: GezinId) => `ai-sleutel|${gezinId}`;
 
 export function versleutelAiSleutel(serversleutel: Uint8Array, gezinId: GezinId, sleutel: string): Uint8Array {
-  return versleutelTekst(serversleutel, sleutel, context(gezinId));
+  return versleutelTekst(aiSubsleutel(serversleutel), sleutel, context(gezinId));
+}
+
+/** Ontsleutelt; een sleutel in de oude vorm wordt meteen opnieuw ingepakt. Gooit KluisFout als geen van beide past. */
+export function ontsleutelAiSleutel(g: GezinOpslag, serversleutel: Uint8Array, k: KoppelingRij & { sleutel: Uint8Array }): string {
+  try {
+    return ontsleutelTekst(aiSubsleutel(serversleutel), k.sleutel, context(g.gezinId));
+  } catch (fout) {
+    if (!(fout instanceof KluisFout)) throw fout;
+    const tekst = ontsleutelTekst(serversleutel, k.sleutel, oudeContext(g.gezinId));
+    g.koppelingen.vervangSleutel(k.id, k.sleutel, versleutelAiSleutel(serversleutel, g.gezinId, tekst));
+    return tekst;
+  }
+}
+
+/** Bij het starten: een AI-sleutel in de oude vorm opnieuw inpakken. Stil als er niets te doen is. */
+export function migreerAiSleutel(g: GezinOpslag, serversleutel: Uint8Array): void {
+  const k = g.koppelingen.actief();
+  if (k?.sleutel) ontsleutelAiSleutel(g, serversleutel, { ...k, sleutel: k.sleutel });
 }
 
 /** PKCE: een verifier per poging, de challenge = base64url(sha256(verifier)). */
@@ -93,7 +117,7 @@ export function maakProductieAi({ opslag, serversleutel, logger, nu = () => new 
     const k = geldig(gezinId);
     if (!k?.sleutel) return undefined;
     try {
-      return ontsleutelTekst(serversleutel, k.sleutel, context(gezinId));
+      return ontsleutelAiSleutel(opslag.voorGezin(gezinId), serversleutel, { ...k, sleutel: k.sleutel });
     } catch (fout) {
       if (fout instanceof KluisFout) logger.fout('AI-sleutel niet te openen (andere serversleutel?)', {});
       return undefined;

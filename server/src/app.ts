@@ -6,6 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { gezinssleutel, gezinssleutelLeesbaar } from './opslag/gezinssleutel.js';
 import { verbergOudeCrisisbeurten } from './ouder/verbergen.js';
+import { migreerAiSleutel } from './ai/koppeling.js';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -125,6 +126,12 @@ export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts
         const s = gezinssleutel(g, sleutel, false);
         // Review-r1 B1: oude crisis- en hulplijnbeurten alsnog verbergen voor ouders.
         if (s) verbergOudeCrisisbeurten(g, s, prompts ?? laadPrompts(), logger);
+        // Review-r2 nit: AI-sleutel naar de eigen HKDF-subsleutel.
+        try {
+          migreerAiSleutel(g, sleutel);
+        } catch {
+          logger.fout('AI-sleutel niet te openen met deze serversleutel; koppel AI opnieuw', {});
+        }
       } catch {
         logger.fout('gezinssleutel niet te openen met deze serversleutel (/data/secret); gesprekken worden niet bewaard', {});
       }

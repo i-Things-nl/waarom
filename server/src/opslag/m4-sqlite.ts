@@ -288,7 +288,15 @@ export function maakKoppelingen(db: DatabaseSync, gezinId: GezinId, tijd: () => 
         db.exec('ROLLBACK');
         throw fout;
       }
+      // Review-r2 nit: de vorige sleutel is NULL gezet; ook uit de WAL.
+      db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
       return { ...k, id, gemaaktOp: nu };
+    },
+    vervangSleutel(id, oud, nieuw) {
+      const r = db.prepare('UPDATE koppeling_ai SET sleutel_versleuteld = ? WHERE gezin_id = ? AND id = ? AND sleutel_versleuteld = ?').run(nieuw, gezinId, id, oud);
+      if (Number(r.changes) !== 1) return false;
+      db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+      return true;
     },
     trekIn() {
       // De sleutel zelf gaat meteen weg; de rij blijft voor het overzicht.
