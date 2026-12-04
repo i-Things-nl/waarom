@@ -256,7 +256,8 @@ export function beheerRoutes(a: BeheerAfhankelijkheden): Hono<{ Variables: Var }
     return c.json({ ok: true });
   });
 
-  app.get('/huisstijl', vereis, (c) => c.json(a.instellingen.huisstijl()));
+  // Review-r2 L2: het domein is alleen-lezen en altijd het echte adres van deze server.
+  app.get('/huisstijl', vereis, (c) => c.json({ ...a.instellingen.huisstijl(), domein: new URL(a.origin).host }));
   app.put('/huisstijl', vereis, async (c) => {
     const h = controleerHuisstijl(await leesJson(c));
     if (typeof h === 'string') return c.json({ ok: false, uitleg: h });

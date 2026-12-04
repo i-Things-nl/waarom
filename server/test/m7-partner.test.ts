@@ -313,6 +313,8 @@ describe('M7 punt 6: beheerscherm', () => {
     expect((await p.vraag('PUT', '/api/beheer/huisstijl', { naam: 'Bieb', logo: svg, domein: '' }, c)).json).toMatchObject({ ok: false });
     expect((await p.vraag('PUT', '/api/beheer/huisstijl', { naam: 'Bibliotheek Voorbeeld', logo: 'data:image/png;base64,iVBORw0KGgo=', domein: 'waarom.bieb.nl' }, c)).json).toEqual({ ok: true });
     expect((await p.vraag('GET', '/api/partner/info')).json).toEqual({ naam: 'Bibliotheek Voorbeeld', logo: 'data:image/png;base64,iVBORw0KGgo=', privacy: { adres: '', contact: '', links: '', contactBibliotheek: '' } });
+    // Review-r2 L2: het domein is alleen-lezen; een meegestuurd domein telt niet, GET toont het echte.
+    expect((await p.vraag('GET', '/api/beheer/huisstijl', undefined, c)).json).toMatchObject({ naam: 'Bibliotheek Voorbeeld', domein: 'localhost:8080' });
 
     // Gegevens voor de privacyverklaring: platte tekst, verschijnen in /info (die de app in de verklaring zet).
     const privacy = { adres: 'Straat 1, 1234 AB Plaats', contact: 'privacy@bieb.nl', links: 'https://bieb.nl/privacy', contactBibliotheek: 'balie@bieb.nl' };

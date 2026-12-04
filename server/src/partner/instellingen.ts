@@ -143,7 +143,6 @@ export function controleerPrivacy(x: unknown): PrivacyGegevens | string {
 // ---------- Validatie (het beheerscherm stuurt dit; de server vertrouwt het niet) ----------
 
 const LOGO = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
-const DOMEIN = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 const EMAIL = /^[^\s@<>"]{1,64}@[^\s@<>"]{1,189}\.[^\s@<>"]{2,}$/;
 const HOST = /^[a-z0-9.-]{1,253}$/i;
 
@@ -152,9 +151,9 @@ export function controleerHuisstijl(x: unknown): Huisstijl | string {
   const naam = typeof h?.naam === 'string' ? h.naam.trim() : '';
   if (naam.length < 2 || naam.length > 60) return 'Geef een naam van 2 tot 60 tekens.';
   if (h?.logo !== null && (typeof h?.logo !== 'string' || h.logo.length > 300_000 || !LOGO.test(h.logo))) return 'Het logo moet een PNG, JPEG of WebP van hooguit 200 kB zijn.';
-  const domein = typeof h?.domein === 'string' ? h.domein.trim().toLowerCase() : '';
-  if (domein !== '' && !DOMEIN.test(domein)) return 'Dat is geen geldig domein (bijvoorbeeld waarom.bibliotheek.nl).';
-  return { naam, logo: h.logo ?? null, domein };
+  // Review-r2 L2: het domein komt uit de configuratie (WAAROM_DOMEIN/WAAROM_ORIGIN), niet uit het beheerscherm.
+  // Een meegestuurd domein wordt genegeerd; GET /api/beheer/huisstijl toont het echte.
+  return { naam, logo: h.logo ?? null, domein: '' };
 }
 
 export function controleerSmtp(x: unknown): Omit<Smtp, 'wachtwoord'> | string {
