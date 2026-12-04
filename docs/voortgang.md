@@ -249,8 +249,8 @@ npm run build && npx playwright test e2e/m5-wizard-server.spec.ts --headed
 
 ## Voorleggen
 
-Zie de tabel **Voorleggen** in `beslissingen.md` (V1–V30): de zes open punten uit BOUWPLAN §11,
+Zie de tabel **Voorleggen** in `beslissingen.md` (V1–V36): de zes open punten uit BOUWPLAN §11,
 de keuze van de Piper-variant (licentie), "één gezin per Thuis-server", de M1-keuzes over
 crisis-, hulplijn- en meldingsteksten (V9–V14), en de keuzes uit M2–M5 (V15–V30), waaronder het
 verbergen van crisis- en hulplijngesprekken voor ouders (V23) en het vanzelf voorlezen van de
-crisistekst (V29).
+crisistekst (V29), en de open punten van Partner uit M7 (V31–V36: S vernieuwen, back-ups, [jurist]-velden).
