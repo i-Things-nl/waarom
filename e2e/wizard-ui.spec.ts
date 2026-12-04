@@ -121,6 +121,7 @@ for (const f of FORMATEN) {
         ['herstelt', 'niet-bereikbaar', 'nog niet bereikbaar van buiten'],
         ['wacht', 'certificaat-wacht', 'veilige slotje wordt nog gemaakt'],
         ['login', 'tailscale-niet-ingelogd', 'nog niet ingelogd bij Tailscale'],
+        ['goedkeuren', 'apparaat-goedkeuren', 'wacht op goedkeuring'],
       ] as const) {
         await start(page, `funnel=${funnel}`);
         await page.getByTestId('https-start').click();
@@ -144,6 +145,14 @@ for (const f of FORMATEN) {
       await expect(page.getByTestId('https-fout')).toHaveAttribute('data-fout', 'funnel-niet-toegestaan');
       await expect(page.getByTestId('passkey-maak')).toHaveCount(0);
       await expect(page.getByTestId('https-verder')).toHaveCount(0);
+    });
+
+    test('HTTPS Certificates staat uit: eigen fout met de DNS-stap, los van Funnel', async ({ page }) => {
+      await start(page, 'funnel=https-uit');
+      await page.getByTestId('https-start').click();
+      await expect(page.getByTestId('https-fout')).toHaveAttribute('data-fout', 'https-niet-toegestaan');
+      await expect(page.getByTestId('https-fout')).toContainText('HTTPS Certificates');
+      await expect(page.getByTestId('https-fout')).not.toContainText('Access controls');
     });
 
     test('passkey lukt niet: terugval op de herstelcode, met waarschuwing', async ({ page }) => {

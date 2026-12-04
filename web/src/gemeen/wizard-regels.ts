@@ -17,12 +17,30 @@ export const FUNNEL_HERSTEL: Record<FunnelFout, Herstel> = {
     doen: ['Tik op “Inloggen bij Tailscale” en log in. Een gratis account is genoeg.', 'Kom hier terug en tik op “Opnieuw controleren”.'],
     opnieuw: 'Opnieuw controleren',
   },
-  'funnel-niet-toegestaan': {
-    titel: 'Tailscale Funnel staat nog niet aan voor jouw account',
-    wat: 'Funnel is de functie die Waarom bereikbaar maakt via een veilig adres. Daarvoor moeten in Tailscale twee dingen aan staan, en bij sommige accounts staan die standaard uit.',
+  'apparaat-goedkeuren': {
+    titel: 'Tailscale wacht op goedkeuring van deze computer',
+    wat: 'Je bent ingelogd, maar jouw Tailscale-netwerk vraagt eerst een goedkeuring voordat een nieuwe computer meedoet. Dat stelt de beheerder van het netwerk in. Bij een gratis account voor één persoon ben jij dat zelf.',
+    doen: [
+      'Open login.tailscale.com, pagina “Machines”, en kies bij deze computer (waarom) “Approve”.',
+      'Kom hier terug en tik op “Opnieuw controleren”.',
+    ],
+    opnieuw: 'Opnieuw controleren',
+  },
+  'https-niet-toegestaan': {
+    titel: 'Het veilige adres staat in Tailscale nog niet aan',
+    wat: 'Voor een veilig adres (https) moet Tailscale eerst een naam en een beveiligingscertificaat voor je netwerk mogen maken. Bij sommige accounts staat dat standaard uit.',
     doen: [
       'Open login.tailscale.com, pagina “DNS”: zet “MagicDNS” aan en daaronder “HTTPS Certificates”.',
-      'Open de pagina “Access controls” en zet Funnel aan voor deze computer.',
+      'Kom hier terug en tik op “Opnieuw controleren”.',
+      'Lukt dit niet? Lees in de installatiehandleiding (docs/installatie-thuis.md) het onderdeel “Tailscale klaarzetten”.',
+    ],
+    opnieuw: 'Opnieuw controleren',
+  },
+  'funnel-niet-toegestaan': {
+    titel: 'Tailscale Funnel staat nog niet aan voor jouw account',
+    wat: 'Funnel is de functie die Waarom bereikbaar maakt via een veilig adres, ook buiten je eigen wifi. Bij sommige accounts staat die standaard uit.',
+    doen: [
+      'Open login.tailscale.com, pagina “Access controls”, en zet Funnel aan voor deze computer.',
       'Kom hier terug en tik op “Opnieuw controleren”.',
       'Lukt dit niet? Lees in de installatiehandleiding (docs/installatie-thuis.md) het onderdeel “Tailscale klaarzetten”.',
     ],
@@ -59,12 +77,13 @@ export const BACKUP_FOUT: Record<BackupFout, string> = {
   'geen-ruimte': 'Er is geen ruimte meer voor de back-up.',
   'niet-beschrijfbaar': 'Waarom mag niet schrijven naar de back-upmap.',
   'versleutelen-mislukt': 'De back-up kon niet worden versleuteld, dus is hij niet gemaakt.',
+  beschadigd: 'De laatste back-up is afgebroken of kan niet meer worden gelezen, dus telt hij niet mee. Maak een nieuwe.',
 };
 
 export const TERUGZET_FOUT: Record<Extract<TerugzetTest, { ok: false }>['fout'], string> = {
   'geen-backup': 'Er is nog geen back-up om te controleren. Maak er eerst een.',
   beschadigd: 'De laatste back-up is beschadigd en niet bruikbaar. Maak een nieuwe en controleer die.',
-  'verkeerde-sleutel': 'De back-up past niet bij de sleutel van dit gezin. Dit is een andere installatie of een oude back-up.',
+  'verkeerde-sleutel': 'De back-up is beschadigd, of is gemaakt met een andere herstelkaart (sleutel) dan die van dit gezin. Dat kunnen we niet uit elkaar houden. Maak een nieuwe back-up en controleer die; weet je zeker dat het dezelfde installatie is, bewaar dan de oude kaart.',
 };
 
 /** Uur in een leesbare tekst: "elke nacht om 03:00". */

@@ -17,6 +17,11 @@ export type FunnelFout =
   /** Tailscale is niet ingelogd op deze computer */
   | 'tailscale-niet-ingelogd'
   /** Funnel staat voor dit Tailscale-account of dit apparaat niet aan (beleid) */
+  /** ingelogd, maar de beheerder van het tailnet moet deze computer nog goedkeuren (Tailscale NeedsMachineAuth) */
+  | 'apparaat-goedkeuren'
+  /** MagicDNS of HTTPS Certificates staat uit (los van Funnel) */
+  | 'https-niet-toegestaan'
+  /** HTTPS mag wel, maar Funnel niet (Access controls, nodeAttrs funnel) */
   | 'funnel-niet-toegestaan'
   /** Funnel staat aan, maar het adres antwoordt niet van buiten */
   | 'niet-bereikbaar'
@@ -80,7 +85,7 @@ export type PadUitkomst =
   | { ok: true; vrijGb: number }
   | { ok: false; fout: PadFout };
 
-export type BackupFout = 'pad-weg' | 'geen-ruimte' | 'niet-beschrijfbaar' | 'versleutelen-mislukt';
+export type BackupFout = 'pad-weg' | 'geen-ruimte' | 'niet-beschrijfbaar' | 'versleutelen-mislukt' | 'beschadigd';
 
 export interface BackupRun {
   /** ISO-tijdstip */
