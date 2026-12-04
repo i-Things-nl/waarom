@@ -48,6 +48,6 @@ async function start() {
   const koppelFout = metNep ? q.get('koppelfout') === '1' : await verwerkAiTerugkeer();
   const api = metNep ? await nepApi() : maakServerOuderApi();
   const wortel = document.getElementById('app');
-  if (wortel) render(<Toegang api={api}>{!metNep && <WizardTerug />}<OuderApp api={api} {...(koppelFout ? { koppelFout: true } : {})} /></Toegang>, wortel);
+  if (wortel) render(<Toegang api={api}>{!metNep && <WizardTerug api={api} />}<OuderApp api={api} {...(koppelFout ? { koppelFout: true } : {})} /></Toegang>, wortel);
 }
 void start();
