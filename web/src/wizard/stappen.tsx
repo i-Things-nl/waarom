@@ -1,6 +1,6 @@
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import type { BackupInstellingen, BackupRun, HttpsStand, PadUitkomst, TerugzetTest, WizardApi } from '../gemeen/wizard-api.ts';
+import type { BackupInstellingen, BackupRun, BeheerderGegevens, HttpsStand, PadUitkomst, TerugzetTest, WizardApi } from '../gemeen/wizard-api.ts';
 import { BACKUP_FOUT, FUNNEL_HERSTEL, PAD_FOUT, TERUGZET_FOUT, backupMoment, geldigUur } from '../gemeen/wizard-regels.ts';
 import { Keuzes, Radios } from '../ouder/onderdelen.tsx';
 
@@ -20,7 +20,7 @@ export function Balk({ stap }: { stap: number }): JSX.Element {
 
 // ---------- 1. Veilig bereikbaar maken ----------
 
-export function HttpsStap(p: { api: WizardApi; stand: HttpsStand; opVeiligAdres: boolean; ga: (adres: string) => void; onKlaar: () => void }): JSX.Element {
+export function HttpsStap(p: { api: WizardApi; stand: HttpsStand; opVeiligAdres: boolean; installatiecode?: string | undefined; ga: (adres: string) => void; onKlaar: () => void }): JSX.Element {
   const [h, zetH] = useState<HttpsStand>(p.stand);
   const [bezig, zetBezig] = useState(false);
   const [geprobeerd, zetGeprobeerd] = useState(false);
@@ -57,6 +57,13 @@ export function HttpsStap(p: { api: WizardApi; stand: HttpsStand; opVeiligAdres:
             <span>Het opent op mijn telefoon, met een slotje.</span>
           </label>
         </section>
+        {p.installatiecode && (
+          <section class="kaart" data-testid="installatiecode-blok">
+            <b>Onthoud deze code</b>
+            <div class="adres" data-testid="installatiecode" style={{ fontSize: '22px', letterSpacing: '2px', textAlign: 'center' }}>{p.installatiecode}</div>
+            <span class="klein">Het veilige adres vraagt hem zo, bij het aanmaken van je inlog. Schrijf hem op. Hij is er om te zorgen dat alleen jij de beheerder wordt, want het adres is openbaar. Je ziet hem alleen hier, op je eigen wifi.</span>
+          </section>
+        )}
         <div class="slot"><span>Geef de computer of dit adres nooit de naam van je kind. De naam van het adres komt in een openbaar register van beveiligingscertificaten.</span></div>
         <div style={{ marginTop: 'auto' }}>
           {p.opVeiligAdres ? (
@@ -117,38 +124,65 @@ export function HttpsStap(p: { api: WizardApi; stand: HttpsStand; opVeiligAdres:
 // ---------- 2. Inloggen als beheerder ----------
 
 export function PasskeyStap(p: { api: WizardApi; onKlaar: () => void }): JSX.Element {
-  const [fout, zetFout] = useState<'geannuleerd' | 'niet-ondersteund' | null>(null);
+  const [fout, zetFout] = useState<'geannuleerd' | 'niet-ondersteund' | 'code-onjuist' | null>(null);
   const [bezig, zetBezig] = useState(false);
   const [kiesCode, zetKiesCode] = useState(false);
+  const [g, zetG] = useState<BeheerderGegevens>({ installatiecode: '', naam: '', gezinsnaam: '' });
+  const compleet = g.installatiecode.replace(/[\s-]/g, '').length >= 8 && g.naam.trim() !== '' && g.gezinsnaam.trim() !== '';
+  const gegevens = (): BeheerderGegevens => ({ installatiecode: g.installatiecode.trim(), naam: g.naam.trim(), gezinsnaam: g.gezinsnaam.trim() });
   const maak = () => {
     zetBezig(true);
     zetFout(null);
-    void p.api.maakBeheerderPasskey().then((u) => {
+    void p.api.maakBeheerderPasskey(gegevens()).then((u) => {
       zetBezig(false);
       if (u.ok) p.onKlaar();
       else zetFout(u.fout);
+    });
+  };
+  const metCode = () => {
+    zetBezig(true);
+    zetFout(null);
+    void p.api.kiesHerstelcodeAlsInlog(gegevens()).then((u) => {
+      zetBezig(false);
+      if (u.ok) p.onKlaar();
+      else { zetKiesCode(false); zetFout(u.fout); }
     });
   };
   return (
     <div class="telefoon" data-testid="stap-passkey">
       <h1>Maak je passkey</h1>
       <p class="uitleg">Met een passkey log je in met je vingerafdruk, je gezicht of de code van je telefoon. Er is <b>geen wachtwoord</b> om te onthouden of te verliezen. Jij bent de beheerder van dit gezin.</p>
+      <div class="veld">
+        <label for="installatiecode">Installatiecode</label>
+        <input id="installatiecode" type="text" autoComplete="off" autoCapitalize="characters" spellcheck={false} placeholder="ABCD-EFGH" maxLength={12} value={g.installatiecode} data-testid="installatiecode-veld" onInput={(e) => zetG({ ...g, installatiecode: e.currentTarget.value })} />
+        <span class="klein">Die zag je op het vorige scherm, op je eigen wifi. Zo weten we dat jij het bent en niemand anders.</span>
+      </div>
+      <div class="veld">
+        <label for="beheerder-naam">Jouw naam</label>
+        <input id="beheerder-naam" type="text" maxLength={40} autoComplete="given-name" value={g.naam} data-testid="beheerder-naam" onInput={(e) => zetG({ ...g, naam: e.currentTarget.value })} />
+      </div>
+      <div class="veld">
+        <label for="gezinsnaam">Naam van je gezin</label>
+        <input id="gezinsnaam" type="text" maxLength={40} autoComplete="off" placeholder="bijvoorbeeld: Familie De Vries" value={g.gezinsnaam} data-testid="gezinsnaam" onInput={(e) => zetG({ ...g, gezinsnaam: e.currentTarget.value })} />
+        <span class="klein">Staat straks op je herstelkaart. Gebruik niet de naam van je kind.</span>
+      </div>
+      {fout === 'code-onjuist' && <div class="waarsch" role="alert" data-testid="code-onjuist">Die code klopt niet, of er zijn te veel pogingen gedaan. Kijk nog eens op het scherm van de computer op je eigen wifi. Lukt het nog niet, wacht dan even en probeer het later opnieuw.</div>}
       {fout === 'geannuleerd' && <div class="waarsch" role="alert" data-testid="passkey-geannuleerd">Je hebt het gestopt. Probeer het nog eens, als je er klaar voor bent.</div>}
       {fout === 'niet-ondersteund' && <div class="waarsch" role="alert" data-testid="passkey-niet-ondersteund">Dit apparaat of deze browser kan geen passkey maken. Probeer het op je telefoon, of kies hieronder voor de herstelcode.</div>}
-      {fout && !kiesCode && (
+      {fout && fout !== 'code-onjuist' && !kiesCode && (
         <button type="button" class="knop" data-testid="kies-herstelcode" onClick={() => zetKiesCode(true)}>Verder met alleen de herstelcode</button>
       )}
       {kiesCode && (
         <div class="waarsch" role="alert" data-testid="herstelcode-waarschuwing">
           Dan is je herstelkaart je <b>enige manier om in te loggen</b>. Verlies je de kaart, dan kom je niet meer binnen. Op het volgende scherm print je hem.
           <div class="rij" style={{ marginTop: '10px' }}>
-            <button type="button" class="knop blauw" data-testid="herstelcode-ja" onClick={() => void p.api.kiesHerstelcodeAlsInlog().then(p.onKlaar)}>Ja, doorgaan</button>
+            <button type="button" class="knop blauw" disabled={bezig || !compleet} data-testid="herstelcode-ja" onClick={metCode}>Ja, doorgaan</button>
             <button type="button" class="knop" onClick={() => zetKiesCode(false)}>Toch een passkey</button>
           </div>
         </div>
       )}
       <div style={{ marginTop: 'auto' }}>
-        <button type="button" class="hoofdknop" disabled={bezig} data-testid="passkey-maak" onClick={maak}>{fout ? 'Opnieuw proberen' : 'Passkey maken'}</button>
+        <button type="button" class="hoofdknop" disabled={bezig || !compleet} data-testid="passkey-maak" onClick={maak}>{fout && fout !== 'code-onjuist' ? 'Opnieuw proberen' : 'Passkey maken'}</button>
       </div>
     </div>
   );

@@ -8,6 +8,7 @@
 //    /wizard/ en blijft alleen de backup-pagina (/wizard/?stap=backup) bereikbaar voor een ingelogde beheerder.
 //  - Vóór de beheerder bestaat zijn alleen `stand`, `startHttps`, `controleerHttps` en `maakBeheerderPasskey` open
 //    en alleen vanaf het LAN of het Funnel-adres; geen enkele andere route geeft iets prijs.
+//  - Na `rondAf` stuurt de server /wizard/ door naar /ouder/, behalve /wizard/?alleenbackup=1 (beheerder ingelogd).
 //  - Geen tokens, paden of sleutels in de URL: wat de wizard ontvangt, komt in de response-body.
 //  - Fouten komen als gedefinieerde `fout`-waarden, nooit als ruwe tekst of stacktrace van Tailscale of het systeem.
 
@@ -37,6 +38,12 @@ export interface WizardStand {
   /** open: nog niets gekozen · ingesteld: er is een pad en een tijd · overgeslagen: de beheerder koos bewust "later" */
   backup: 'open' | 'ingesteld' | 'overgeslagen';
   klaar: boolean;
+  /**
+   * Het slot vóór de beheerder, vorm ABCD-EFGH. Zodra Funnel aan staat is het ts.net-adres openbaar; zonder code kan
+   * iedereen op internet beheerder worden. De server geeft de code ALLEEN aan de wizard op het LAN-adres, nooit via het
+   * veilige adres (daar ontbreekt hij). De wizard toont hem in de https-stap; op het veilige adres typt de ouder hem in.
+   */
+  installatiecode?: string;
 }
 
 export type PasskeyUitkomst =
@@ -44,7 +51,21 @@ export type PasskeyUitkomst =
   /** de ouder tikte op annuleren in het systeemvenster */
   | { ok: false; fout: 'geannuleerd' }
   /** dit apparaat of deze browser kan geen passkey maken */
-  | { ok: false; fout: 'niet-ondersteund' };
+  | { ok: false; fout: 'niet-ondersteund' }
+  /** de installatiecode klopt niet (ook bij te veel pogingen: de wizard zegt dan dat het later opnieuw kan) */
+  | { ok: false; fout: 'code-onjuist' };
+
+/** Wat de beheerder invult bij het aanmaken van de beheerder; voor de passkey én voor "alleen de herstelcode". */
+export interface BeheerderGegevens {
+  /** zoals getoond (ABCD-EFGH); de server accepteert ook zonder streepje en in kleine letters */
+  installatiecode: string;
+  /** naam van de beheerder zelf */
+  naam: string;
+  /** naam van het gezin (ook op de herstelkaart) */
+  gezinsnaam: string;
+}
+
+export type HerstelcodeUitkomst = { ok: true } | { ok: false; fout: 'code-onjuist' };
 
 // ---------- Back-up (dagelijks, versleuteld, naar een pad dat in de container is gemount) ----------
 
@@ -95,9 +116,9 @@ export interface WizardApi {
   /** controleert opnieuw, zonder iets te wijzigen */
   controleerHttps(): Promise<HttpsStand>;
   /** de WebAuthn-ceremonie zit in de adapter; de UI weet daar niets van */
-  maakBeheerderPasskey(): Promise<PasskeyUitkomst>;
+  maakBeheerderPasskey(p: BeheerderGegevens): Promise<PasskeyUitkomst>;
   /** de beheerder kiest bewust voor inloggen met alleen de herstelcode */
-  kiesHerstelcodeAlsInlog(): Promise<void>;
+  kiesHerstelcodeAlsInlog(p: BeheerderGegevens): Promise<HerstelcodeUitkomst>;
 
   backupInstellingen(): Promise<BackupInstellingen>;
   controleerPad(pad: string): Promise<PadUitkomst>;

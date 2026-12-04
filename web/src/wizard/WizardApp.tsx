@@ -77,7 +77,7 @@ export function WizardApp(p: WizardAppProps): JSX.Element {
   const inhoud = ((): JSX.Element => {
     switch (scherm) {
       case 'https':
-        return <HttpsStap api={p.wizard} stand={stand.https} opVeiligAdres={stand.opVeiligAdres} ga={(a) => { p.ga(a); volgende(); }} onKlaar={volgende} />;
+        return <HttpsStap api={p.wizard} stand={stand.https} opVeiligAdres={stand.opVeiligAdres} installatiecode={stand.installatiecode} ga={(a) => { p.ga(a); volgende(); }} onKlaar={volgende} />;
       case 'passkey':
         return <PasskeyStap api={p.wizard} onKlaar={volgende} />;
       case 'herstel-uitleg':

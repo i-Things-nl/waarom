@@ -2,6 +2,8 @@
 import type {
   BackupInstellingen,
   BackupRun,
+  BeheerderGegevens,
+  HerstelcodeUitkomst,
   HttpsStand,
   PadUitkomst,
   PasskeyUitkomst,
@@ -37,7 +39,9 @@ export const STANDAARD_NEP_WIZARD: NepWizardOpties = {
   pauzeMs: 120,
 };
 
+export const NEP_INSTALLATIECODE = 'NEPX-4821';
 export const NEP_ADRES = 'https://waarom-k7q2.tail1234.ts.net';
+const codeKlopt = (c: string) => c.replace(/[\s-]/g, '').toUpperCase() === NEP_INSTALLATIECODE.replace('-', '');
 const SLEEP = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 export type NepWizardApi = WizardApi & {
@@ -83,7 +87,8 @@ export function maakNepWizardApi(opties: Partial<NepWizardOpties> = {}): NepWiza
     },
     async stand() {
       await pauze();
-      return { https, opVeiligAdres: veilig, beheerder, backup, klaar };
+      // de code alleen op het LAN-adres, zoals de echte server
+      return { https, opVeiligAdres: veilig, beheerder, backup, klaar, ...(veilig ? {} : { installatiecode: NEP_INSTALLATIECODE }) };
     },
     async startHttps() {
       await pauze();
@@ -95,16 +100,19 @@ export function maakNepWizardApi(opties: Partial<NepWizardOpties> = {}): NepWiza
       https = funnelUitkomst();
       return https;
     },
-    async maakBeheerderPasskey(): Promise<PasskeyUitkomst> {
+    async maakBeheerderPasskey(g: BeheerderGegevens): Promise<PasskeyUitkomst> {
       await pauze();
+      if (!codeKlopt(g.installatiecode)) return { ok: false, fout: 'code-onjuist' };
       if (o.passkey === 'niet') return { ok: false, fout: 'niet-ondersteund' };
       if (o.passkey === 'annuleer') return { ok: false, fout: 'geannuleerd' };
       beheerder = 'passkey';
       return { ok: true };
     },
-    async kiesHerstelcodeAlsInlog() {
+    async kiesHerstelcodeAlsInlog(g: BeheerderGegevens): Promise<HerstelcodeUitkomst> {
       await pauze();
+      if (!codeKlopt(g.installatiecode)) return { ok: false, fout: 'code-onjuist' };
       beheerder = 'herstelcode';
+      return { ok: true };
     },
     async backupInstellingen() {
       await pauze();

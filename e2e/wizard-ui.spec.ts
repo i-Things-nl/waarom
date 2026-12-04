@@ -17,6 +17,12 @@ async function start(page: Page, params = '') {
   return fouten;
 }
 
+async function vulBeheerder(page: Page, code = 'nepx-4821') {
+  await page.getByTestId('installatiecode-veld').fill(code);
+  await page.getByTestId('beheerder-naam').fill('Joeri');
+  await page.getByTestId('gezinsnaam').fill('Familie Test');
+}
+
 async function geenOverloop(page: Page, waar: string) {
   const r = await page.evaluate(() => ({ b: document.documentElement.scrollWidth, w: window.innerWidth }));
   expect(r.b, `${waar}: horizontale overloop`).toBeLessThanOrEqual(r.w);
@@ -49,12 +55,18 @@ for (const f of FORMATEN) {
       await expect(page.getByTestId('adres')).toContainText('https://waarom-');
       await expect(page.getByTestId('https-werkt')).toContainText('Zet het wifi van je telefoon uit');
       await expect(page.getByTestId('https-werkt')).toContainText('nooit de naam van je kind');
+      // het slot vóór de beheerder: de code staat hier, op het LAN-adres, vóór "ga verder"
+      await expect(page.getByTestId('installatiecode')).toHaveText('NEPX-4821');
       await expect(page.getByTestId('https-ga')).toBeDisabled();
       await page.getByTestId('vink-geprobeerd').check();
       await geenOverloop(page, 'https-werkt');
       await page.getByTestId('https-ga').click();
 
       await expect(page.getByTestId('wz-stap')).toContainText('stap 2 van 6: Inloggen');
+      await expect(page.getByTestId('installatiecode')).toHaveCount(0);
+      await expect(page.getByTestId('passkey-maak')).toBeDisabled();
+      await geenOverloop(page, 'passkey');
+      await vulBeheerder(page);
       await page.getByTestId('passkey-maak').click();
 
       await expect(page.getByTestId('wz-stap')).toContainText('stap 3 van 6: Herstelkaart');
@@ -137,6 +149,7 @@ for (const f of FORMATEN) {
     test('passkey lukt niet: terugval op de herstelcode, met waarschuwing', async ({ page }) => {
       await start(page, 'stap=passkey&passkey=niet');
       await expect(page.getByTestId('kies-herstelcode')).toHaveCount(0);
+      await vulBeheerder(page);
       await page.getByTestId('passkey-maak').click();
       await expect(page.getByTestId('passkey-niet-ondersteund')).toBeVisible();
       await page.getByTestId('kies-herstelcode').click();
@@ -148,9 +161,22 @@ for (const f of FORMATEN) {
 
     test('passkey geannuleerd: je mag het opnieuw proberen', async ({ page }) => {
       await start(page, 'stap=passkey&passkey=annuleer');
+      await vulBeheerder(page);
       await page.getByTestId('passkey-maak').click();
       await expect(page.getByTestId('passkey-geannuleerd')).toBeVisible();
       await expect(page.getByTestId('passkey-maak')).toHaveText('Opnieuw proberen');
+    });
+
+    test('verkeerde installatiecode: duidelijke melding, gegevens blijven staan, daarna lukt het', async ({ page }) => {
+      await start(page, 'stap=passkey');
+      await vulBeheerder(page, 'AAAA-BBBB');
+      await page.getByTestId('passkey-maak').click();
+      await expect(page.getByTestId('code-onjuist')).toContainText('klopt niet');
+      await expect(page.getByTestId('kies-herstelcode')).toHaveCount(0);
+      await expect(page.getByTestId('beheerder-naam')).toHaveValue('Joeri');
+      await page.getByTestId('installatiecode-veld').fill('NEPX-4821');
+      await page.getByTestId('passkey-maak').click();
+      await expect(page.getByTestId('wz-stap')).toContainText('stap 3 van 6');
     });
 
     test('back-up: pad op dezelfde schijf waarschuwt, back-up maken en de test van terugzetten', async ({ page }) => {
