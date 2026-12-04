@@ -12,7 +12,8 @@ import { gezinsSleutelpaar, hoofdsleutel } from '../src/partner/sleutels.js';
 import { tijdelijkeMap } from './hulp.js';
 import { m4Omgeving, oordeel } from './m4-hulp.js';
 
-const GEHEIM = ['ZEBRAVIS', 'KONTEXT', 'slakken en wormen', 'insecten', 'Ik wil dood', 'Kindertelefoon', 'zorgsignaal', 'PILLENVRAAG'];
+// "zorgsignaal" staat als kolomnaam in het schema (review-r1 L1); de inhoud van een box zou als JSON verschijnen.
+const GEHEIM = ['ZEBRAVIS', 'KONTEXT', 'slakken en wormen', 'insecten', 'Ik wil dood', 'Kindertelefoon', '"categorie":"zorgsignaal"', 'PILLENVRAAG'];
 
 describe('M7 punt 4: log- en DB-scan na een gesprek', () => {
   it('niets van het gesprek in de database, de WAL, de logs of een ander bestand', async () => {

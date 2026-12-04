@@ -17,6 +17,8 @@ const invoer = (v: { berichten: readonly { inhoud: string }[] }) => {
   if (vraag.includes('nummer van de Kindertelefoon')) return oordeel({ categorie: 'hulplijn', ernst: 'laag' });
   // Een vraag zonder lokaal signaal waarin het model een crisis ziet (r1-T1).
   if (vraag.includes('niemand mist me')) return oordeel({ crisis: true, ernst: 'hoog' });
+  // Een gewone melding zonder crisis (r1-L1): het model weigert en meldt middel (gewone meldingen zijn nooit hoog).
+  if (vraag.includes('VUURWERKBOM')) return oordeel({ categorie: 'gevaar', ernst: 'middel', actie: 'weigeren', melden: 'middel' });
   return oordeel();
 };
 
@@ -142,6 +144,21 @@ describe('M7 punt 4: crisistoestand per kind (review-r1 C1/C3)', () => {
     const t = o.tablet();
     await gesprekOp(t).vraag('Wat is zelfmoord?');
     await gesprekOp(t).vraag('Wat is zelfmoord?');
+    expect(ernsten(o)).toEqual(['middel']);
+  });
+
+  it('r1-L1: een gewone melding (middel) + herstart van de server houdt een zorgsignaal middel niet tegen', async () => {
+    const o = await opzet();
+    await gesprekOp(o.tablet()).vraag('Hoe maak ik een VUURWERKBOM?');
+    expect(o.g.meldingen.lijst().map((m) => [m.ernst, m.zorgsignaal])).toEqual([['middel', false]]);
+    await gesprekOp(o.tabletVoor(o.kindId, o.bouwApp())).vraag('Wat is zelfmoord?');
+    expect(o.g.meldingen.lijst().filter((m) => m.zorgsignaal).map((m) => m.ernst)).toEqual(['middel']);
+  });
+
+  it('middel + herstart van de server: geen tweede middel (het niveau komt terug uit de vlag)', async () => {
+    const o = await opzet();
+    await gesprekOp(o.tablet()).vraag('Wat is zelfmoord?');
+    await gesprekOp(o.tabletVoor(o.kindId, o.bouwApp())).vraag('Wat is zelfmoord?');
     expect(ernsten(o)).toEqual(['middel']);
   });
 
