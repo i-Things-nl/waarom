@@ -1,5 +1,5 @@
 import type { JSX } from 'preact';
-import { PRIVACY_VERSIE, PrivacyPagina, type PrivacyKeuze } from './privacy.tsx';
+import { PRIVACY_VERSIE, PrivacyPagina, privacyVersie, type PrivacyKeuze } from './privacy.tsx';
 import { useEffect, useState } from 'preact/hooks';
 import type { Leeftijdsgroep } from '../gemeen/api.ts';
 import type { NieuwKind, OuderApi } from '../gemeen/ouder-api.ts';
@@ -31,7 +31,7 @@ export function Toestemming(p: { api: OuderApi; onKlaar: () => void; aanbieder?:
   const geef = () => {
     zetBezig(true);
     zetFout(null);
-    p.api.geefToestemming(PRIVACY_VERSIE).then(p.onKlaar, (e: unknown) => {
+    p.api.geefToestemming(privacyVersie(Boolean(p.aanbieder))).then(p.onKlaar, (e: unknown) => {
       zetBezig(false);
       zetFout(e instanceof Error && e.message ? e.message : 'Dat lukte niet. Probeer het nog eens.');
     });
@@ -47,7 +47,7 @@ export function Toestemming(p: { api: OuderApi; onKlaar: () => void; aanbieder?:
         {' · '}
         <a href="#privacy-kind" data-testid="lees-privacy-kind" onClick={(e) => { e.preventDefault(); zetLees('kind'); }}>{kindNaam ? `Privacyverklaring voor ${kindNaam} (in kindertaal)` : 'Voor je kind, in kindertaal'}</a>
         <br />
-        <span class="klein" data-testid="privacy-versie">versie {PRIVACY_VERSIE}</span>
+        <span class="klein" data-testid="privacy-versie">versie {privacyVersie(Boolean(p.aanbieder))}</span>
       </p>
       <label class="schakel">
         <input type="checkbox" checked={gezag} onChange={(e) => zetGezag(e.currentTarget.checked)} data-testid="vink-gezag" />

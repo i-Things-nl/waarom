@@ -2,7 +2,7 @@ import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { Gezin, OuderApi, OuderInstellingen, Rol } from '../gemeen/ouder-api.ts';
 import { Bovenrij, Keuzes } from './onderdelen.tsx';
-import { PRIVACY_VERSIE, PrivacyPagina, type PrivacyKeuze } from './privacy.tsx';
+import { PrivacyPagina, privacyVersie, type PrivacyKeuze } from './privacy.tsx';
 
 const ROLLEN: { waarde: Rol; tekst: string; uitleg: string }[] = [
   { waarde: 'beheerder', tekst: 'Beheerder', uitleg: 'Alles, ook de AI-sleutel en verwijderen' },
@@ -129,7 +129,7 @@ export function Instellingen(p: { api: OuderApi; gezinNaam: string; rol: Rol; aa
 
       <section class="kaart" data-testid="gegevens">
         <h2>Jouw gegevens</h2>
-        <span class="klein">Privacyverklaring (versie {PRIVACY_VERSIE}):</span>
+        <span class="klein">Privacyverklaring (versie {privacyVersie(p.partner)}):</span>
         <div class="rij">
           <button type="button" class="knop" data-testid="privacy-ouders-open" onClick={() => zetLees('ouders')}>Voor ouders</button>
           <button type="button" class="knop" data-testid="privacy-kind-open" onClick={() => zetLees('kind')}>Voor je kind</button>

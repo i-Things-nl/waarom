@@ -1,6 +1,6 @@
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import type { BeheerApi, BeheerGezin, BeheerKoppelingen, BeheerOverzicht, Bewaartermijnen, Huisstijl, IncidentVoorbeeld, PartnerAuthApi, PartnerInfo, SmtpInstelling, AuditRegel } from '../gemeen/partner-api.ts';
+import type { PrivacyGegevens, BeheerApi, BeheerGezin, BeheerKoppelingen, BeheerOverzicht, Bewaartermijnen, Huisstijl, IncidentVoorbeeld, PartnerAuthApi, PartnerInfo, SmtpInstelling, AuditRegel } from '../gemeen/partner-api.ts';
 
 /**
  * Beheerscherm van de partner (M7 criterium 6). HARDE EIS: de beheerder ziet nooit gesprekken, kinderen,
@@ -52,6 +52,11 @@ export function BeheerApp({ api, auth, info, wachtS }: { api: BeheerApi; auth: P
     return () => window.removeEventListener('hashchange', verwerk);
   }, [auth]);
 
+  const [privacyLeeg, zetPrivacyLeeg] = useState(false);
+  useEffect(() => {
+    if (ingelogd) void api.privacygegevens().then((g) => zetPrivacyLeeg(Object.values(g).some((w) => !w.trim())), () => undefined);
+  }, [api, ingelogd, route]);
+
   if (ingelogd === null) return <div class="telefoon" role="status">Laden…</div>;
   if (!ingelogd) return <BeheerLogin auth={auth} info={info} wachtS={wachtS} fout={linkFout} />;
 
@@ -69,6 +74,11 @@ export function BeheerApp({ api, auth, info, wachtS }: { api: BeheerApi; auth: P
           ))}
         </nav>
         <main class="beheer-inhoud" data-testid={`beheer-${route}`}>
+          {privacyLeeg && (
+            <div class="fout" role="alert" data-testid="privacy-leeg">
+              Vul de gegevens voor de privacyverklaring in. <a href="#huisstijl">Naar Huisstijl</a>. Zolang die leeg zijn, tonen ouders de tekst met lege plekken, en geven ze daar toestemming voor.
+            </div>
+          )}
           {route === 'overzicht' && <Overzicht api={api} />}
           {route === 'gezinnen' && <Gezinnen api={api} />}
           {route === 'koppelingen' && <Koppelingen api={api} />}
@@ -258,6 +268,7 @@ function HuisstijlScherm({ api }: { api: BeheerApi }): JSX.Element {
         <span class="klein">Naam en logo staan alleen op de ouder- en beheerschermen en in de e-mails. Nooit op de kindschermen: daar blijft het “Waarom” en “computer”.</span>
         {fout && <div class="fout" role="alert" data-testid="huisstijl-fout">{fout}</div>}
       </section>
+      <PrivacyGegevensKaart api={api} />
       <button type="button" class="knop blauw" style={{ alignSelf: 'flex-start' }} data-testid="bewaar-huisstijl" onClick={() => void api.bewaarHuisstijl(h).then((u) => { if (u.ok) { zetBewaard(true); zetFout(null); } else zetFout(u.uitleg); })}>Bewaren</button>
       {bewaard && <span class="klein goed" role="status" data-testid="huisstijl-bewaard">Bewaard.</span>}
     </>
@@ -369,5 +380,36 @@ function Pakket(): JSX.Element {
         </ul>
       </section>
     </>
+  );
+}
+
+const PRIVACY_VELDEN: { sleutel: keyof PrivacyGegevens; label: string; hulp: string }[] = [
+  { sleutel: 'adres', label: 'Adres van de organisatie', hulp: 'Verantwoordelijke voor de gegevens in de privacyverklaring.' },
+  { sleutel: 'contact', label: 'Contact voor privacyvragen', hulp: 'E-mailadres of telefoonnummer. Ouders zien dit in de verklaring.' },
+  { sleutel: 'links', label: 'Links', hulp: 'Bijvoorbeeld uw eigen privacypagina.' },
+  { sleutel: 'contactBibliotheek', label: 'Contact bibliotheek of gemeente', hulp: 'Voor ouders die hulp nodig hebben bij het inloggen.' },
+];
+
+/** De velden die de server in de privacyverklaring invult. Leeg blijft zichtbaar leeg voor de ouder (en rood voor u). */
+function PrivacyGegevensKaart({ api }: { api: BeheerApi }): JSX.Element {
+  const [g, zet] = useState<PrivacyGegevens | null>(null);
+  const [fout, zetFout] = useState<string | null>(null);
+  const [bewaard, zetBewaard] = useState(false);
+  useEffect(() => void api.privacygegevens().then(zet), [api]);
+  if (!g) return <span role="status">Laden…</span>;
+  return (
+    <section class="kaart" data-testid="privacy-gegevens">
+      <h2>Gegevens voor de privacyverklaring</h2>
+      {PRIVACY_VELDEN.map((v) => (
+        <div class="veld" key={v.sleutel}>
+          <label for={`pg-${v.sleutel}`}>{v.label}</label>
+          <input id={`pg-${v.sleutel}`} type="text" data-testid={`privacy-${v.sleutel}`} value={g[v.sleutel]} onInput={(e) => { zet({ ...g, [v.sleutel]: e.currentTarget.value }); zetBewaard(false); }} />
+          <span class="klein">{v.hulp}</span>
+        </div>
+      ))}
+      {fout && <div class="fout" role="alert" data-testid="privacy-fout">{fout}</div>}
+      <button type="button" class="knop blauw" style={{ alignSelf: 'flex-start' }} data-testid="bewaar-privacy" onClick={() => void api.bewaarPrivacygegevens(g).then((u) => { if (u.ok) { zetBewaard(true); zetFout(null); } else zetFout(u.uitleg); })}>Bewaren</button>
+      {bewaard && <span class="klein goed" role="status" data-testid="privacy-bewaard">Bewaard.</span>}
+    </section>
   );
 }
