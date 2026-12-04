@@ -15,7 +15,8 @@ export interface KindKort {
   /** aantal openstaande zorgmeldingen */
   meldingen: number;
   /** toestemming van de ouder voor dit kind (versie van de privacyverklaring); ingetrokken = Waarom staat stil voor dit kind */
-  toestemming: { versie: string | null; ingetrokken: boolean };
+  /** M7 (Partner): per kind; Thuis levert dit niet (daar geldt de toestemming van het gezin) */
+  toestemming?: { versie: string | null; ingetrokken: boolean };
 }
 
 export interface OuderPersoon {

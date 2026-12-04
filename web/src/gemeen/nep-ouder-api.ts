@@ -224,7 +224,7 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
       kind(kindId).toestemming = { versie, ingetrokken: false };
     },
     async trekToestemmingIn(kindId) {
-      kind(kindId).toestemming.ingetrokken = true;
+      { const t = kind(kindId).toestemming; if (t) t.ingetrokken = true; }
     },
     async poortcode() {
       return { code: POORTCODE, verlooptOpMs: Date.now() + 5 * 60_000 };
@@ -253,7 +253,7 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
     async geefToestemming(versie) {
       if (o.toestemmingFout) throw new Error('Onbekende versie van de privacyverklaring.');
       gezin.toestemmingVersie = versie;
-      for (const k of gezin.kinderen) if (k.toestemming.versie) k.toestemming.versie = versie;
+      for (const k of gezin.kinderen) if (k.toestemming?.versie) k.toestemming.versie = versie;
     },
     async koppelAi({ limietEuro, vervalMaanden }) {
       const verval = new Date(2026, 11, 3);

@@ -108,7 +108,7 @@ export function Dashboard(p: {
           <button type="button" data-testid="privacy-bevestig" onClick={() => void api.geefToestemming(p.gezin.privacyVersieNu ?? p.gezin.toestemmingVersie ?? '').then(() => p.onGezinVernieuw())}>Lezen en bevestigen</button>
         </div>
       )}
-      {kind.toestemming.ingetrokken && (
+      {kind.toestemming?.ingetrokken && (
         <div class="banner rood" role="alert" data-testid="banner-toestemming">
           <Waarschuwing />
           <span><strong>Waarom staat stil voor {kind.bijnaam}:</strong> de toestemming is ingetrokken.</span>

@@ -99,9 +99,10 @@ export function Instellingen(p: { api: OuderApi; gezinNaam: string; rol: Rol; aa
         </section>
       )}
 
+      {p.partner && (
       <section class="kaart" data-testid="toestemmingen">
         <h2>Toestemming</h2>
-        {(gezin?.kinderen ?? []).map((k) => (
+        {(gezin?.kinderen ?? []).flatMap((k) => (k.toestemming ? [{ ...k, toestemming: k.toestemming }] : [])).map((k) => (
           <div class="apparaat" key={k.id} data-testid={`toestemming-${k.id}`}>
             <div class="naam">{k.bijnaam}<span>{k.toestemming.ingetrokken ? 'Ingetrokken: Waarom staat stil voor dit kind' : k.toestemming.versie ? `Gegeven · privacyverklaring versie ${k.toestemming.versie}` : 'Nog niet gegeven'}</span></div>
             {!k.toestemming.ingetrokken && k.toestemming.versie && p.rol !== 'verzorger' && (
@@ -118,6 +119,7 @@ export function Instellingen(p: { api: OuderApi; gezinNaam: string; rol: Rol; aa
         ))}
         <span class="klein">Na intrekken stopt Waarom voor dat kind. Je kunt later opnieuw toestemming geven.</span>
       </section>
+      )}
 
       <section class="kaart" data-testid="herstel">
         <h2>Herstelkaart</h2>
