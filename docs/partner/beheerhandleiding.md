@@ -113,6 +113,13 @@ en importeer het alleen op testtoestellen, nooit op toestellen van gezinnen.
 - Geef SMTP-gegevens op via `WAAROM_SMTP_URL` en `WAAROM_MAIL_VAN` in `deploy/.env`, of later in het beheerscherm (het wachtwoord staat daar versleuteld; het beheerscherm wint).
 - **Alleen met TLS.** In het beheerscherm: poort 465 is meteen TLS; op elke andere poort eist de server STARTTLS (behalve een relay op de server zelf, `localhost`). In `WAAROM_SMTP_URL`: gebruik `smtps://` (465), of zet `?requireTLS=true` achter een `smtp://`-adres.
 - **Wie de SMTP-server beheert, kan inloglinks lezen** (zie hoofdstuk 4).
+- **Microsoft 365 (Exchange Online)** staat SMTP met een wachtwoord niet meer toe. Gebruik dan OAuth2 met een app-registratie **[gebouwd]**:
+  1. Entra-beheercentrum → App-registraties → Nieuw (één tenant). Noteer tenant-id en client-id; maak een clientgeheim (kort geldig, zet de verloopdatum in uw agenda).
+  2. API-machtigingen → *Office 365 Exchange Online* → toepassingsmachtiging `SMTP.SendAsApp` → beheerderstoestemming geven.
+  3. Exchange Online PowerShell: `New-ServicePrincipal -AppId <client-id> -ObjectId <object-id van de Enterprise-app>` en `Add-MailboxPermission -Identity noreply@uwdomein.nl -User <object-id> -AccessRights FullAccess`. Zo mag de app alleen als die ene mailbox sturen.
+  4. Zet SMTP AUTH aan voor die mailbox: `Set-CASMailbox -Identity noreply@uwdomein.nl -SmtpClientAuthenticationDisabled $false`.
+  5. In `deploy/.env`: `WAAROM_SMTP_URL=smtp://noreply%40uwdomein.nl@smtp.office365.com:587` (geen wachtwoord), `WAAROM_MAIL_VAN=noreply@uwdomein.nl`, `WAAROM_SMTP_OAUTH_TENANT`, `WAAROM_SMTP_OAUTH_CLIENT_ID` en `WAAROM_SMTP_OAUTH_SECRET`. STARTTLS is dan altijd verplicht. Het token haalt de server zelf bij Entra en bewaart het alleen in het geheugen.
+  Wie het clientgeheim heeft, kan als die mailbox mail versturen (bijvoorbeeld een nep-inloglink). Bewaar het zoals een wachtwoord (rechten 600 op `.env`) en vervang het vóór de verloopdatum; een verlopen geheim betekent: geen inloglinks.
 - Iemand kan de inloglinks van een adres opgebruiken (hooguit 3 per 15 minuten per adres). Dat hoort bij inloggen per e-mail; een ouder met een passkey merkt er niets van.
 - Stel SPF, DKIM en DMARC in voor uw domein, anders komen inloglinks in de spam.
 - Inloglinks en meldingen bevatten **nooit gespreksinhoud**. Een link staat in het `#fragment`, is 15 minuten geldig en eenmaal te gebruiken.

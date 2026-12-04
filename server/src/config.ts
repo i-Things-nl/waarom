@@ -5,6 +5,7 @@
 import { STANDAARD_TIJDSLIMIETEN, type Tijdslimieten } from './ai/tijdslimiet.js';
 
 import { isDienstnaam, STANDAARD_PUSH_DIENSTEN } from './meldingen/push-diensten.js';
+import type { SmtpOauth } from './meldingen/smtp.js';
 
 export const MODI = ['thuis', 'partner'] as const;
 export type Modus = (typeof MODI)[number];
@@ -43,6 +44,8 @@ export interface Config {
   /** E-mail voor meldingen (terugval en overzichten): smtp(s)://… Zonder: geen e-mail. */
   readonly smtpUrl: string | undefined;
   readonly mailVan: string | undefined;
+  /** Microsoft 365: inloggen met OAuth2 (client credentials) in plaats van een wachtwoord in de URL. */
+  readonly smtpOauth: SmtpOauth | undefined;
   /** Contact voor de pushdiensten (VAPID `sub`): mailto:… of https://… Standaard de origin. */
   readonly pushContact: string;
   /** Tijdslimieten voor AI en de hele vraag (M5); binnen veilige grenzen. */
@@ -153,6 +156,22 @@ export function leesConfig(env: Omgeving): Config {
   const mailVan = leesTekst(env, 'WAAROM_MAIL_VAN');
   if (smtpUrl && !/^smtps?:\/\//.test(smtpUrl)) fouten.push('WAAROM_SMTP_URL moet met smtp:// of smtps:// beginnen.');
   if (smtpUrl && !mailVan) fouten.push('WAAROM_MAIL_VAN ontbreekt (afzender van de e-mails).');
+  const oTenant = leesTekst(env, 'WAAROM_SMTP_OAUTH_TENANT');
+  const oClient = leesTekst(env, 'WAAROM_SMTP_OAUTH_CLIENT_ID');
+  const oSecret = leesTekst(env, 'WAAROM_SMTP_OAUTH_SECRET');
+  let smtpOauth: SmtpOauth | undefined;
+  if (oTenant || oClient || oSecret) {
+    if (!oTenant || !oClient || !oSecret) fouten.push('WAAROM_SMTP_OAUTH_TENANT, WAAROM_SMTP_OAUTH_CLIENT_ID en WAAROM_SMTP_OAUTH_SECRET horen samen.');
+    else if (!/^[A-Za-z0-9.-]+$/.test(oTenant)) fouten.push('WAAROM_SMTP_OAUTH_TENANT moet een tenant-id of domeinnaam zijn.');
+    else if (!/^[0-9a-fA-F-]{36}$/.test(oClient)) fouten.push('WAAROM_SMTP_OAUTH_CLIENT_ID moet een GUID zijn (de client-id van de app-registratie).');
+    else if (!smtpUrl) fouten.push('Met OAuth hoort WAAROM_SMTP_URL bij de mailbox, bijv. smtp://noreply%40voorbeeld.nl@smtp.office365.com:587.');
+    else if (/^smtps?:\/\//.test(smtpUrl)) {
+      const u = new URL(smtpUrl);
+      if (!u.username) fouten.push('Met OAuth moet WAAROM_SMTP_URL de mailbox bevatten (smtp://noreply%40voorbeeld.nl@smtp.office365.com:587).');
+      else if (u.password) fouten.push('Met OAuth hoort er geen wachtwoord in WAAROM_SMTP_URL.');
+      else smtpOauth = { tenant: oTenant, clientId: oClient, secret: oSecret };
+    }
+  }
   const pushContact = leesTekst(env, 'WAAROM_PUSH_CONTACT') ?? origin;
   if (!/^(mailto:|https:\/\/)/.test(pushContact)) {
     // Pushdiensten willen mailto: of https:; voor localhost-tests is dat niet nodig.
@@ -208,5 +227,5 @@ export function leesConfig(env: Omgeving): Config {
     throw new ConfigFout(`Waarom start niet: de configuratie klopt niet.\n- ${fouten.join('\n- ')}`);
   }
 
-  return { modus, dataMap, poort, host, webMap, logNiveau, origin, tijdzone, vertrouwdeProxies, piperMap, nepAi, smtpUrl, mailVan, pushContact, pushDiensten, tijdslimieten, tailscale, backupPaden, beheerEmails };
+  return { modus, dataMap, poort, host, webMap, logNiveau, origin, tijdzone, vertrouwdeProxies, piperMap, nepAi, smtpUrl, mailVan, smtpOauth, pushContact, pushDiensten, tijdslimieten, tailscale, backupPaden, beheerEmails };
 }

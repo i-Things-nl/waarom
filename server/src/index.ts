@@ -66,7 +66,7 @@ function start(): void {
   if (vapidNieuw) logger.info('VAPID-sleutels aangemaakt', { bestand: join(config.dataMap, 'vapid.json') });
   // Testhaak (e2e): e-mail naar een bestand.
   const e2eMail = process.env['WAAROM_E2E_MAIL_LOG'] && config.nepAi ? maakBestandMail(process.env['WAAROM_E2E_MAIL_LOG']) : undefined;
-  const mail = e2eMail ?? (config.smtpUrl && config.mailVan ? maakSmtpMailer(config.smtpUrl, config.mailVan) : undefined);
+  const mail = e2eMail ?? (config.smtpUrl && config.mailVan ? maakSmtpMailer(config.smtpUrl, config.mailVan, config.smtpOauth) : undefined);
   if (!mail) logger.waarschuwing('geen SMTP ingesteld: geen e-mail bij meldingen (wel push en dashboard)', {});
   // Testhaak (e2e): pushberichten naar een bestand in plaats van naar een pushdienst.
   const push = process.env['WAAROM_E2E_PUSH_LOG'] && config.nepAi ? maakBestandPush(process.env['WAAROM_E2E_PUSH_LOG'], vapid.publicKey) : maakWebPush(vapid, config.pushContact);
