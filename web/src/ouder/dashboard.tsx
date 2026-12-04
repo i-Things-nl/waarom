@@ -191,7 +191,9 @@ export function Dashboard(p: {
               <div class="slot" style={{ background: '#f6f5f1' }} data-testid="inzage-uitleg">
                 <Slot />
                 <span>
-                  {kindZietInzage(kind.groep)
+                  {kindZietInzage(kind.groep) && d.overzicht
+                    ? `${kind.bijnaam} ${isLeeftijd(kind)}. Je kunt de gesprekken lezen die op de tablet zijn bewaard. Praat er ook met ${kind.bijnaam} over: in deze versie ziet ${kind.bijnaam} niet in de app dat je een gesprek las.`
+                    : kindZietInzage(kind.groep)
                     ? `Open je een heel gesprek, dan ziet ${kind.bijnaam} in de app dat je het gelezen hebt. Zo blijft het eerlijk.`
                     : d.zichtbaarheid === 'hele-gesprekken'
                       ? `${kind.bijnaam} gebruikt Waarom samen met jou. Je kunt de hele gesprekken lezen.`
