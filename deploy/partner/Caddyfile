@@ -9,6 +9,15 @@
 	admin off
 }
 
+# Van http naar https, naar WAAROM_ORIGIN (dus met een afwijkende poort erbij; QA M7 L1). Caddy beantwoordt
+# hier ook de ACME-controle van Let's Encrypt (die gaat voor op deze regels).
+http://{$WAAROM_DOMEIN:waarom.localhost} {
+	log {
+		output discard
+	}
+	redir {$WAAROM_ORIGIN:https://waarom.localhost}{uri} 308
+}
+
 {$WAAROM_DOMEIN:waarom.localhost} {
 	tls {$WAAROM_TLS:internal}
 
