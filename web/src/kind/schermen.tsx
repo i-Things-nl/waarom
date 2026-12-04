@@ -338,7 +338,7 @@ function WisBlok(p: { onWis: () => Promise<void> }): JSX.Element {
   );
 }
 
-export function Ouders(p: { leeftijd: Leeftijdsgroep; ouders: string; gedeeld: boolean; onTerug: () => void; onLeesVoor: () => void; onWis: () => Promise<void>; onDeel: (aan: boolean) => Promise<void> }): JSX.Element {
+export function Ouders(p: { leeftijd: Leeftijdsgroep; ouders: string; gedeeld: boolean; onTerug: () => void; onLeesVoor: () => void; onWis: () => Promise<void>; onDeel: (aan: boolean) => Promise<void>; onOuderPoort?: () => void }): JSX.Element {
   const jong = p.leeftijd === '3-5';
   const groot = p.leeftijd === '9-11' || p.leeftijd === '12+';
   const kop = `Wat zien ${p.ouders}?`;
@@ -395,6 +395,7 @@ export function Ouders(p: { leeftijd: Leeftijdsgroep; ouders: string; gedeeld: b
           <span class="c">{T.ouders.kindertelefoon.klein}</span>
         </div>
       </div>
+      {p.onOuderPoort && <button type="button" class="ouderpoort-link" data-testid="ouderpoort-open" onClick={p.onOuderPoort}>Ik ben een ouder</button>}
     </div>
   );
 }

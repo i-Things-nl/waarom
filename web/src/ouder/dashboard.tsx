@@ -101,6 +101,20 @@ export function Dashboard(p: {
           <a class="l" href="https://openrouter.ai/credits" rel="noreferrer noopener" target="_blank">Tegoed bekijken</a>
         </div>
       )}
+      {!alleenBudget && p.gezin.toestemmingVersie && p.gezin.privacyVersieNu && p.gezin.toestemmingVersie !== p.gezin.privacyVersieNu && (
+        <div class="banner geel" data-testid="banner-privacy">
+          <Waarschuwing />
+          <span>De privacyverklaring is veranderd. Lees en bevestig opnieuw.</span>
+          <button type="button" data-testid="privacy-bevestig" onClick={() => void api.geefToestemming(p.gezin.privacyVersieNu ?? p.gezin.toestemmingVersie ?? '').then(() => p.onGezinVernieuw())}>Lezen en bevestigen</button>
+        </div>
+      )}
+      {kind.toestemming.ingetrokken && (
+        <div class="banner rood" role="alert" data-testid="banner-toestemming">
+          <Waarschuwing />
+          <span><strong>Waarom staat stil voor {kind.bijnaam}:</strong> de toestemming is ingetrokken.</span>
+          {!alleenBudget && <button type="button" data-testid="toestemming-opnieuw" onClick={() => void api.toestemmingKind(kind.id, p.gezin.privacyVersieNu ?? p.gezin.toestemmingVersie ?? '').then(() => p.onGezinVernieuw())}>Opnieuw toestemming geven</button>}
+        </div>
+      )}
       {melding && (
         <a class="banner" href="#melding" data-testid="banner-melding" onClick={(e) => { e.preventDefault(); p.onMelding(melding.id); }}>
           <Waarschuwing />

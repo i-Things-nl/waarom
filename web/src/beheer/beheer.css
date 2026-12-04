@@ -1,0 +1,13 @@
+.pagina.beheer { flex-direction: row; align-items: flex-start; gap: 24px; flex-wrap: wrap; }
+.beheer-nav { flex: 0 0 220px; display: flex; flex-direction: column; gap: 4px; }
+.beheer-nav .tab { width: 100%; box-sizing: border-box; }
+.beheer-inhoud { flex: 1 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 18px; }
+.tegels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.tabel-wrap { overflow-x: auto; background: #fff; border: 1px solid var(--o-rand); border-radius: 12px; }
+.tabel { width: 100%; border-collapse: collapse; font-size: 15px; }
+.tabel th, .tabel td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #eeece5; white-space: nowrap; }
+@media (max-width: 760px) {
+  .beheer-nav { flex: 1 1 100%; flex-direction: row; overflow-x: auto; }
+  .beheer-nav .tab { width: auto; }
+  .tegels { grid-template-columns: 1fr; }
+}

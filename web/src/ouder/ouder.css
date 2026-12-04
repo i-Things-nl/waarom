@@ -28,7 +28,7 @@ h1 { margin: 0; font-size: 26px; font-weight: 700; line-height: 1.2; }
 /* knoppen */
 .hoofdknop { height: 54px; border-radius: 14px; border: none; background: var(--o-accent); color: #fff; font-size: 17px; font-weight: 600; width: 100%; }
 .hoofdknop:disabled { background: #b5bde0; cursor: default; }
-.knop { padding: 10px 16px; border-radius: 10px; border: 1px solid #c9c6bb; background: #fff; font-size: 15px; font-weight: 500; }
+.knop { min-height: 44px; padding: 10px 16px; border-radius: 10px; border: 1px solid #c9c6bb; background: #fff; font-size: 15px; font-weight: 500; }
 .knop.blauw { background: var(--o-accent); color: #fff; border-color: var(--o-accent); font-weight: 600; }
 .knop.gevaar { border-color: #e3b8b0; color: var(--o-gevaar); }
 .terug { width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--o-rand); background: #fff; display: flex; align-items: center; justify-content: center; text-decoration: none; color: var(--o-tekst); }
@@ -137,3 +137,6 @@ pre.instructie { white-space: pre-wrap; background: #f6f5f1; border: 1px solid v
 .privacy .md .md-tabel { overflow-x: auto; border: 1px solid #e3e0d5; border-radius: 10px; background: #fff; }
 .privacy .md table { border-collapse: collapse; font-size: 14px; min-width: 100%; }
 .privacy .md th, .privacy .md td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid #ece9df; min-width: 120px; }
+
+/* sleutelverdracht (M7) */
+.scan { height: 160px; border-radius: 12px; background: #2b2b28; color: #c9c6bb; display: flex; align-items: center; justify-content: center; font-size: 15px; }
