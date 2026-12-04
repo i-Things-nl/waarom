@@ -53,6 +53,18 @@ export function maakWebSpraak(bronnen: WebSpraakBronnen): Spraak {
     }
     return ctx;
   };
+  // Vooraf maken, buiten de tik: dat mag zonder gebaar (hij start dan 'suspended'). Het maken kost in
+  // Chromium 40–70 ms, en dat zat in de tik vóór de "luistert"-feedback (eis < 0,1 s, QA M4). In de tik
+  // blijven alleen resume en de stille buffer over: dat moet voor iOS binnen het gebaar.
+  if (typeof window !== 'undefined' && typeof setTimeout === 'function') {
+    setTimeout(() => {
+      try {
+        context();
+      } catch {
+        /* geen Web Audio: dan bij de tik, met dezelfde fout als voorheen */
+      }
+    }, 0);
+  }
 
   const wachtrij = new SpraakWachtrij<AudioBuffer>({
     async haal(zin, opties, signal) {

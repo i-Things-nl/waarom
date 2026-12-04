@@ -104,7 +104,6 @@ export function OuderApp({ api, koppelFout }: { api: OuderApi; koppelFout?: bool
       return (
         <>
           <Kopbalk gezin={gezin} actief={kind.id} onKind={naarKind} onNieuwKind={() => { zetConcept(LEGE_CONCEPT); zetScherm({ s: 'onboarding', stap: 1 }); }} onInstellingen={() => zetScherm({ s: 'instellingen' })} />
-          <MeldingenRegel api={api} ververs={pushTeller} onAanzetten={() => zetScherm({ s: 'push' })} />
           <Dashboard
             api={api}
             gezin={gezin}
@@ -114,6 +113,7 @@ export function OuderApp({ api, koppelFout }: { api: OuderApi; koppelFout?: bool
             onGezinslaag={() => zetScherm({ s: 'gezinslaag' })}
             onAi={() => zetScherm({ s: 'ai-uitleg' })}
             onGezinVernieuw={() => void ververs()}
+            naMelding={<MeldingenRegel api={api} ververs={pushTeller} rol={gezin.ikBen.rol} onAanzetten={() => zetScherm({ s: 'push' })} />}
           />
         </>
       );

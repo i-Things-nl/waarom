@@ -1,6 +1,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { GesprekUitkomst, KindKort, OuderApi } from '../gemeen/ouder-api.ts';
+import { tijdTekst } from '../gemeen/ouder-regels.ts';
 import { Bovenrij, Slot } from './onderdelen.tsx';
 
 /**
@@ -34,7 +35,7 @@ export function Gesprek(p: { api: OuderApi; kind: KindKort; id: string; onTerug:
           <section class="kaart" data-testid="gesprek-beurten" style={{ gap: '14px' }}>
             {u.beurten.map((b, i) => (
               <div key={i} data-rol={b.rol} data-testid={`beurt-${i}`} style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                <span class="klein">{b.rol === 'kind' ? p.kind.bijnaam : 'Waarom'} · {b.tijd}</span>
+                <span class="klein">{b.rol === 'kind' ? p.kind.bijnaam : 'Waarom'} · {tijdTekst(b.tijd)}</span>
                 <span style={{ fontSize: '16px', lineHeight: 1.5 }}>{b.tekst}</span>
               </div>
             ))}

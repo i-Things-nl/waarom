@@ -31,7 +31,7 @@ export interface Gezin {
   /** versie van de privacyverklaring waarvoor toestemming is gegeven (null = nog niet) */
   toestemmingVersie: string | null;
   /** onderwerp van de eerste zorgmelding die bovenaan moet staan (alleen kindId + id; geen inhoud) */
-  meldingen: { id: string; kindId: string; kindBijnaam: string; tijd: string; ernst: Ernst; titel: string | null }[];
+  meldingen: { id: string; kindId: string; kindBijnaam: string; tijd: string; ernst: Ernst; titel: string | null; nietVerstuurd?: boolean }[];
 }
 
 /** Wat de ouder per leeftijd van een gesprek ziet (docs/ontwerp-overdracht.md §6.1). */
@@ -88,6 +88,8 @@ export interface Melding {
   uitleg: string | null;
   tip: string | null;
   beoordeeld: 'ja' | 'nee' | null;
+  /** hoge melding die geen push of e-mail bereikte; de server stuurt hem alsnog zodra push of e-mail aan staat */
+  nietVerstuurd?: boolean;
 }
 
 /** Eén beurt van een heel gesprek, zoals de server het geeft. */

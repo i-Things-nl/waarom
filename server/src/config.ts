@@ -4,6 +4,8 @@
  */
 import { STANDAARD_TIJDSLIMIETEN, type Tijdslimieten } from './ai/tijdslimiet.js';
 
+import { isDienstnaam, STANDAARD_PUSH_DIENSTEN } from './meldingen/push-diensten.js';
+
 export const MODI = ['thuis', 'partner'] as const;
 export type Modus = (typeof MODI)[number];
 
@@ -45,6 +47,8 @@ export interface Config {
   readonly pushContact: string;
   /** Tijdslimieten voor AI en de hele vraag (M5); binnen veilige grenzen. */
   readonly tijdslimieten: Tijdslimieten & { readonly totaalMs: number };
+  /** Pushdiensten waarheen de server mag POSTen (host-suffix; review-r2 M1). */
+  readonly pushDiensten: readonly string[];
 }
 
 export class ConfigFout extends Error {
@@ -165,10 +169,13 @@ export function leesConfig(env: Omgeving): Config {
   if (tijdslimieten.totaalMs < tijdslimieten.controleMs + tijdslimieten.eersteByteMs) {
     fouten.push('WAAROM_TIJD_TOTAAL_MS moet minstens WAAROM_TIJD_CONTROLE_MS + WAAROM_TIJD_EERSTE_BYTE_MS zijn.');
   }
+  const dienstenTekst = leesTekst(env, 'WAAROM_PUSH_DIENSTEN');
+  const pushDiensten = dienstenTekst ? dienstenTekst.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean) : [...STANDAARD_PUSH_DIENSTEN];
+  for (const d of pushDiensten) if (!isDienstnaam(d)) fouten.push(`WAAROM_PUSH_DIENSTEN: "${d}" is geen hostnaam (bijv. fcm.googleapis.com).`);
 
   if (fouten.length > 0 || modus === undefined) {
     throw new ConfigFout(`Waarom start niet: de configuratie klopt niet.\n- ${fouten.join('\n- ')}`);
   }
 
-  return { modus, dataMap, poort, host, webMap, logNiveau, origin, tijdzone, vertrouwdeProxies, piperMap, nepAi, smtpUrl, mailVan, pushContact, tijdslimieten };
+  return { modus, dataMap, poort, host, webMap, logNiveau, origin, tijdzone, vertrouwdeProxies, piperMap, nepAi, smtpUrl, mailVan, pushContact, pushDiensten, tijdslimieten };
 }

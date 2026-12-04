@@ -45,6 +45,7 @@ export interface OuderAfhankelijkheden {
 export interface OuderM4Afhankelijkheden extends GezinslaagAfhankelijkheden, Omit<OnboardingAfhankelijkheden, 'serversleutel' | 'logger'> {
   readonly serversleutel: Uint8Array;
   readonly bezorger?: Bezorger;
+  readonly pushDiensten?: readonly string[];
 }
 
 export type C = Context<{ Variables: AuthVariabelen }>;
@@ -57,13 +58,13 @@ export interface OuderHulp {
   readonly nu: () => Date;
   gezin(c: C): GezinOpslag;
   kindVan(c: C): { g: GezinOpslag; kind: Kind } | undefined;
-  log(c: C, wat: string, kindId?: KindId): void;
-  fout(c: C, status: 400 | 403 | 404 | 409 | 503, tekst: string): Response;
+  log(c: C, wat: string, kindId?: KindId, voorVerzorger?: boolean): void;
+  fout(c: C, status: 400 | 403 | 404 | 409 | 429 | 503, tekst: string): Response;
   readonly inhoud: MiddlewareHandler;
   readonly beheer: MiddlewareHandler;
 }
 
-const fout = (c: C, status: 400 | 403 | 404 | 409 | 503, tekst: string) => c.json({ fout: tekst }, status);
+const fout = (c: C, status: 400 | 403 | 404 | 409 | 429 | 503, tekst: string) => c.json({ fout: tekst }, status);
 
 function leesTijden(waarde: unknown): Tijden | null | undefined {
   if (waarde === null) return null;
@@ -112,7 +113,8 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4 }: OuderAfhankeli
     const kind = g.kinderen.haal(c.req.param('kindId') as KindId);
     return kind ? { g, kind } : undefined;
   };
-  const log = (c: C, wat: string, kindId?: KindId) => gezin(c).wijzigingen.log(wat, { ouderId: c.get('ouder').ouderId, ...(kindId ? { kindId } : {}) });
+  /** `voorVerzorger`: budget, tijden en apparaten; de rest is alleen voor wie inhoud ziet (review-r2 L2). */
+  const log = (c: C, wat: string, kindId?: KindId, voorVerzorger = false) => gezin(c).wijzigingen.log(wat, { ouderId: c.get('ouder').ouderId, ...(kindId ? { kindId } : {}) }, { voorVerzorger });
   const persoon = (o: { id: OuderId; weergavenaam: string; rol: Rol }) => ({ id: o.id, naam: o.weergavenaam, rol: o.rol });
 
   app.get('/gezin', (c) => {
@@ -123,11 +125,11 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4 }: OuderAfhankeli
       naam: g.gezin.naam,
       ikBen: ik ? persoon(ik) : null,
       ouders: g.ouders.lijst().map(persoon),
-      kinderen: g.kinderen.lijst().map((k) => kindKort(g, k, nu())),
+      kinderen: g.kinderen.lijst().map((k) => kindKort(g, k, nu(), { ouderId: c.get('ouder').ouderId, rol: ik?.rol ?? 'verzorger' })),
       ai: aiStatus(g, nu()),
       toestemmingVersie: typeof g.gezinInstellingen.haal()['toestemmingVersie'] === 'string' ? g.gezinInstellingen.haal()['toestemmingVersie'] : null,
       // Zorgmeldingen bovenaan: alleen voor wie inhoud mag zien; zonder inhoud (alleen titel bij niet-generiek).
-      meldingen: ik?.rol === 'verzorger' ? [] : openMeldingen(g, nu()).map((m) => ({ id: m.id, kindId: m.kindId, kindBijnaam: namen.get(m.kindId) ?? '', tijd: m.tijd, ernst: m.ernst, titel: null })),
+      meldingen: ik?.rol === 'verzorger' ? [] : openMeldingen(g, nu(), c.get('ouder').ouderId).map((m) => ({ id: m.id, kindId: m.kindId, kindBijnaam: namen.get(m.kindId) ?? '', tijd: m.tijd, ernst: m.ernst, titel: null, nietVerstuurd: m.ernst === 'hoog' && m.bezorging === 'geen' })),
     });
   });
 
@@ -191,7 +193,7 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4 }: OuderAfhankeli
       throw f;
     }
     const tijden = regel.tijden ? `, tijden ${regel.tijden.doordeweeks.van}–${regel.tijden.doordeweeks.tot} / weekend ${regel.tijden.weekend.van}–${regel.tijden.weekend.tot}` : '';
-    log(c, `Regels voor ${k.kind.bijnaam}: ${regel.vragenPerDag ?? '–'} vragen per dag, max € ${regel.maxMaandMicroEur === null ? '–' : euro(regel.maxMaandMicroEur)} per maand${tijden}`, k.kind.id);
+    log(c, `Regels voor ${k.kind.bijnaam}: ${regel.vragenPerDag ?? '–'} vragen per dag, max € ${regel.maxMaandMicroEur === null ? '–' : euro(regel.maxMaandMicroEur)} per maand${tijden}`, k.kind.id, true);
     return c.json({ geldend: geldend(k.g, k.kind.id) });
   });
 
@@ -216,7 +218,7 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4 }: OuderAfhankeli
     const max = (await leesJson(c))?.['extraPerDag'];
     if (typeof max !== 'number' || !Number.isInteger(max) || max < 0 || max > 20) return fout(c, 400, 'Kies 0 tot 20.');
     k.g.instellingen.zet(k.kind.id, { ...k.g.instellingen.haal(k.kind.id), extraPerDag: max });
-    log(c, `Plafond "één vraag extra" voor ${k.kind.bijnaam}: ${max} per dag`, k.kind.id);
+    log(c, `Plafond "één vraag extra" voor ${k.kind.bijnaam}: ${max} per dag`, k.kind.id, true);
     return c.json({ extraPerDag: max });
   });
 
@@ -226,7 +228,7 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4 }: OuderAfhankeli
     const { dag } = lokaalMoment(nu(), tijdzone);
     const v = k.g.verbruik.extraVraag(k.kind.id, dag, extraPlafond(k.g, k.kind.id));
     if (!v) return fout(c, 409, `Vandaag kan er niet nog een vraag extra bij (maximaal ${extraPlafond(k.g, k.kind.id)}).`);
-    log(c, `Eén vraag extra voor ${k.kind.bijnaam}`, k.kind.id);
+    log(c, `Eén vraag extra voor ${k.kind.bijnaam}`, k.kind.id, true);
     return c.json({ gebruikt: v.aantalVragen, totaal: strengste(k.g.regels.lijst(k.kind.id)).vragenPerDag + v.extraVragen });
   });
 
@@ -236,7 +238,7 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4 }: OuderAfhankeli
     const id = c.req.param('apparaatId') as ApparaatId;
     if (!k.g.apparaten.lijst(k.kind.id).some((a) => a.id === id)) return fout(c, 404, 'Niet gevonden.');
     k.g.apparaten.trekIn(id);
-    log(c, `Tablet van ${k.kind.bijnaam} ingetrokken`, k.kind.id);
+    log(c, `Tablet van ${k.kind.bijnaam} ingetrokken`, k.kind.id, true);
     // Melding ontkoppeld apparaat (BOUWPLAN §7): de andere ouders zien het in het dagoverzicht.
     if (m4) {
       const wie = k.g.ouders.haal(c.get('ouder').ouderId)?.weergavenaam ?? 'een ouder';
@@ -310,7 +312,7 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4 }: OuderAfhankeli
   if (m4) {
     gezinslaagRoutes(app, hulp, m4);
     dashboardRoutes(app, hulp, m4);
-    meldingRoutes(app, hulp, m4.bezorger);
+    meldingRoutes(app, hulp, m4.bezorger, m4.pushDiensten);
     onboardingRoutes(app, hulp, m4);
     instellingenRoutes(app, hulp, m4);
   }
@@ -318,7 +320,7 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4 }: OuderAfhankeli
   app.get('/wijzigingen', (c) => {
     const g = gezin(c);
     const ouders = new Map(g.ouders.lijst().map((o) => [o.id as string, o.weergavenaam]));
-    return c.json({ wijzigingen: g.wijzigingen.lijst({ max: 100 }).map((w) => ({ wie: (w.ouderId && ouders.get(w.ouderId)) || 'Waarom', wat: w.wat, wanneer: w.wanneer })) });
+    return c.json({ wijzigingen: g.wijzigingen.lijst({ max: 100, verzorger: c.get('ouder').rol === 'verzorger' }).map((w) => ({ wie: (w.ouderId && ouders.get(w.ouderId)) || 'Waarom', wat: w.wat, wanneer: w.wanneer })) });
   });
 
   return app;

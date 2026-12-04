@@ -169,7 +169,8 @@ export interface Gesprekken {
   /** Het lopende gesprek van dit kind: het nieuwste met een bericht op of na `na` (ISO). */
   lopend(kindId: KindId, na: string): GesprekId | undefined;
   start(kindId: KindId): GesprekId;
-  voegToe(gesprekId: GesprekId, rol: 'kind' | 'waarom', inhoudVersleuteld: Uint8Array): void;
+  /** `verborgen`: crisis- of hulplijnbeurt, nooit zichtbaar voor ouders (review-r1 B1). */
+  voegToe(gesprekId: GesprekId, rol: 'kind' | 'waarom', inhoudVersleuteld: Uint8Array, verborgen?: boolean): void;
   /** De laatste `n` berichten van een gesprek, oudste eerst (nog versleuteld). */
   laatste(gesprekId: GesprekId, n: number): { rol: 'kind' | 'waarom'; inhoud: Uint8Array }[];
   /** Wist alle gesprekken van een kind en schrijft de WAL weg; geeft het aantal gesprekken. */
@@ -178,7 +179,12 @@ export interface Gesprekken {
   lijst(kindId: KindId, sinds: string, max: number): GesprekRij[];
   haalGesprek(gesprekId: GesprekId): GesprekRij | undefined;
   /** Alle berichten van een gesprek, oudste eerst (versleuteld), met het versleutelde onderwerp. */
+  /** Wat een ouder mag zien: zonder verborgen (crisis/hulplijn) beurten. */
   berichten(gesprekId: GesprekId): { rol: 'kind' | 'waarom'; inhoud: Uint8Array; label: string | null; tijd: string }[];
+  /** Voor het herkennen van oude crisis/hulplijnbeurten bij het starten: alle nog zichtbare Waarom-beurten. */
+  zichtbareWaaromBeurten(): { id: string; gesprekId: GesprekId; inhoud: Uint8Array }[];
+  /** Verbergt een Waarom-beurt en de kindbeurt direct ervoor. */
+  verbergPaar(waaromBerichtId: string): void;
   /** Zet het (versleutelde, base64) onderwerp op het laatste Waarom-bericht van het gesprek. */
   zetOnderwerp(gesprekId: GesprekId, labelVersleuteld: string): void;
   /** Het nieuwste gesprek van het kind. */
@@ -235,9 +241,15 @@ export interface Meldingen {
   voegToe(m: NieuweMelding): string;
   haal(id: string): MeldingRij | undefined;
   lijst(opties?: { kindId?: KindId; sinds?: string; max?: number }): MeldingRij[];
-  beoordeel(id: string, terecht: boolean): boolean;
+  /** "Was dit terecht?" van één ouder (review-r1 M3); false als de melding niet bestaat. */
+  beoordeel(id: string, ouderId: OuderId, terecht: boolean): boolean;
+  /** De beoordeling van deze ouder, of null. */
+  beoordelingVan(id: string, ouderId: OuderId): boolean | null;
+  /** Alle beoordelingen van een melding (export). */
+  beoordelingen(id: string): { ouderId: OuderId; terecht: boolean }[];
   /** Nog niet bezorgd, van deze ernst (voor dag- en weekoverzicht). */
   onbezorgd(ernst: 'laag' | 'middel' | 'hoog'): MeldingRij[];
+  /** Eenmalig; alleen 'geen' mag later nog een echt kanaal worden (QA-F4). */
   markeerBezorgd(ids: readonly string[], bezorging: 'push' | 'mail' | 'dagoverzicht' | 'weekoverzicht' | 'geen', tijd: string): void;
   verwijderOuderDan(voor: string): number;
   /** Hoogste crisismelding (`zorgsignaal`) in dit gesprek, voor het al-gemeld-niveau (review-r1 R4). */
@@ -300,8 +312,10 @@ export interface VerbruikOpslag {
 }
 
 export interface Wijzigingen {
-  log(wat: string, door: { ouderId?: OuderId; kindId?: KindId }): void;
-  lijst(opties?: { kindId?: KindId; max?: number }): Wijziging[];
+  /** `voorVerzorger`: alleen budget, tijden en apparaten (review-r2 L2); standaard niet. */
+  log(wat: string, door: { ouderId?: OuderId; kindId?: KindId }, opties?: { voorVerzorger?: boolean }): void;
+  /** `verzorger`: alleen de regels met de vlag voorVerzorger. */
+  lijst(opties?: { kindId?: KindId; max?: number; verzorger?: boolean }): Wijziging[];
 }
 
 /** Instellingen per kind (JSON), bijv. hoe het kind zijn ouders noemt en het thema. */
@@ -335,6 +349,8 @@ export interface Koppelingen {
   /** Nieuwe koppeling; trekt de vorige in. */
   nieuw(rij: Omit<KoppelingRij, 'id' | 'gemaaktOp'>): KoppelingRij;
   trekIn(): void;
+  /** Review-r2 nit: de sleutel opnieuw ingepakt (migratie), alleen als de oude blob er nog staat. */
+  vervangSleutel(id: string, oud: Uint8Array, nieuw: Uint8Array): boolean;
 }
 
 export interface PushAbonnement {
@@ -347,7 +363,11 @@ export interface PushAbonnement {
 
 export interface PushAbonnementen {
   /** Registreert (of vervangt) het abonnement van dit ouderapparaat. */
-  zet(ouderId: OuderId, a: { endpoint: string; p256dh: string; auth: string }, apparaatNaam: string): void;
+  /**
+   * Hetzelfde endpoint opnieuw: het oude apparaat gaat weg (review-r2 L1a). 'ander-gezin': het
+   * endpoint hoort bij een ander gezin (niets gewijzigd). 'te-veel': de ouder heeft er al `max`.
+   */
+  zet(ouderId: OuderId, a: { endpoint: string; p256dh: string; auth: string }, apparaatNaam: string, max?: number): 'ok' | 'ander-gezin' | 'te-veel';
   lijst(): PushAbonnement[];
   verwijder(endpoint: string): void;
   /** Ouderapparaat met zijn abonnement weg. */

@@ -346,27 +346,29 @@ export function maakVerbruik(db: DatabaseSync, gezinId: GezinId): VerbruikOpslag
 
 export function maakWijzigingen(db: DatabaseSync, gezinId: GezinId, tijd: () => string): Wijzigingen {
   return {
-    log(wat, door) {
+    log(wat, door, opties = {}) {
       if (door.ouderId && !db.prepare('SELECT 1 FROM ouder WHERE id = ? AND gezin_id = ?').get(door.ouderId, gezinId)) {
         throw new OpslagFout('Onbekende ouder.');
       }
       if (door.kindId) kindHoortBijGezin(db, gezinId, door.kindId);
-      db.prepare('INSERT INTO wijziging (id, gezin_id, ouder_id, kind_id, wat, wanneer) VALUES (?, ?, ?, ?, ?, ?)').run(
+      db.prepare('INSERT INTO wijziging (id, gezin_id, ouder_id, kind_id, wat, wanneer, voor_verzorger) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
         randomUUID(),
         gezinId,
         door.ouderId ?? null,
         door.kindId ?? null,
         wat.slice(0, 200),
         tijd(),
+        opties.voorVerzorger ? 1 : 0,
       );
     },
     lijst(opties = {}) {
       const max = Math.min(Math.max(opties.max ?? 50, 1), 500);
+      const verz = opties.verzorger ? ' AND voor_verzorger = 1' : '';
       const rijen =
         opties.kindId === undefined
-          ? db.prepare('SELECT ouder_id, kind_id, wat, wanneer FROM wijziging WHERE gezin_id = ? ORDER BY wanneer DESC, rowid DESC LIMIT ?').all(gezinId, max)
+          ? db.prepare(`SELECT ouder_id, kind_id, wat, wanneer FROM wijziging WHERE gezin_id = ?${verz} ORDER BY wanneer DESC, rowid DESC LIMIT ?`).all(gezinId, max)
           : db
-              .prepare('SELECT ouder_id, kind_id, wat, wanneer FROM wijziging WHERE gezin_id = ? AND (kind_id = ? OR kind_id IS NULL) ORDER BY wanneer DESC, rowid DESC LIMIT ?')
+              .prepare(`SELECT ouder_id, kind_id, wat, wanneer FROM wijziging WHERE gezin_id = ? AND (kind_id = ? OR kind_id IS NULL)${verz} ORDER BY wanneer DESC, rowid DESC LIMIT ?`)
               .all(gezinId, opties.kindId, max);
       return rijen.map(
         (r): Wijziging => ({ ouderId: tekstOfNull(r, 'ouder_id'), kindId: tekstOfNull(r, 'kind_id'), wat: tekst(r, 'wat'), wanneer: tekst(r, 'wanneer') }),

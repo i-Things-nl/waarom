@@ -15,4 +15,8 @@ research_notes
 ontwerp
 evals
 docs
+# Wel: de privacyteksten die de web-build inleest (?raw); zie deploy/Dockerfile.
+!docs/privacy-kind.md
+!docs/privacyverklaring-thuis.md
 e2e
+**/dist-test

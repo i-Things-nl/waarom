@@ -2,6 +2,7 @@ import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { OuderApi, OuderInstellingen, Rol } from '../gemeen/ouder-api.ts';
 import { Bovenrij, Keuzes } from './onderdelen.tsx';
+import { PRIVACY_VERSIE, PrivacyPagina, type PrivacyKeuze } from './privacy.tsx';
 
 const ROLLEN: { waarde: Rol; tekst: string; uitleg: string }[] = [
   { waarde: 'beheerder', tekst: 'Beheerder', uitleg: 'Alles, ook de AI-sleutel en verwijderen' },
@@ -20,6 +21,7 @@ export function Instellingen(p: { api: OuderApi; gezinNaam: string; rol: Rol; on
   const [bewaard, zetBewaard] = useState(false);
   const [email, zetEmail] = useState<string | null>(null);
   const [emailBewaard, zetEmailBewaard] = useState(false);
+  const [lees, zetLees] = useState<PrivacyKeuze | null>(null);
   const [test, zetTest] = useState<{ apparaten: number; gelukt: number } | null>(null);
 
   useEffect(() => {
@@ -27,6 +29,7 @@ export function Instellingen(p: { api: OuderApi; gezinNaam: string; rol: Rol; on
   }, [p.api]);
   if (!i) return <div class="telefoon" role="status">Laden…</div>;
   const t = i.bewaartermijn;
+  if (lees) return <PrivacyPagina welke={lees} onTerug={() => zetLees(null)} />;
 
   return (
     <div class="telefoon" style={{ maxWidth: '560px' }} data-testid="scherm-instellingen">
@@ -86,6 +89,11 @@ export function Instellingen(p: { api: OuderApi; gezinNaam: string; rol: Rol; on
 
       <section class="kaart" data-testid="gegevens">
         <h2>Jouw gegevens</h2>
+        <span class="klein">Privacyverklaring (versie {PRIVACY_VERSIE}):</span>
+        <div class="rij">
+          <button type="button" class="knop" data-testid="privacy-ouders-open" onClick={() => zetLees('ouders')}>Voor ouders</button>
+          <button type="button" class="knop" data-testid="privacy-kind-open" onClick={() => zetLees('kind')}>Voor je kind</button>
+        </div>
         <button type="button" class="knop" style={{ alignSelf: 'flex-start' }} data-testid="exporteer" onClick={() => void p.api.exporteer().then((r) => zetExp(r.bestand))}>Exporteren</button>
         {exp && <span class="klein goed" role="status" data-testid="export-klaar">Klaar: {exp}</span>}
         {p.rol === 'beheerder' && <button type="button" class="knop gevaar" style={{ alignSelf: 'flex-start' }} data-testid="verwijder-start" onClick={() => zetVerwijder(true)}>Alles verwijderen…</button>}

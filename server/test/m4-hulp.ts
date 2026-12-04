@@ -41,6 +41,8 @@ export interface M4Opties {
   invoer?: (v: ChatVerzoek) => string;
   keuring?: (v: ChatVerzoek) => string;
   groep?: Leeftijdsgroep;
+  /** Antwoord van het nep-antwoordmodel; standaard ANTWOORD (met [onderwerp] egels). */
+  antwoord?: () => string;
   openRouterFetch?: (url: string, init?: RequestInit) => Promise<Response>;
 }
 
@@ -65,7 +67,7 @@ export function m4Omgeving(o: M4Opties = {}) {
   const antwoord = maakNepAdapter((v) => {
     tel.antwoord++;
     systeemprompts.push(v.berichten.find((b) => b.rol === 'systeem')?.inhoud ?? '');
-    return ANTWOORD;
+    return o.antwoord?.() ?? ANTWOORD;
   });
   const push = maakNepPush();
   const mail = maakNepMail();

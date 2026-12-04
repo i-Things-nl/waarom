@@ -4,7 +4,7 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: ['.claude/**', '.openrig/**', '**/node_modules/**', '**/dist/**', 'test-results/**', 'playwright-report/**', 'ontwerp/**'],
+    ignores: ['.claude/**', '.openrig/**', '**/node_modules/**', '**/dist/**', '**/dist-test/**', 'test-results/**', 'playwright-report/**', 'ontwerp/**'],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,

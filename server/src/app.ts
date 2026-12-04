@@ -5,12 +5,15 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { gezinssleutel, gezinssleutelLeesbaar } from './opslag/gezinssleutel.js';
+import { verbergOudeCrisisbeurten } from './ouder/verbergen.js';
+import { migreerAiSleutel } from './ai/koppeling.js';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { routePath } from 'hono/route';
 import { secureHeaders } from 'hono/secure-headers';
 import type { Config } from './config.js';
+import { STANDAARD_PUSH_DIENSTEN } from './meldingen/push-diensten.js';
 import type { Logger } from './logger.js';
 import type { GezinId, Opslag } from './opslag/index.js';
 import { soortFout } from './procesbewaking.js';
@@ -23,7 +26,7 @@ import { ouderRoutes } from './routes/ouder.js';
 import { maakClientAdres, type ClientAdres } from './auth/client.js';
 
 export interface AppAfhankelijkheden {
-  readonly config: Pick<Config, 'modus' | 'webMap'> & Partial<Pick<Config, 'origin' | 'tijdzone' | 'vertrouwdeProxies' | 'tijdslimieten'>>;
+  readonly config: Pick<Config, 'modus' | 'webMap'> & Partial<Pick<Config, 'origin' | 'tijdzone' | 'vertrouwdeProxies' | 'tijdslimieten' | 'pushDiensten'>>;
   /** Tests: de client zelf bepalen (er is dan geen socket). */
   readonly clientAdres?: ClientAdres;
   readonly logger: Logger;
@@ -119,7 +122,16 @@ export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts
     const gezinId = opslag.gezinnen.enige();
     if (gezinId) {
       try {
-        gezinssleutel(opslag.voorGezin(gezinId), sleutel, false);
+        const g = opslag.voorGezin(gezinId);
+        const s = gezinssleutel(g, sleutel, false);
+        // Review-r1 B1: oude crisis- en hulplijnbeurten alsnog verbergen voor ouders.
+        if (s) verbergOudeCrisisbeurten(g, s, prompts ?? laadPrompts(), logger);
+        // Review-r2 nit: AI-sleutel naar de eigen HKDF-subsleutel.
+        try {
+          migreerAiSleutel(g, sleutel);
+        } catch {
+          logger.fout('AI-sleutel niet te openen met deze serversleutel; koppel AI opnieuw', {});
+        }
       } catch {
         logger.fout('gezinssleutel niet te openen met deze serversleutel (/data/secret); gesprekken worden niet bewaard', {});
       }
@@ -138,8 +150,9 @@ export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts
 
   app.route('/api', authRoutes({ opslag, logger, origin, nu, clientAdres: client, ...(installatiecode ? { installatiecode } : {}) }));
   const p = prompts ?? laadPrompts();
-  const bezorger = gegevenBezorger ?? maakBezorger({ opslag, logger, origin, nu });
-  app.route('/api/ouder', ouderRoutes({ opslag, origin, tijdzone, nu, m4: { prompts: p, logger, serversleutel: sleutel, bezorger, ...(ai ? { ai } : {}), ...(openRouterFetch ? { openRouterFetch } : {}), ...(aiSleutel ? { aiSleutel } : {}), ...(stemmen ? { stemmen } : {}) } }));
+  const pushDiensten = config.pushDiensten ?? STANDAARD_PUSH_DIENSTEN;
+  const bezorger = gegevenBezorger ?? maakBezorger({ opslag, logger, origin, nu, pushDiensten });
+  app.route('/api/ouder', ouderRoutes({ opslag, origin, tijdzone, nu, m4: { prompts: p, logger, serversleutel: sleutel, bezorger, pushDiensten, ...(ai ? { ai } : {}), ...(openRouterFetch ? { openRouterFetch } : {}), ...(aiSleutel ? { aiSleutel } : {}), ...(stemmen ? { stemmen } : {}) } }));
   app.route('/api/kind', kindRoutes({ opslag, logger, prompts: p, tijdzone, nu, clientAdres: client, serversleutel: sleutel, bezorger, ...(ai ? { ai } : {}), ...(stemmen ? { stemmen } : {}), ...(deadlineMs ? { deadlineMs } : config.tijdslimieten ? { deadlineMs: config.tijdslimieten.totaalMs } : {}), ...(config.tijdslimieten ? { tijdslimieten: config.tijdslimieten } : {}) }));
 
   app.all('/api/*', (c) => c.json({ fout: 'Niet gevonden.' }, 404));

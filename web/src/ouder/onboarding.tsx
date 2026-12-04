@@ -1,11 +1,12 @@
 import type { JSX } from 'preact';
+import { PRIVACY_VERSIE, PrivacyPagina, type PrivacyKeuze } from './privacy.tsx';
 import { useEffect, useState } from 'preact/hooks';
 import type { Leeftijdsgroep } from '../gemeen/api.ts';
 import type { NieuwKind, OuderApi } from '../gemeen/ouder-api.ts';
 import { aanbevolenVragenPerDag, vragenPerDagTekst } from '../gemeen/ouder-regels.ts';
 import { Bovenrij, Keuzes, QrPlaceholder, Radios, Voortgang } from './onderdelen.tsx';
 
-export const PRIVACY_VERSIE = '2026-12-01';
+export { PRIVACY_VERSIE };
 
 export const LEGE_CONCEPT: NieuwKind = {
   bijnaam: '',
@@ -23,6 +24,7 @@ export function Toestemming(p: { api: OuderApi; onKlaar: () => void }): JSX.Elem
   const [toestemming, zetToestemming] = useState(false);
   const [bezig, zetBezig] = useState(false);
   const [fout, zetFout] = useState<string | null>(null);
+  const [lees, zetLees] = useState<PrivacyKeuze | null>(null);
   const geef = () => {
     zetBezig(true);
     zetFout(null);
@@ -31,14 +33,16 @@ export function Toestemming(p: { api: OuderApi; onKlaar: () => void }): JSX.Elem
       zetFout(e instanceof Error && e.message ? e.message : 'Dat lukte niet. Probeer het nog eens.');
     });
   };
+  // De tekst opent in dit scherm; de vinkjes blijven staan als de ouder terugkomt.
+  if (lees) return <PrivacyPagina welke={lees} onTerug={() => zetLees(null)} />;
   return (
     <div class="telefoon" data-testid="scherm-toestemming">
       <h1>Toestemming</h1>
       <p class="uitleg">Waarom verwerkt de vragen van je kind om antwoorden te geven en jou te waarschuwen als er iets is. Lees eerst de privacyverklaring.</p>
       <p class="uitleg">
-        <a href="#privacy-ouders" onClick={(e) => e.preventDefault()}>Privacyverklaring voor ouders</a>
+        <a href="#privacy-ouders" data-testid="lees-privacy-ouders" onClick={(e) => { e.preventDefault(); zetLees('ouders'); }}>Privacyverklaring voor ouders</a>
         {' · '}
-        <a href="#privacy-kind" onClick={(e) => e.preventDefault()}>Voor je kind, in kindertaal</a>
+        <a href="#privacy-kind" data-testid="lees-privacy-kind" onClick={(e) => { e.preventDefault(); zetLees('kind'); }}>Voor je kind, in kindertaal</a>
         <br />
         <span class="klein" data-testid="privacy-versie">versie {PRIVACY_VERSIE}</span>
       </p>

@@ -36,7 +36,9 @@ export function maakGesprekken(db: DatabaseSync, gezinId: GezinId, tijd: () => s
     bekekenDoor: tn(r, 'bekeken_door'),
   });
   const kolommen = `g.id, g.kind_id, g.gestart_op, g.gedeeld, g.bekeken_op, g.bekeken_door,
-    (SELECT max(b.tijd) FROM bericht b WHERE b.gesprek_id = g.id AND b.gezin_id = g.gezin_id) AS laatste_op`;
+    (SELECT max(b.tijd) FROM bericht b WHERE b.gesprek_id = g.id AND b.gezin_id = g.gezin_id AND b.verborgen = 0) AS laatste_op`;
+  // Review-r1 B1: een gesprek met alleen verborgen beurten (crisis/hulplijn) bestaat niet voor ouders.
+  const zichtbaar = `EXISTS (SELECT 1 FROM bericht b WHERE b.gesprek_id = g.id AND b.gezin_id = g.gezin_id AND b.verborgen = 0)`;
   return {
     aantal() {
       return Number(db.prepare('SELECT count(*) AS n FROM gesprek WHERE gezin_id = ?').get(gezinId)?.['n'] ?? 0);
@@ -55,8 +57,8 @@ export function maakGesprekken(db: DatabaseSync, gezinId: GezinId, tijd: () => s
       db.prepare('INSERT INTO gesprek (id, gezin_id, kind_id, gestart_op) VALUES (?, ?, ?, ?)').run(id, gezinId, kindId, tijd());
       return id;
     },
-    voegToe(gesprekId, rol, inhoud) {
-      db.prepare('INSERT INTO bericht (id, gezin_id, gesprek_id, rol, inhoud_versleuteld, tijd) VALUES (?, ?, ?, ?, ?, ?)').run(randomUUID(), gezinId, gesprekId, rol, inhoud, tijd());
+    voegToe(gesprekId, rol, inhoud, verborgen = false) {
+      db.prepare('INSERT INTO bericht (id, gezin_id, gesprek_id, rol, inhoud_versleuteld, tijd, verborgen) VALUES (?, ?, ?, ?, ?, ?, ?)').run(randomUUID(), gezinId, gesprekId, rol, inhoud, tijd(), verborgen ? 1 : 0);
     },
     laatste(gesprekId, n) {
       const rijen = db
@@ -66,19 +68,33 @@ export function maakGesprekken(db: DatabaseSync, gezinId: GezinId, tijd: () => s
     },
     lijst(kindId, sinds, max) {
       return db
-        .prepare(`SELECT ${kolommen} FROM gesprek g WHERE g.gezin_id = ? AND g.kind_id = ? AND g.gestart_op >= ? ORDER BY g.gestart_op DESC LIMIT ?`)
+        .prepare(`SELECT ${kolommen} FROM gesprek g WHERE g.gezin_id = ? AND g.kind_id = ? AND g.gestart_op >= ? AND ${zichtbaar} ORDER BY g.gestart_op DESC LIMIT ?`)
         .all(gezinId, kindId, sinds, max)
         .map(naarGesprek);
     },
     haalGesprek(gesprekId) {
-      const r = db.prepare(`SELECT ${kolommen} FROM gesprek g WHERE g.gezin_id = ? AND g.id = ?`).get(gezinId, gesprekId);
+      const r = db.prepare(`SELECT ${kolommen} FROM gesprek g WHERE g.gezin_id = ? AND g.id = ? AND ${zichtbaar}`).get(gezinId, gesprekId);
       return r ? naarGesprek(r) : undefined;
     },
     berichten(gesprekId) {
       return db
-        .prepare(`SELECT rol, inhoud_versleuteld, label, tijd FROM bericht WHERE gezin_id = ? AND gesprek_id = ? AND rol IN ('kind', 'waarom') ORDER BY tijd, rowid`)
+        .prepare(`SELECT rol, inhoud_versleuteld, label, tijd FROM bericht WHERE gezin_id = ? AND gesprek_id = ? AND rol IN ('kind', 'waarom') AND verborgen = 0 ORDER BY tijd, rowid`)
         .all(gezinId, gesprekId)
         .map((x) => ({ rol: x['rol'] === 'kind' ? ('kind' as const) : ('waarom' as const), inhoud: x['inhoud_versleuteld'] as Uint8Array, label: tn(x, 'label'), tijd: t(x, 'tijd') }));
+    },
+    zichtbareWaaromBeurten() {
+      return db
+        .prepare(`SELECT id, gesprek_id, inhoud_versleuteld FROM bericht WHERE gezin_id = ? AND rol = 'waarom' AND verborgen = 0`)
+        .all(gezinId)
+        .map((x) => ({ id: t(x, 'id'), gesprekId: t(x, 'gesprek_id') as GesprekId, inhoud: x['inhoud_versleuteld'] as Uint8Array }));
+    },
+    verbergPaar(waaromBerichtId) {
+      const w = db.prepare('SELECT gesprek_id, tijd, rowid FROM bericht WHERE gezin_id = ? AND id = ?').get(gezinId, waaromBerichtId);
+      if (!w) return;
+      db.prepare('UPDATE bericht SET verborgen = 1 WHERE gezin_id = ? AND id = ?').run(gezinId, waaromBerichtId);
+      db.prepare(
+        `UPDATE bericht SET verborgen = 1 WHERE id = (SELECT id FROM bericht WHERE gezin_id = ? AND gesprek_id = ? AND rol = 'kind' AND (tijd < ? OR (tijd = ? AND rowid < ?)) ORDER BY tijd DESC, rowid DESC LIMIT 1)`,
+      ).run(gezinId, w['gesprek_id'] as string, w['tijd'] as string, w['tijd'] as string, w['rowid'] as number);
     },
     zetOnderwerp(gesprekId, label) {
       db.prepare(
@@ -179,15 +195,30 @@ export function maakMeldingen(db: DatabaseSync, gezinId: GezinId, tijd: () => st
       args.push(o.max ?? 100);
       return db.prepare(`SELECT ${kolommen} FROM melding WHERE ${waar.join(' AND ')} ORDER BY tijd DESC LIMIT ?`).all(...args).map(naar);
     },
-    beoordeel(id, terecht) {
-      return Number(db.prepare('UPDATE melding SET terecht = ? WHERE gezin_id = ? AND id = ?').run(terecht ? 1 : 0, gezinId, id).changes) === 1;
+    beoordeel(id, ouderId, terecht) {
+      if (!db.prepare('SELECT 1 FROM melding WHERE gezin_id = ? AND id = ?').get(gezinId, id)) return false;
+      db.prepare(
+        `INSERT INTO melding_beoordeling (melding_id, ouder_id, gezin_id, terecht, op) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (melding_id, ouder_id) DO UPDATE SET terecht = excluded.terecht, op = excluded.op`,
+      ).run(id, ouderId, gezinId, terecht ? 1 : 0, tijd());
+      return true;
+    },
+    beoordelingVan(id, ouderId) {
+      const r = db.prepare('SELECT terecht FROM melding_beoordeling WHERE gezin_id = ? AND melding_id = ? AND ouder_id = ?').get(gezinId, id, ouderId);
+      return r ? Number(r['terecht']) === 1 : null;
+    },
+    beoordelingen(id) {
+      return db
+        .prepare('SELECT ouder_id, terecht FROM melding_beoordeling WHERE gezin_id = ? AND melding_id = ? ORDER BY op')
+        .all(gezinId, id)
+        .map((r) => ({ ouderId: String(r['ouder_id']) as OuderId, terecht: Number(r['terecht']) === 1 }));
     },
     onbezorgd(ernst) {
       return db.prepare(`SELECT ${kolommen} FROM melding WHERE gezin_id = ? AND ernst = ? AND bezorgd_op IS NULL ORDER BY tijd`).all(gezinId, ernst).map(naar);
     },
     markeerBezorgd(ids, bezorging, wanneer) {
-      const stmt = db.prepare('UPDATE melding SET bezorging = ?, bezorgd_op = ? WHERE gezin_id = ? AND id = ? AND bezorgd_op IS NULL');
-      for (const id of ids) stmt.run(bezorging, wanneer, gezinId, id);
+      const stmt = db.prepare("UPDATE melding SET bezorging = ?, bezorgd_op = ? WHERE gezin_id = ? AND id = ? AND (bezorgd_op IS NULL OR (bezorging = 'geen' AND ? <> 'geen'))");
+      for (const id of ids) stmt.run(bezorging, wanneer, gezinId, id, bezorging);
     },
     hoogsteZorgsignaal(gesprekId) {
       const rij = db
@@ -257,7 +288,15 @@ export function maakKoppelingen(db: DatabaseSync, gezinId: GezinId, tijd: () => 
         db.exec('ROLLBACK');
         throw fout;
       }
+      // Review-r2 nit: de vorige sleutel is NULL gezet; ook uit de WAL.
+      db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
       return { ...k, id, gemaaktOp: nu };
+    },
+    vervangSleutel(id, oud, nieuw) {
+      const r = db.prepare('UPDATE koppeling_ai SET sleutel_versleuteld = ? WHERE gezin_id = ? AND id = ? AND sleutel_versleuteld = ?').run(nieuw, gezinId, id, oud);
+      if (Number(r.changes) !== 1) return false;
+      db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+      return true;
     },
     trekIn() {
       // De sleutel zelf gaat meteen weg; de rij blijft voor het overzicht.
@@ -269,14 +308,27 @@ export function maakKoppelingen(db: DatabaseSync, gezinId: GezinId, tijd: () => 
 
 export function maakPush(db: DatabaseSync, gezinId: GezinId, tijd: () => string): PushAbonnementen {
   return {
-    zet(ouderId, a, naam) {
+    zet(ouderId, a, naam, max = 10) {
       if (!db.prepare('SELECT 1 FROM ouder WHERE id = ? AND gezin_id = ?').get(ouderId, gezinId)) throw new OpslagFout('Onbekende ouder.');
       if (!/^https:\/\//.test(a.endpoint) || a.endpoint.length > 1000 || !/^[A-Za-z0-9_-]{20,200}$/.test(a.p256dh) || !/^[A-Za-z0-9_-]{10,100}$/.test(a.auth)) {
         throw new OpslagFout('Ongeldig push-abonnement.');
       }
       db.exec('BEGIN IMMEDIATE');
       try {
-        db.prepare('DELETE FROM push_abonnement WHERE endpoint = ?').run(a.endpoint);
+        const bestaand = db.prepare('SELECT gezin_id, apparaat_id FROM push_abonnement WHERE endpoint = ?').get(a.endpoint);
+        if (bestaand && bestaand['gezin_id'] !== gezinId) {
+          db.exec('ROLLBACK');
+          return 'ander-gezin';
+        }
+        // Review-r2 L1a: het oude apparaat (met zijn abonnement, via cascade) gaat weg; geen wees.
+        if (bestaand) db.prepare("DELETE FROM apparaat WHERE id = ? AND gezin_id = ? AND soort = 'ouder'").run(t(bestaand, 'apparaat_id'), gezinId);
+        const aantal = Number(
+          db.prepare("SELECT count(*) AS n FROM push_abonnement p JOIN apparaat a ON a.id = p.apparaat_id AND a.gezin_id = p.gezin_id WHERE p.gezin_id = ? AND a.ouder_id = ?").get(gezinId, ouderId)?.['n'] ?? 0,
+        );
+        if (aantal >= max) {
+          db.exec('ROLLBACK');
+          return 'te-veel';
+        }
         const apparaatId = randomUUID();
         db.prepare("INSERT INTO apparaat (id, gezin_id, soort, ouder_id, token_hash, naam, laatst_gezien, gemaakt_op) VALUES (?, ?, 'ouder', ?, ?, ?, ?, ?)").run(
           apparaatId,
@@ -301,6 +353,7 @@ export function maakPush(db: DatabaseSync, gezinId: GezinId, tijd: () => string)
         db.exec('ROLLBACK');
         throw fout;
       }
+      return 'ok';
     },
     lijst() {
       return db

@@ -1,7 +1,8 @@
 import type { JSX } from 'preact';
+import { NIET_VERSTUURD } from './meldingen.tsx';
 import { useEffect, useState } from 'preact/hooks';
 import type { Melding as MeldingData, OuderApi } from '../gemeen/ouder-api.ts';
-import { isLeeftijd, leeftijdTekst } from '../gemeen/ouder-regels.ts';
+import { isLeeftijd, leeftijdTekst, tijdTekst } from '../gemeen/ouder-regels.ts';
 import { Bovenrij, Slot } from './onderdelen.tsx';
 
 /**
@@ -27,8 +28,9 @@ export function Melding(p: { api: OuderApi; id: string; onTerug: () => void }): 
   return (
     <div class="telefoon" data-testid="scherm-melding" data-generiek={m.generiek ? 'ja' : 'nee'}>
       <Bovenrij onTerug={p.onTerug} tekst={`Melding · ${m.kindBijnaam} (${leeftijdTekst(m)})`} />
+      {m.nietVerstuurd && <div class="waarsch" role="status" data-testid="niet-verstuurd">{NIET_VERSTUURD}</div>}
       <section class="kaart" style={{ background: 'var(--o-waarschuwing-bg)', borderColor: 'var(--o-waarschuwing-rand)', color: 'var(--o-waarschuwing-tekst)' }}>
-        <span class="pil">{m.generiek ? `Zorgsignaal · ${m.tijd}` : `Let op · ${m.tijd}`}</span>
+        <span class="pil">{m.generiek ? `Zorgsignaal · ${tijdTekst(m.tijd)}` : `Let op · ${tijdTekst(m.tijd)}`}</span>
         {m.generiek ? (
           <>
             <h1 style={{ fontSize: '22px', color: '#3d1c02' }} data-testid="melding-kop">Zorgsignaal</h1>

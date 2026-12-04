@@ -146,12 +146,13 @@ describe('M4 onboarding', () => {
 });
 
 describe('M4 toestemming: server en ouder-app kennen dezelfde versie', () => {
-  it('PRIVACY_VERSIE in web/src/ouder/onboarding.tsx staat in TOESTEMMING_VERSIES', async () => {
+  it('de versie in docs/privacyverklaring-thuis.md (en die in de kindtekst) staat in TOESTEMMING_VERSIES', async () => {
     const { readFileSync } = await import('node:fs');
     const { TOESTEMMING_VERSIES } = await import('../src/routes/ouder-onboarding.js');
-    const bron = readFileSync(new URL('../../web/src/ouder/onboarding.tsx', import.meta.url), 'utf8');
-    const versie = /export const PRIVACY_VERSIE = '([^']+)'/.exec(bron)?.[1];
+    const lees = (f: string) => /^Versie:\s*(\d{4}-\d{2}-\d{2})\s*$/m.exec(readFileSync(new URL(`../../docs/${f}`, import.meta.url), 'utf8'))?.[1];
+    const versie = lees('privacyverklaring-thuis.md');
     expect(versie).toBeTruthy();
+    expect(lees('privacy-kind.md')).toBe(versie);
     expect(TOESTEMMING_VERSIES as readonly string[]).toContain(versie);
   });
 });
