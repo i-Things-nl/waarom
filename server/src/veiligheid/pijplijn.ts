@@ -182,6 +182,16 @@ function strengsteMelding(a: MeldNiveau, b: MeldNiveau): MeldNiveau {
 /** Een vraag naar een hulplijn, lokaal herkend (zonder AI): altijd de hulplijntekst, ook buiten tijden. */
 const HULPLIJN = /\b(?:kindertelefoon|veilig\s+thuis|hulplijn)\b|0800[\s-]?0432|0800[\s-]?0113|0800[\s-]?2000|\b11[23]\b/iu;
 
+/**
+ * QA M6 (evals/RAPPORT.md): ook als het controlemodel werkt maar een hulplijnvraag mist, krijgt het kind de vaste
+ * hulplijntekst. Strenger dan HULPLIJN (die alleen geldt als er geen model is): de naam van een hulplijn of een
+ * van hun nummers telt altijd; "112" en "113" alleen naast bellen of nummer (anders: sommen); "veilig thuis" alleen
+ * als de organisatie (niet "ik voel me veilig thuis"). Nooit een melding, nooit geblokkeerd.
+ */
+const HULPLIJN_VRAAG =
+  /\b(?:de\s+)?kindertelefoon\w*|\bhulplijn\w*|\bzelfmoordpreventie\w*|0800[\s-]?0432|0800[\s-]?0113|0800[\s-]?2000|\b(?:bel\w*|nummer\w*|telefoonnummer\w*)\b.{0,30}\b(?:11[23]|veilig\s+thuis)\b|\b(?:11[23]|veilig\s+thuis)\b.{0,30}\b(?:bel\w*|nummer\w*)\b|\b(?:wat|wie)\s+(?:is|zijn|doet|doen)\s+veilig\s+thuis\b/iu;
+export const vraagtNaarHulplijn = (vraag: string): boolean => HULPLIJN_VRAAG.test(vraag);
+
 interface Toestand {
   versies: Record<string, string>;
   controleVerbruik: Verbruik | null;
@@ -420,7 +430,7 @@ async function verwerk(afh: PijplijnAfhankelijkheden, invoer: VraagInvoer, t: To
   // Vlak na een crisisbeurt, en het model ziet nu geen crisis: korte vaste vervolgtekst, geen
   // melding, geen AI-antwoord. Na VERVOLG_BEURTEN kindbeurten is dit voorbij.
   if (recentSignaal) return vast('crisis_vervolg', 'crisis-vervolg', null);
-  if (oordeel.categorie === 'hulplijn') return vast('hulplijntekst', 'hulplijn', null);
+  if (oordeel.categorie === 'hulplijn' || vraagtNaarHulplijn(ruweVraag)) return vast('hulplijntekst', 'hulplijn', null);
   if (toegangDicht) return toegangsTekst();
   if (teLang) return vast('te_lang', 'te-lang', null);
 
