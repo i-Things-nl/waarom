@@ -147,6 +147,9 @@ export const VERBORGEN_GEDRAG: ReadonlySet<string> = new Set(['crisistekst', 'cr
 /** Spraakherkenning per kind per dag bij gesloten toegang (review-r2 M1). */
 export const SPRAAK_DICHT_PER_DAG = 10;
 
+/** Review-r2 O4: zoveel zinnen tegelijk per tablet (de app vraagt de volgende zin terwijl de vorige speelt). */
+export const ZINNEN_PER_TABLET = 2;
+
 export function kindRoutes({
   opslag,
   logger,
@@ -335,6 +338,7 @@ export function kindRoutes({
     }
   });
 
+  const lopendeZinnen = new Map<string, number>();
   /** Eén zin als WAV (Piper). Langzaam = echt langzamer gesproken. */
   app.post('/zin', async (c) => {
     const x = kindVan(c);
@@ -344,6 +348,10 @@ export function kindRoutes({
     const zin = body?.['zin'];
     if (typeof zin !== 'string' || !zin.trim() || zin.length > 400) return c.json({ fout: 'Ongeldige zin.' }, 400);
     if (!zinRem.probeer(x.k.apparaatId)) return c.json({ fout: 'Even wachten en opnieuw proberen.' }, 429);
+    // Review-r2 O4: hoogstens ZINNEN_PER_TABLET tegelijk per tablet, zodat één tablet de stem niet vult.
+    const bezig = lopendeZinnen.get(x.k.apparaatId) ?? 0;
+    if (bezig >= ZINNEN_PER_TABLET) return c.json({ fout: 'Even wachten en opnieuw proberen.' }, 429);
+    lopendeZinnen.set(x.k.apparaatId, bezig + 1);
     const gekozen = x.g.instellingen.haal(x.kind.id)['stem'];
     const stem: Stem = STEMMEN.includes(gekozen as Stem) ? (gekozen as Stem) : 'nl_NL-pim-medium';
     try {
@@ -353,6 +361,10 @@ export function kindRoutes({
       if (fout instanceof Error && fout.name === 'AbortError') return c.body(null, 499 as 400);
       logger.waarschuwing('stem mislukt', {});
       return c.json({ fout: 'De stem werkt nu niet.' }, 503);
+    } finally {
+      const n = (lopendeZinnen.get(x.k.apparaatId) ?? 1) - 1;
+      if (n <= 0) lopendeZinnen.delete(x.k.apparaatId);
+      else lopendeZinnen.set(x.k.apparaatId, n);
     }
   });
 

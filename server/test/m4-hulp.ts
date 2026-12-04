@@ -44,6 +44,7 @@ export interface M4Opties {
   /** Antwoord van het nep-antwoordmodel; standaard ANTWOORD (met [onderwerp] egels). */
   antwoord?: () => string;
   openRouterFetch?: (url: string, init?: RequestInit) => Promise<Response>;
+  stemmen?: import('../src/spraak/piper.js').Stemmen;
 }
 
 export function m4Omgeving(o: M4Opties = {}) {
@@ -77,6 +78,7 @@ export function m4Omgeving(o: M4Opties = {}) {
   const app = maakApp({
     bezorger,
     ...(o.openRouterFetch ? { openRouterFetch: o.openRouterFetch } : {}),
+    ...(o.stemmen ? { stemmen: o.stemmen } : {}),
     config: { modus: 'thuis', webMap: undefined, origin: ORIGIN, tijdzone: 'Europe/Amsterdam' },
     logger,
     opslag,
