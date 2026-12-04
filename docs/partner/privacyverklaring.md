@@ -49,7 +49,7 @@ Voor kinderen onder 16 jaar is toestemming van een ouder of voogd nodig. Wij kun
 2. Onze server haalt persoonsgegevens uit de tekst (namen uit uw gezinsprofiel, adressen, telefoonnummers), laat een controlemodel de vraag beoordelen, en vraagt daarna een antwoord aan uw AI-account. Het antwoord wordt zin voor zin gecontroleerd.
 3. Het antwoord gaat terug naar de tablet. **Onze server vergeet de vraag en het antwoord.**
 
-Bij een zorgsignaal sturen wij u een melding **zonder inhoud**, bijvoorbeeld: "Er is een zorgsignaal bij Sam." Zie ook 8.
+Bij een zorgsignaal sturen wij u een melding **zonder inhoud** en zonder naam: "Er is iets om naar te kijken in Waarom." Pas in de app ziet u om welk kind het gaat. Zie ook 8.
 
 ## 6. Wie krijgen de gegevens
 
@@ -99,7 +99,7 @@ Waarom is een **computerprogramma**. Je kunt het vragen stellen. Het is geen men
 
 ## Wie kan zien wat ik vraag?
 
-- **Mama of papa** kan zien waarover je vragen gaat. Soms kan een ouder ook je hele gesprek lezen. Dat hangt van je leeftijd af. Je ziet dat zelf, in "Wat ziet mijn ouder?".
+- **Mama of papa** kan zien waarover je vragen gaat. Bij kinderen tot 9 jaar kan je ouder je hele gesprekken lezen. Vanaf 9 jaar alleen als jij het deelt.
 - **Wij**, de bibliotheek (of gemeente), kunnen je gesprekken **niet** lezen. Ze staan op jouw tablet.
 - **De computer die het antwoord maakt** krijgt je vraag even, zonder je naam.
 
@@ -117,7 +117,7 @@ Soms krijgt je ouder een melding dat Waarom zich zorgen maakt. Er staat dan niet
 
 ## Kan ik gesprekken weghalen?
 
-Ja. Je kunt je gesprekken zelf wissen. `[Alleen opnemen als de functie is gebouwd: nu ontwerp.]`
+Vanaf 6 jaar kun je je gesprekken zelf wissen, ook op de tablet. Je ouder ziet dan alleen dat je gewist hebt.
 
 ## Wat als ik het niet snap?
 

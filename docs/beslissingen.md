@@ -718,7 +718,17 @@ en in `docs/partner/` (beheerhandleiding, privacyverklaring, DPIA-model, jurist-
 - **Gezin verwijderen** haalt ook de inloglinks van de ouders weg (QA F1); de tabel heeft geen gezin_id.
 - **Zinnen per tablet** (O4): 2 tegelijk naar Piper, tot 12 wachtend in volgorde, daarboven 429. Een harde 429 vanaf
   de derde zin maakte de rest van een antwoord stil.
-- **Compose met HTTPS:** Caddy ervoor (vaste versie), de server zonder poorten, alleen-lezen, zonder capabilities.
+- **Compose met HTTPS:** Caddy ervoor (vaste versie op digest), de server zonder poorten, alleen-lezen, zonder
+  capabilities; http naar https met de poort uit `WAAROM_ORIGIN`; `deploy/.env.example` als startpunt.
+- **Wie de SMTP beheert, kan inloglinks lezen** (review-r2 B1). Daarom ziet het hele gezin elke login met een
+  e-maillink en elke nieuwe AI-koppeling (push, nooit e-mail; banner tot gezien), kan een ouder met een passkey de
+  e-maillink uitzetten, en eist de server TLS naar de SMTP (465, of STARTTLS verplicht; alleen loopback zonder).
+  Strenger: V37.
+- **De stem is gedeeld** (review-r2 M2): per gezin hooguit 4 zinnen tegelijk naar Piper over alle tablets, en in
+  Partner hooguit 10 tablets per gezin.
+- **Eerlijk naar het kind** (review-r1 B1): in Partner ziet een kind van 6–8 niet dat een ouder een gesprek las
+  (de server bewaart niets), dus de kind-app belooft dat niet (`ouderLeesMelding: false`); delen vanaf 9 jaar werkt
+  via de tablet (review-r1 M1).
 
 ## Regels voor later (uit de review van M0, 3 december 2026)
 
@@ -791,3 +801,4 @@ Open beslissingen die de persoon neemt. Tot dan geldt de strengere of standaardk
 | V34 | **Back-up per kind uitzetten:** de route bestaat, een knop in de ouder-app nog niet. | standaard aan (ontwerp v3); uitzetten alleen via de API |
 | V35 | **Back-upscript voor de partnerserver** (beheerhandleiding §6, `[PLACEHOLDER]`): bouwen wij het, of doet de partner dat met eigen middelen? | niet gebouwd; de handleiding zegt wat er mee moet |
 | V36 | **[jurist]** Redactionele noten en `[bepaal]`-velden in de privacyverklaring en beheerhandleiding van de partner (bewaartermijn back-ups, wissen uit back-ups). | open; beheerder vult ze in via het beheerscherm (privacygegevens) |
+| V37 | **SMTP alleen via de omgeving van de hoster** (`WAAROM_SMTP_URL`), met het beheerscherm alleen-lezen plus testmail (review-r2 B1, strengere variant). Nu kan de beheerder van de partner de SMTP zetten en dus inloglinks lezen. | beheerscherm mag SMTP zetten; het gezin ziet elke login per e-maillink en elke nieuwe koppeling (push + banner), e-maillink uit te zetten met een passkey |

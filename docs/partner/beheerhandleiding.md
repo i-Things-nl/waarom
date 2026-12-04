@@ -38,7 +38,14 @@ docker pull [PLACEHOLDER: gepubliceerd image van de stichting, op digest vastgez
 
 ### 2.3 Compose-bestand
 
-`deploy/docker-compose.partner.yml` (twee diensten: `server` en `proxy`). Instellingen in `deploy/.env`:
+`deploy/docker-compose.partner.yml` (twee diensten: `server` en `proxy`). Instellingen in `deploy/.env`; begin met het voorbeeld:
+
+```bash
+cp deploy/.env.example deploy/.env      # invullen
+docker compose -p waarom-partner -f deploy/docker-compose.partner.yml up -d
+```
+
+De belangrijkste regels:
 
 ```
 WAAROM_BEHEER_EMAILS=beheer@bibliotheek.nl      # verplicht; zonder start de compose niet
@@ -54,6 +61,7 @@ Wat het bestand al doet:
 - de data in een volume (`waarom-data` op `/data`: de serversleutel `/data/secret` en de database);
 - beide containers **read-only**, `cap_drop: ALL` en `no-new-privileges` (de proxy alleen `NET_BIND_SERVICE`);
 - de server publiceert **geen** poort; alleen de proxy (80 en 443) is van buiten bereikbaar;
+- de proxy (Caddy) staat op een vaste versie met digest; http gaat met 308 naar `WAAROM_ORIGIN` (gebruikt u een andere poort dan 443, zet die dan in `WAAROM_ORIGIN`, bijvoorbeeld `https://waarom.localhost:8443`);
 - alleen het vaste IP-adres van de proxy mag `X-Forwarded-For` zetten (`WAAROM_VERTROUWDE_PROXIES`); bestaat het net `172.31.77.0/24` al op uw server, zet dan `WAAROM_PARTNER_SUBNET`, `WAAROM_PROXY_IP` en `WAAROM_SERVER_IP`.
 
 ### 2.4 Eerste start
@@ -93,14 +101,22 @@ en importeer het alleen op testtoestellen, nooit op toestellen van gezinnen.
 4. Zet de **versiecheck uit** tot J4 is beantwoord (zie §7).
 5. Controleer dat de privacyverklaring op uw eigen domein staat en klopt.
 
-**Wat de beheerder kan en niet kan (beheerscherm, `/beheer/`)**: gezinnen tellen, blokkeren en verwijderen; "wis alle sleutels" (alle ouders waarschuwen en laten intrekken); incident-actie "waarschuw alle ouders" (typ `WAARSCHUW`). De beheerder ziet **nooit** gesprekken, kinderen, namen van kinderen of AI-sleutels; e-mailadressen zijn gemaskeerd en onthullen komt in een auditlog. De schermen zijn **[UI klaar]**; de serverkant en het auditlog zijn **[ontwerp]**.
+**Wat de beheerder kan en niet kan (beheerscherm, `/beheer/`)**: gezinnen tellen, blokkeren en verwijderen; "wis alle sleutels" (alle ouders waarschuwen en laten intrekken); incident-actie "waarschuw alle ouders" (typ `WAARSCHUW`). De beheerder ziet **nooit** gesprekken, kinderen, namen van kinderen of AI-sleutels; e-mailadressen zijn gemaskeerd en onthullen komt in een auditlog. Schermen, serverkant en auditlog zijn gebouwd en getest. Het domein in "Huisstijl" is alleen-lezen: het komt uit `WAAROM_DOMEIN`/`WAAROM_ORIGIN`.
+
+**Eén grens die u moet kennen: wie de SMTP-server beheert, kan inloglinks lezen.** Een inloglink is een login. Wie de mail van Waarom kan lezen (de beheerder die de SMTP in het beheerscherm zet, of de mailaanbieder), kan dus als een ouder inloggen en bijvoorbeeld een eigen AI-account koppelen. Daarom (review-r2 B1):
+- krijgt het hele gezin bij elke login met een e-maillink en elke nieuwe AI-koppeling een **pushbericht** (niet per e-mail) en een melding op het dashboard: "Was jij dit? Zo niet: sleutel intrekken";
+- kan een ouder met een passkey **inloggen met een e-maillink uitzetten**;
+- hoort wie de SMTP beheert bij de **vertrouwde partij**: leg in de verwerkersovereenkomst en uw eigen afspraken vast wie dat is. Strenger (SMTP alleen via de hoster, beheerscherm alleen-lezen) staat als keuze open (`docs/beslissingen.md`, V37).
 
 ## 5. E-mail
 
 - Geef SMTP-gegevens op via `WAAROM_SMTP_URL` en `WAAROM_MAIL_VAN` in `deploy/.env`, of later in het beheerscherm (het wachtwoord staat daar versleuteld; het beheerscherm wint).
+- **Alleen met TLS.** In het beheerscherm: poort 465 is meteen TLS; op elke andere poort eist de server STARTTLS (behalve een relay op de server zelf, `localhost`). In `WAAROM_SMTP_URL`: gebruik `smtps://` (465), of zet `?requireTLS=true` achter een `smtp://`-adres.
+- **Wie de SMTP-server beheert, kan inloglinks lezen** (zie hoofdstuk 4).
+- Iemand kan de inloglinks van een adres opgebruiken (hooguit 3 per 15 minuten per adres). Dat hoort bij inloggen per e-mail; een ouder met een passkey merkt er niets van.
 - Stel SPF, DKIM en DMARC in voor uw domein, anders komen inloglinks in de spam.
 - Inloglinks en meldingen bevatten **nooit gespreksinhoud**. Een link staat in het `#fragment`, is 15 minuten geldig en eenmaal te gebruiken.
-- **Test:** vraag een link aan met een adres dat niet bestaat en met een dat wel bestaat; het antwoord moet **identiek** zijn ("Als dit adres bekend is, ontvang je een link"). **[ontwerp]**: SMTP is nog niet getest.
+- **Test:** vraag een link aan met een adres dat niet bestaat en met een dat wel bestaat; het antwoord moet **identiek** zijn ("Als dit adres bekend is, ontvang je een link"). Getest met een eigen SMTP-sink (QA); een echte aanbieder met SPF/DKIM/DMARC nog niet.
 
 ## 6. Back-ups, herstel en wissen
 
