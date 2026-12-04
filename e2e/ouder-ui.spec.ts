@@ -226,6 +226,15 @@ test('dashboard: tablet koppelen toont een code en meldt de gekoppelde tablet', 
   await expect(page.getByTestId('tablet-koppelen')).toBeVisible();
 });
 
+test('instellingen: de beheerder heeft een link naar de back-uppagina, de ouder niet', async ({ page }) => {
+  await open(page);
+  await page.getByTestId('naar-instellingen').click();
+  await expect(page.getByTestId('backup-open')).toHaveAttribute('href', '/wizard/?alleenbackup=1');
+  await page.goto('/ouder/?pauze=0&rol=ouder');
+  await page.getByTestId('naar-instellingen').click();
+  await expect(page.getByTestId('backup-open')).toHaveCount(0);
+});
+
 async function geenOverloop(page: Page, waar: string) {
   const r = await page.evaluate(() => ({ b: document.documentElement.scrollWidth, w: window.innerWidth }));
   expect(r.b, `${waar}: pagina ${r.b}px breed op ${r.w}px`).toBeLessThanOrEqual(r.w);
