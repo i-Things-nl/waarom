@@ -312,7 +312,16 @@ describe('M7 punt 6: beheerscherm', () => {
     const svg = `data:image/svg+xml;base64,${Buffer.from('<svg onload="alert(1)"/>').toString('base64')}`;
     expect((await p.vraag('PUT', '/api/beheer/huisstijl', { naam: 'Bieb', logo: svg, domein: '' }, c)).json).toMatchObject({ ok: false });
     expect((await p.vraag('PUT', '/api/beheer/huisstijl', { naam: 'Bibliotheek Voorbeeld', logo: 'data:image/png;base64,iVBORw0KGgo=', domein: 'waarom.bieb.nl' }, c)).json).toEqual({ ok: true });
-    expect((await p.vraag('GET', '/api/partner/info')).json).toEqual({ naam: 'Bibliotheek Voorbeeld', logo: 'data:image/png;base64,iVBORw0KGgo=' });
+    expect((await p.vraag('GET', '/api/partner/info')).json).toEqual({ naam: 'Bibliotheek Voorbeeld', logo: 'data:image/png;base64,iVBORw0KGgo=', privacy: { adres: '', contact: '', links: '', contactBibliotheek: '' } });
+
+    // Gegevens voor de privacyverklaring: platte tekst, verschijnen in /info (die de app in de verklaring zet).
+    const privacy = { adres: 'Straat 1, 1234 AB Plaats', contact: 'privacy@bieb.nl', links: 'https://bieb.nl/privacy', contactBibliotheek: 'balie@bieb.nl' };
+    expect((await p.vraag('PUT', '/api/beheer/privacygegevens', { ...privacy, contact: '<script>' }, c)).json).toMatchObject({ ok: false });
+    expect((await p.vraag('PUT', '/api/beheer/privacygegevens', { adres: 'x' }, c)).json).toMatchObject({ ok: false });
+    expect((await p.vraag('PUT', '/api/beheer/privacygegevens', privacy)).status).toBe(401);
+    expect((await p.vraag('PUT', '/api/beheer/privacygegevens', privacy, c)).json).toEqual({ ok: true });
+    expect((await p.vraag('GET', '/api/partner/info')).json['privacy']).toEqual(privacy);
+    expect((await p.vraag('GET', '/api/beheer/privacygegevens', undefined, c)).json).toEqual(privacy);
 
     expect((await p.vraag('PUT', '/api/beheer/bewaartermijnen', { meldingenDagen: 31, verbruikMaanden: 12, magicLinkMinuten: 15 }, c)).json).toMatchObject({ ok: false });
     expect((await p.vraag('PUT', '/api/beheer/bewaartermijnen', { meldingenDagen: 14, verbruikMaanden: 6, magicLinkMinuten: 10 }, c)).json).toEqual({ ok: true });
