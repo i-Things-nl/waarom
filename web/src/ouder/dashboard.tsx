@@ -1,7 +1,14 @@
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { Dashboard as DashboardData, Gezin, KindKort, OuderApi } from '../gemeen/ouder-api.ts';
-import { isLeeftijd, kindZietInzage, leeftijdTekst } from '../gemeen/ouder-regels.ts';
+import { isLeeftijd, kindZietInzage, leeftijdTekst, tijdTekst } from '../gemeen/ouder-regels.ts';
+
+/** wat de server als leermodus meegeeft, in gewone taal */
+const LEERMODUS_TEKST: Record<string, string> = {
+  hint: 'hint (Waarom geeft een aanwijzing, geen antwoord)',
+  uitleg: 'uitleg',
+  'antwoord-buiten-huiswerk': 'antwoord, behalve bij huiswerk',
+};
 import { Kaart, Slot, Symbool, Waarschuwing } from './onderdelen.tsx';
 
 export function Kopbalk(p: { gezin: Gezin; actief: string | null; onKind: (id: string) => void; onNieuwKind: () => void; onInstellingen: () => void }): JSX.Element {
@@ -13,7 +20,7 @@ export function Kopbalk(p: { gezin: Gezin; actief: string | null; onKind: (id: s
         <nav class="tabs" aria-label="Kinderen">
           {p.gezin.kinderen.map((k) => (
             <button key={k.id} type="button" class="tab" data-testid={`tab-${k.id}`} aria-current={p.actief === k.id ? 'page' : undefined} onClick={() => p.onKind(k.id)}>
-              {k.bijnaam} · {leeftijdTekst(k)}
+              {k.bijnaam}<span class="tab-leeftijd"> · {leeftijdTekst(k)}</span>
               {k.meldingen > 0 && <span class="stip" role="img" aria-label={`${k.meldingen} melding`} />}
             </button>
           ))}
@@ -78,7 +85,7 @@ export function Dashboard(p: {
           {/* Banner noemt geen onderwerp bij een generiek zorgsignaal */}
           <span>
             <strong>Er is iets om naar te kijken bij {melding.kindBijnaam}.</strong>
-            {melding.titel ? ` Onderwerp: ${melding.titel} · ${melding.tijd}` : ` Zorgsignaal · ${melding.tijd}`}
+            {melding.titel ? ` Onderwerp: ${melding.titel} · ${tijdTekst(melding.tijd)}` : ` Zorgsignaal · ${tijdTekst(melding.tijd)}`}
           </span>
           <span style={{ flex: 'none', minWidth: 0, fontWeight: 600, textDecoration: 'underline' }}>Bekijken</span>
         </a>
@@ -111,28 +118,30 @@ export function Dashboard(p: {
                   <span class="chip" key={o.naam}>{o.naam} <i>· {o.aantal}</i></span>
                 ))}
               </div>
-              <div class="opener" data-testid="opener">
-                <div>
-                  <b>Gespreksopener</b>
-                  <br />
-                  {d.opener}
+              {d.opener.trim() !== '' && (
+                <div class="opener" data-testid="opener">
+                  <div>
+                    <b>Gespreksopener</b>
+                    <br />
+                    {d.opener}
+                  </div>
                 </div>
-              </div>
+              )}
             </Kaart>
 
             <Kaart titel="Gesprekken" groot testid="gesprekken">
-              <span class="klein" style={{ marginTop: '-12px' }}>Worden na 30 dagen gewist</span>
+              <span class="klein" style={{ marginTop: '-12px' }}>Worden na de bewaartermijn gewist (die stel je in bij Instellingen)</span>
               {d.gesprekken.map((g) => {
                 const kanLezen = d.zichtbaarheid !== 'onderwerpen-en-gedeeld' || g.gedeeld;
                 return (
                   <div class="gesprek" key={g.id} data-testid={`gesprek-${g.id}`}>
-                    <span class="tijd">{g.tijd}</span>
+                    <span class="tijd">{tijdTekst(g.tijd)}</span>
                     <div class="inhoud">
                       <b>{g.titel}</b>
                       <span>{g.samenvatting}</span>
                     </div>
                     {kanLezen ? (
-                      <a href="#heel-gesprek" style={{ alignSelf: 'center' }} data-testid={`heel-${g.id}`} onClick={(e) => { e.preventDefault(); p.onGesprek(g.id); }}>Heel gesprek</a>
+                      <a href="#heel-gesprek" style={{ alignSelf: 'center' }} class="heel" data-testid={`heel-${g.id}`} onClick={(e) => { e.preventDefault(); p.onGesprek(g.id); }}>Heel gesprek</a>
                     ) : (
                       <span class="klein" style={{ alignSelf: 'center' }} data-testid={`niet-gedeeld-${g.id}`}>{kind.bijnaam} heeft dit gesprek niet gedeeld.</span>
                     )}
@@ -199,7 +208,7 @@ export function Dashboard(p: {
 
             <Kaart titel="Wanneer werkt Waarom" testid="tijden">
               {d.tijden.map((t) => <span key={t} style={{ color: '#3f3e3a' }}>{t}</span>)}
-              <span style={{ color: '#3f3e3a' }}>{d.leermodus}</span>
+              <span style={{ color: '#3f3e3a' }}>Leermodus: {LEERMODUS_TEKST[d.leermodus] ?? d.leermodus}</span>
             </Kaart>
 
             {!alleenBudget && (
@@ -226,7 +235,7 @@ export function Dashboard(p: {
 
             <Kaart titel="Wijzigingen" testid="wijzigingen">
               {d.wijzigingen.map((w) => (
-                <span class="klein" style={{ color: '#3f3e3a' }} key={w.wanneer + w.wat}><strong>{w.wie}</strong> {w.wat} · {w.wanneer}</span>
+                <span class="klein" style={{ color: '#3f3e3a' }} key={w.wanneer + w.wat}><strong>{w.wie}</strong> {w.wat} · {tijdTekst(w.wanneer)}</span>
               ))}
               <span class="klein">Zijn jullie het niet eens? Dan geldt de strengste instelling.</span>
             </Kaart>

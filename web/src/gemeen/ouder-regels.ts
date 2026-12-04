@@ -63,3 +63,22 @@ export function aanbevolenVragenPerDag(groep: Leeftijdsgroep): 3 | 5 | 10 {
 export function vragenPerDagTekst(vragen: number): string {
   return `ongeveer ${vragen} vragen per dag`;
 }
+
+const MAANDEN = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/;
+
+/**
+ * De server stuurt tijden als ISO-tekst; de ouder leest "vandaag 19:02", "gisteren 16:42" of "4 dec 19:02".
+ * Tekst die geen ISO-tijd is (de nep, "gisteren 16:42") blijft zoals hij is.
+ */
+export function tijdTekst(tijd: string, nu: Date = new Date()): string {
+  if (!ISO.test(tijd)) return tijd;
+  const d = new Date(tijd);
+  if (Number.isNaN(d.getTime())) return tijd;
+  const uur = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const dag = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const verschil = Math.round((dag(nu) - dag(d)) / 86_400_000);
+  if (verschil === 0) return `vandaag ${uur}`;
+  if (verschil === 1) return `gisteren ${uur}`;
+  return `${d.getDate()} ${MAANDEN[d.getMonth()]} ${uur}`;
+}
