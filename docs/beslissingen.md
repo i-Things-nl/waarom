@@ -493,6 +493,12 @@ waarom en het alternatief. Open vragen voor de persoon staan onderaan onder **Vo
     (`gesprek.gedeeld` op de server, `PUT /api/kind/delen`); anders 403 met
     "{bijnaam} heeft dit gesprek niet gedeeld."
   - De server is de bron van waarheid; de UI kan niets "openen" wat de server niet geeft.
+- **Titel en samenvatting van een gesprek (3–5 en 6–8) zonder extra AI** (ontwerp punt B). De titel
+  is het eerste onderwerp (het `[onderwerp]` dat het antwoordmodel al meegeeft), en anders de eerste
+  vraag van het kind (ingekort). De samenvatting is "Twee vragen over dieren en de ruimte.", en zonder
+  onderwerp "Eén vraag: „…”". Dat is deterministisch: geen extra modelaanroep en geen kosten. Alleen
+  bij leeftijden waar de ouder het hele gesprek toch mag lezen. Bij 9–12 blijft het bij onderwerpen,
+  nooit tekst van het kind. Verborgen beurten (r1-B1) tellen niet mee en komen nooit in de titel.
 - **Crisis- en hulplijnbeurten ziet een ouder nooit** (review-r1 B1), bij geen enkele leeftijd en
   ook niet in een gedeeld 9+-gesprek. Ze zijn niet te zien in het gesprek, de lijst, de
   samenvatting, de onderwerpen, de tellingen of de export, en er staat geen plaatshouder. Een

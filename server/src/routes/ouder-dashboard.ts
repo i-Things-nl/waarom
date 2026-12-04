@@ -46,6 +46,19 @@ export function magHeelGesprek(groep: Kind['leeftijdsgroep'], gesprek: Pick<Gesp
 const LEERMODUS_TEKST = { hint: 'Hint', uitleg: 'Uitleg', antwoord_buiten_huiswerk: 'Antwoord (bij huiswerk een hint)' } as const;
 
 /** Open voor déze ouder (review-r1 M3): tot die ouder zelf "Was dit terecht?" beantwoordt. */
+const TELWOORD = ['Geen', 'Eén', 'Twee', 'Drie', 'Vier', 'Vijf', 'Zes', 'Zeven', 'Acht', 'Negen', 'Tien', 'Elf', 'Twaalf'];
+const kort = (t: string, max: number) => {
+  const x = t.replace(/\s+/g, ' ').trim();
+  return x.length <= max ? x : `${x.slice(0, max - 1).trimEnd()}…`;
+};
+/** "Twee vragen over egels en de ruimte." of, zonder onderwerp: "Eén vraag: „Waarom is de lucht blauw?”" */
+export function samenvatting(vragen: number, onderwerpen: readonly string[], eersteVraag: string | null): string {
+  const aantal = `${TELWOORD[vragen] ?? String(vragen)} ${vragen === 1 ? 'vraag' : 'vragen'}`;
+  if (onderwerpen.length) return `${aantal} over ${opsomming(onderwerpen)}.`;
+  if (eersteVraag) return `${aantal}${vragen > 1 ? ', de eerste' : ''}: „${kort(eersteVraag, 80)}”`;
+  return `${aantal}.`;
+}
+
 export function openMeldingen(g: GezinOpslag, nu: Date, ouderId: OuderId, kindId?: KindId): MeldingRij[] {
   return g.meldingen
     .lijst({ ...(kindId ? { kindId } : {}), sinds: new Date(nu.getTime() - OPEN_MS).toISOString(), max: 50 })
@@ -79,15 +92,20 @@ export function dashboardRoutes(app: Hono<{ Variables: AuthVariabelen }>, h: Oud
   const isInhoud = (c: C) => c.get('ouder').rol !== 'verzorger';
 
   /** Onderwerpen van een gesprek (uit de versleutelde labels), in volgorde, zonder dubbele. */
-  const onderwerpenVan = (g: GezinOpslag, s: Uint8Array | undefined, gesprek: GesprekRij) => {
+  const onderwerpenVan = (g: GezinOpslag, s: Uint8Array | undefined, gesprek: GesprekRij, metEersteVraag = false) => {
     const uit: string[] = [];
     let vragen = 0;
+    let eersteVraag: string | null = null;
+    // berichten() geeft alleen wat een ouder mag zien: verborgen crisis/hulplijnbeurten tellen niet mee (r1-B1).
     for (const b of g.gesprekken?.berichten(gesprek.id) ?? []) {
-      if (b.rol === 'kind') vragen++;
+      if (b.rol === 'kind') {
+        vragen++;
+        if (metEersteVraag && eersteVraag === null) eersteVraag = lees(s, b.inhoud, `${g.gezinId}|${gesprek.id}|kind`);
+      }
       const o = b.label ? lees(s, b.label, `${g.gezinId}|${gesprek.id}|onderwerp`) : null;
       if (o && !uit.includes(o)) uit.push(o);
     }
-    return { onderwerpen: uit, vragen };
+    return { onderwerpen: uit, vragen, eersteVraag };
   };
 
   const meldingInhoud = (g: GezinOpslag, m: MeldingRij): MeldingInhoud => {
@@ -119,16 +137,16 @@ export function dashboardRoutes(app: Hono<{ Variables: AuthVariabelen }>, h: Oud
     if (isInhoud(c) && g.gesprekken) {
       const s = sleutel(g);
       for (const gesprek of g.gesprekken.lijst(kind.id, new Date(nu.getTime() - WEEK_MS).toISOString(), 30)) {
-        const { onderwerpen, vragen } = onderwerpenVan(g, s, gesprek);
+        // 3–5 en 6–8 (heel gesprek leesbaar): titel en samenvatting deterministisch, zonder extra AI-kosten
+        // (ontwerp punt B). 9–12: alleen onderwerpen, nooit tekst van het kind.
+        const heel = zicht !== 'onderwerpen-en-gedeeld';
+        const { onderwerpen, vragen, eersteVraag } = onderwerpenVan(g, s, gesprek, heel);
         for (const o of onderwerpen) telling.set(o, (telling.get(o) ?? 0) + 1);
         gesprekken.push({
           id: gesprek.id,
           tijd: gesprek.laatsteOp,
-          titel: onderwerpen[0] ? hoofdletter(onderwerpen[0]) : 'Gesprek',
-          samenvatting:
-            zicht === 'onderwerpen-en-gedeeld'
-              ? ''
-              : `${vragen === 1 ? '1 vraag' : `${vragen} vragen`}${onderwerpen.length ? ` over ${opsomming(onderwerpen)}` : ''}.`,
+          titel: onderwerpen[0] ? hoofdletter(onderwerpen[0]) : heel && eersteVraag ? kort(eersteVraag, 50) : 'Gesprek',
+          samenvatting: heel ? samenvatting(vragen, onderwerpen, eersteVraag) : '',
           gedeeld: zicht === 'onderwerpen-en-gedeeld' ? gesprek.gedeeld : true,
         });
       }
@@ -250,6 +268,6 @@ export function kindKort(g: GezinOpslag, kind: Kind, nu: Date, ik: { ouderId: Ou
 }
 
 const hoofdletter = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const opsomming = (lijst: string[]) => (lijst.length <= 1 ? (lijst[0] ?? '') : `${lijst.slice(0, -1).join(', ')} en ${lijst.at(-1)}`);
+const opsomming = (lijst: readonly string[]) => (lijst.length <= 1 ? (lijst[0] ?? '') : `${lijst.slice(0, -1).join(', ')} en ${lijst.at(-1)}`);
 
 

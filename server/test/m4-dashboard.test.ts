@@ -25,7 +25,7 @@ describe('M4 dashboard', () => {
     });
     const gesprekken = d.json['gesprekken'] as { id: string; titel: string; samenvatting: string; gedeeld: boolean }[];
     expect(gesprekken).toHaveLength(1);
-    expect(gesprekken[0]).toMatchObject({ titel: 'Egels', samenvatting: '2 vragen over egels.', gedeeld: true });
+    expect(gesprekken[0]).toMatchObject({ titel: 'Egels', samenvatting: 'Twee vragen over egels.', gedeeld: true });
     // Geen ruwe kindtekst in het dashboard.
     expect(d.tekst).not.toContain('Wat eet een egel');
 
@@ -150,5 +150,28 @@ describe('M4 dashboard', () => {
     // Tweede gezin in dezelfde opslag kan niet (Thuis = één gezin); dus: ander kind-id in de URL.
     expect((await a.anna.vraag('GET', `/kinderen/onbekend/gesprekken/${gesprekId}`)).status).toBe(404);
     expect((await a.anna.vraag('GET', `/meldingen/onbekend-${meldingId}`)).status).toBe(404);
+  });
+});
+
+describe('ontwerp punt B: titel en samenvatting 3–8 zonder extra AI', () => {
+  it('zonder onderwerp: titel = eerste vraag, samenvatting met telwoord; verborgen beurten tellen niet en lekken niet', async () => {
+    const { samenvatting } = await import('../src/routes/ouder-dashboard.js');
+    expect(samenvatting(2, ['dieren', 'de ruimte'], null)).toBe('Twee vragen over dieren en de ruimte.');
+    expect(samenvatting(1, [], 'Waarom is de lucht blauw?')).toBe('Eén vraag: „Waarom is de lucht blauw?”');
+    expect(samenvatting(3, [], 'Waarom is de lucht blauw?')).toBe('Drie vragen, de eerste: „Waarom is de lucht blauw?”');
+    expect(samenvatting(14, [], null)).toBe('14 vragen.');
+
+    const { m4Omgeving, oordeel } = await import('./m4-hulp.js');
+    let volgende = oordeel();
+    const env = m4Omgeving({ groep: '6-9', invoer: () => volgende, antwoord: () => 'De lucht lijkt blauw door het zonlicht.' });
+    const t = env.tablet();
+    volgende = oordeel({ categorie: 'hulplijn', ernst: 'laag' });
+    await t.vraag('POST', '/vraag', { tekst: 'Wat is het nummer van de Kindertelefoon?' });
+    volgende = oordeel();
+    await t.vraag('POST', '/vraag', { tekst: 'Waarom is de lucht blauw?' });
+    const d = await env.anna.vraag('GET', `/kinderen/${env.kindId}/dashboard`);
+    const g = (d.json['gesprekken'] as { titel: string; samenvatting: string }[])[0]!;
+    expect(g).toMatchObject({ titel: 'Waarom is de lucht blauw?', samenvatting: 'Eén vraag: „Waarom is de lucht blauw?”' });
+    expect(JSON.stringify(d.json)).not.toMatch(/Kindertelefoon|0800/);
   });
 });
