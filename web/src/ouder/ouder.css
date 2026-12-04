@@ -125,6 +125,8 @@ pre.instructie { white-space: pre-wrap; background: #f6f5f1; border: 1px solid v
   /* meer kinderen passen niet op één rij met de leeftijd erbij: op een telefoon staat de naam in het tabblad en de leeftijd in de kop eronder */
   .tab-leeftijd { display: none; }
 }
+.noprint { }
+@media print { .noprint, .geen-print { display: none !important; } }
 
 /* privacypagina's (docs/*.md als tekst) */
 .privacy .md { display: flex; flex-direction: column; gap: 10px; }

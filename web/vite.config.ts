@@ -20,6 +20,7 @@ export default defineConfig(({ mode }) => ({
         kind: resolve(hier, 'kind/index.html'),
         ouder: resolve(hier, 'ouder/index.html'),
         beheer: resolve(hier, 'beheer/index.html'),
+        wizard: resolve(hier, 'wizard/index.html'),
       },
     },
   },

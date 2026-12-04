@@ -103,6 +103,7 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
       : [],
     ai: bestaand ? { status: o.ai, limietEuro: 10, vervaltOp: '2027-12-03' } : { status: 'geen', limietEuro: null, vervaltOp: null },
     toestemmingVersie: bestaand ? '2026-12-01' : null,
+    herstelkaartBevestigd: bestaand,
     // verzorger krijgt geen meldingen (geen inhoud, ook geen onderwerp)
     meldingen: bestaand && o.rol !== 'verzorger'
       ? [
@@ -204,6 +205,12 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
       const g = structuredClone(gezin);
       if (o.limiet === 'geen') g.kinderen = g.kinderen.map((k) => ({ ...k, leeftijd: null }));
       return g;
+    },
+    async herstelkaart() {
+      return { sleutel: ['K7Q2', 'M9XD', '4HTR', 'W3NB', 'Z8PL', 'C5VE', 'J2YG', 'A6SU'], gezinsnaam: gezin.naam, datum: '3 december 2026' };
+    },
+    async bevestigHerstelkaart() {
+      gezin.herstelkaartBevestigd = true;
     },
     async geefToestemming(versie) {
       if (o.toestemmingFout) throw new Error('Onbekende versie van de privacyverklaring.');

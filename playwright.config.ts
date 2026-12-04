@@ -17,6 +17,11 @@ const POORT = Number(process.env['WAAROM_E2E_POORT']);
 const spikePiper = join(import.meta.dirname, 'docs/spikes/d-piper/.cache');
 const PIPER = process.env['WAAROM_PIPER_MAP'] ?? (existsSync(join(spikePiper, 'piper', 'piper')) ? spikePiper : undefined);
 if (PIPER) process.env['WAAROM_PIPER_MAP'] = PIPER;
+// Derde server: de wizard (M5). De echte server serveert /wizard/ pas als dev-build dat in M5 toevoegt; tot dan
+// draait de wizard-UI tegen de nep-API via vite preview op de testbouw (web/dist-test, met de nep-API).
+process.env['WAAROM_E2E_WIZARD_POORT'] ??= String(60001 + Math.floor(Math.random() * 4000));
+const WIZARD_POORT = Number(process.env['WAAROM_E2E_WIZARD_POORT']);
+process.env['WAAROM_E2E_WIZARD_URL'] ??= `http://127.0.0.1:${WIZARD_POORT}`;
 // Elke run een verse datamap, zodat de rooktest ook de eerste start (sleutel, migraties) dekt.
 const dataMap = process.env['WAAROM_E2E_DATA_MAP'] ?? mkdtempSync(join(tmpdir(), 'waarom-e2e-'));
 process.env['WAAROM_E2E_DATA_MAP'] = dataMap;
@@ -92,6 +97,13 @@ export default defineConfig({
         WAAROM_E2E_PUSH_LOG: join(m4Map, 'push.log'),
         WAAROM_E2E_MAIL_LOG: join(m4Map, 'mail.log'),
       },
+    },
+    {
+      command: `npx vite preview --outDir dist-test --host 127.0.0.1 --port ${WIZARD_POORT} --strictPort`,
+      cwd: 'web',
+      url: `http://127.0.0.1:${WIZARD_POORT}/wizard/`,
+      reuseExistingServer: false,
+      timeout: 30_000,
     },
   ],
 });
