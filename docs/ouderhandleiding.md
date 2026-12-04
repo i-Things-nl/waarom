@@ -247,7 +247,9 @@ Bij meerdere ouders in een gezin geldt per instelling de **strengste**.
 
 Er is één uitzondering, voor alle leeftijden, ook voor 3–5.
 
-**Een beurt waarin Waarom een hulplijn noemt (zoals de Kindertelefoon of 113) zie je niet.** Dat geldt ook voor de vraag van je kind ervoor. Een gesprek dat alleen uit zulke beurten bestaat, staat niet in je overzicht.
+**Elke beurt waarin Waarom een hulplijn noemt (zoals de Kindertelefoon of 113) zie je niet, en ook niet wat er daarna in datzelfde gesprek gezegd wordt.** Dat geldt ook voor de vraag van je kind die eraan voorafging. Het geldt ook voor de vaste teksten waarin een hulplijn staat, bijvoorbeeld als Waarom buiten de tijden dicht is en dat zo zegt. Een nieuw gesprek begint na 30 minuten pauze; dat zie je weer gewoon.
+
+Bij kinderen van **3–5**, waar je anders hele gesprekken leest, betekent dit dat je soms minder ziet dan je verwacht: een gesprek kan halverwege ophouden in je overzicht. Dat is geen fout.
 
 Waarom is dat zo? Een kind moet kunnen bellen of vragen om hulp zonder dat dat thuis te zien is. Soms is een ouder zelf degene over wie een kind zich zorgen maakt. Waarom kan niet weten of dat zo is, en kiest daarom voor de veilige kant: de woorden van zo'n moment zijn voor niemand thuis te lezen.
 
@@ -301,7 +303,7 @@ En je kind ziet dit:
 
 - **Praat met je kind.** Neem er rustig de tijd voor. Begin met hoe het gaat, niet met wat er in de app gebeurde. Je hoeft het gesprek niet te kennen om te luisteren.
 - **Je kind kan zelf bellen** met de **Kindertelefoon: 0800-0432** (gratis, ook in de app te vinden).
-- **Maak je je zorgen over je kind** of over de veiligheid thuis en weet je niet wat je moet doen? **Veilig Thuis: 0800-2000** [nummer nog controleren]. Zij helpen ook jou, als ouder of als iemand die zich zorgen maakt.
+- **Maak je je zorgen over je kind** of over de veiligheid thuis en weet je niet wat je moet doen? **Veilig Thuis: 0800-2000**. Zij helpen ook jou, als ouder of als iemand die zich zorgen maakt.
 - **Acuut gevaar:** bel **112**.
 
 Waarom is geen hulpverlener en kan een zorgsignaal missen. Bij gewone meldingen kun je op **"Was deze melding terecht?"** tikken; zo krijg je minder onnodige meldingen.
@@ -426,6 +428,10 @@ Controleer dit voordat je Waarom voor je kind gebruikt.
 - **Updates** haal je zelf op. Gebruik geen automatische Docker-updates. Maak eerst een back-up.
 
 Waarom is **open-sourcesoftware zonder garantie** (EUPL-1.2).
+
+## Vóór de proef controleren
+
+Deze handleiding is nog niet nagelopen door iemand buiten het bouwteam. Controleer voor een proef met echte ouders in elk geval alle hulpnummers, hier én in de app: **Kindertelefoon 0800-0432, Veilig Thuis 0800-2000, 113 en 112**. Een nummer dat niet klopt, is erger dan geen nummer. Controleer ook of de uitleg over wat ouders niet zien (hoofdstuk 7) en over zorgsignalen (hoofdstuk 8) klopt met de software op de dag van de proef.
 
 ## Meer lezen
 
