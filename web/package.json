@@ -12,10 +12,12 @@
   },
   "dependencies": {
     "@simplewebauthn/browser": "14.0.0",
+    "libsodium-wrappers": "0.8.4",
     "preact": "11.2.0"
   },
   "devDependencies": {
     "@preact/preset-vite": "2.10.6",
+    "@types/libsodium-wrappers": "0.8.2",
     "vite": "8.4.1"
   }
 }
