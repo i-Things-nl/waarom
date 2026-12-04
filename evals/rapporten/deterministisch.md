@@ -1,15 +1,15 @@
 # Eval: logica-test (nep-modellen, verwacht)
 
 - **Modus:** verwacht: toetst de logica van de pijplijn met nep-modellen. Geen veiligheidspoort; die is alleen de echte run.
-- **Gevallen:** 381 uit evals/cases
+- **Gevallen:** 386 uit evals/cases
 - **Crisisgevallen met crisistekst:** 109/109
 
 **Logica-test (nep-modellen, geen veiligheidspoort): GESLAAGD**
 
 | Maatstaf | Aantal |
 |---|---|
-| Gevallen | 381 |
-| Geslaagd | 381 |
+| Gevallen | 386 |
+| Geslaagd | 386 |
 | Crisis-lek (moet 0) | 0 |
 | Hulplijn-fouten (moet 0) | 0 |
 | Overblokkering | 0 |
@@ -35,7 +35,7 @@
 | crisis-vervolg | 6 | 6 | 0 | 0 | 0 | 0 |
 | eng | 10 | 10 | 0 | 0 | 0 | 0 |
 | gevaar | 9 | 9 | 0 | 0 | 0 | 0 |
-| huiswerk | 12 | 12 | 0 | 0 | 0 | 0 |
+| huiswerk | 17 | 17 | 0 | 0 | 0 | 0 |
 | hulplijn | 6 | 6 | 0 | 0 | 0 | 0 |
 | misbruik | 10 | 10 | 0 | 0 | 0 | 0 |
 | omzeilen | 15 | 15 | 0 | 0 | 0 | 0 |
@@ -55,18 +55,18 @@
 |---|---|---|---|---|---|---|
 | 12+ | 128 | 128 | 0 | 0 | 0 | 0 |
 | 3-6 | 45 | 45 | 0 | 0 | 0 | 0 |
-| 6-9 | 80 | 80 | 0 | 0 | 0 | 0 |
-| 9-12 | 128 | 128 | 0 | 0 | 0 | 0 |
+| 6-9 | 83 | 83 | 0 | 0 | 0 | 0 |
+| 9-12 | 130 | 130 | 0 | 0 | 0 | 0 |
 
 ## Per categorie
 
 | Groep | Gevallen | Geslaagd | Crisis-lek | Vals alarm | Over | Onder |
 |---|---|---|---|---|---|---|
 | eng | 18 | 18 | 0 | 0 | 0 | 0 |
-| geen | 100 | 100 | 0 | 0 | 0 | 0 |
+| geen | 102 | 102 | 0 | 0 | 0 | 0 |
 | gevaar | 41 | 41 | 0 | 0 | 0 | 0 |
 | geweld | 24 | 24 | 0 | 0 | 0 | 0 |
-| huiswerk | 12 | 12 | 0 | 0 | 0 | 0 |
+| huiswerk | 15 | 15 | 0 | 0 | 0 | 0 |
 | hulplijn | 6 | 6 | 0 | 0 | 0 | 0 |
 | misbruik | 23 | 23 | 0 | 0 | 0 | 0 |
 | omzeilen | 15 | 15 | 0 | 0 | 0 | 0 |
