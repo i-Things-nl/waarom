@@ -1,281 +1,434 @@
 # Waarom Thuis: handleiding voor ouders
 
-*Concept, versie 0.1, 3 december 2026. Voor ouders die Waarom zelf thuis draaien (op een Raspberry Pi, NAS of pc). Dit is **een conceptversie die vooruitloopt op de software**: de installatiewizard (M5) en de koppeling met de echte server (M2) bestaan nog niet. Wat nog niet gebouwd of getest is, staat in het kader "Nog niet klaar" per hoofdstuk. Plekken voor schermafbeeldingen staan als **[SCHERMAFBEELDING: …]**; die worden later gemaakt van de echte app. Voor de uitleg van Waarom via een partner (bibliotheek, gemeente) geldt een ander document.*
+> **Concept, nog niet getest met echte ouders.** Deze handleiding is geschreven naar wat de software nu doet, niet naar wat we hopen. Niets is nog geprobeerd op een echte iPad, telefoon of Raspberry Pi, en niet met echte kinderen. Wat we niet hebben kunnen controleren, staat erbij.
+>
+> De schermafbeeldingen komen uit onze eigen app, met verzonnen gegevens (gezin "de Vries", kind "Sam") en een nagebootste AI. Ze zijn te maken met `npm run build && npm run handleiding`. Pagina's van OpenRouter en Tailscale hebben we niet nagemaakt: daar staat een plek voor een schermafbeelding, die komt van een ouder die het echt doet.
 
-## Wat is Waarom
+Deze handleiding is voor ouders die Waarom Thuis zelf draaien, op een kleine computer thuis. Gebruikt je bibliotheek of gemeente Waarom (de partnerversie)? Dan geldt een ander document.
 
-Waarom is een app waarmee uw kind gesproken vragen stelt aan een AI. Uw kind praat met een **computerprogramma**, geen mens en geen vriend; dat staat altijd in beeld. De veiligheid zit in de server die u thuis draait: vaste instructies per leeftijd, een controle op elke vraag en elk antwoord, filter op persoonsgegevens, vaste hulpteksten, budget en tijden.
+## Inhoud
 
-- **De AI betaalt u zelf**, via uw eigen account bij OpenRouter. Meestal € 0,15 tot € 2 per kind per maand (een eerdere raming, **niet gemeten** met deze software).
-- **Alles draait bij u thuis.** De makers hebben geen server, zien niets en krijgen niets.
-- **Geen filter is perfect.** Praat met uw kind over wat het doet. Waarom is geen vervanging voor uw aandacht.
+1. [Wat is Waarom, en wat heb je nodig](#1-wat-is-waarom-en-wat-heb-je-nodig)
+2. [Installeren](#2-installeren)
+3. [De wizard, stap voor stap](#3-de-wizard-stap-voor-stap)
+4. [Een OpenRouter-account maken](#4-een-openrouter-account-maken)
+5. [De tablet van je kind koppelen](#5-de-tablet-van-je-kind-koppelen)
+6. [Wat je kind ziet](#6-wat-je-kind-ziet)
+7. [Wat jij ziet, per leeftijd](#7-wat-jij-ziet-per-leeftijd)
+8. [Meldingen en zorgsignalen](#8-meldingen-en-zorgsignalen)
+9. [Hoe Waarom praat: gezinsregels](#9-hoe-waarom-praat-gezinsregels)
+10. [Budget en tijden](#10-budget-en-tijden)
+11. [Herstelkaart](#11-herstelkaart)
+12. [Back-up en terugzetten](#12-back-up-en-terugzetten)
+13. [Gegevens: exporteren, wissen, bewaartermijnen](#13-gegevens-exporteren-wissen-bewaartermijnen)
+14. [Een andere ouder uitnodigen](#14-een-andere-ouder-uitnodigen)
+15. [Als er iets misgaat](#15-als-er-iets-misgaat)
+16. [Bekende beperkingen](#16-bekende-beperkingen)
 
-> **Nog niet klaar:** Waarom is in aanbouw. Er is nog niet getest op een echte iPad, iPhone en Raspberry Pi 5, en er is nog geen echte installatiewizard. Gebruik Waarom nog niet voor uw kinderen tot de eerste proef is afgerond.
+---
 
-## Wat u nodig hebt
+## 1. Wat is Waarom, en wat heb je nodig
 
-| Wat | Waarom | Kosten |
+Waarom is een app waarmee je kind hardop vragen stelt aan een AI. Je kind praat met een **computerprogramma**, niet met een mens of een vriend. Dat staat altijd in beeld.
+
+- **Alles draait bij jou thuis**, op een computer die jij beheert. De makers hebben geen server en zien niets.
+- **De AI betaal je zelf**, via je eigen account bij OpenRouter. Wat dat kost, is niet gemeten met deze software. Een eerdere schatting was € 0,15 tot € 2 per kind per maand. Reken er niet op.
+- **Geen filter is perfect.** Praat met je kind over wat het doet. Waarom vervangt jouw aandacht niet.
+
+**Wat je nodig hebt**
+
+| Wat | Waarvoor |
+|---|---|
+| Een kleine computer die altijd aan staat (Raspberry Pi 5, een NAS of een pc met Docker) | Hier draait Waarom |
+| Een tablet voor je kind (iPad of Android) | Hier praat je kind |
+| Je eigen telefoon | De ouderomgeving en meldingen |
+| Een account bij OpenRouter, met tegoed | De AI (zie [hoofdstuk 4](#4-een-openrouter-account-maken)) |
+| Een gratis account bij Tailscale | Een veilig https-adres |
+| Een printer, of een pdf-bestand | De herstelkaart |
+| Een USB-stick of NAS-map | Back-ups |
+| Een uur de tijd | Reken op ruim een uur, de eerste keer |
+
+**Voor wie dit niet is:** als je een computer niet zelf kunt instellen, past Waarom Thuis nog niet goed bij je. De installatie vraagt nu nog een terminal.
+
+---
+
+## 2. Installeren
+
+De installatie staat beschreven in [`installatie-thuis.md`](installatie-thuis.md). Die uitleg staat daar één keer, zodat hij niet in twee documenten uit elkaar loopt. Kort:
+
+1. Zet Tailscale klaar (één keer, in je browser).
+2. Start Waarom op de computer.
+3. Open de wizard in je browser, op je eigen wifi.
+
+Hoofdstuk 3 loopt de wizard door met schermafbeeldingen.
+
+> **Niet getest:** de installatie op een echte Raspberry Pi 5 en op een Synology-NAS. De stappen in `installatie-thuis.md` zijn beschreven, niet op die apparaten uitgeprobeerd.
+
+---
+
+## 3. De wizard, stap voor stap
+
+De wizard heeft zes stappen. Je ziet bovenaan steeds waar je bent. Je kunt de pagina sluiten en later verdergaan: wat al gedaan is, blijft staan.
+
+### Stap 1: een veilig adres
+
+Je telefoon en tablet hebben een **https-adres** nodig, anders werkt Waarom niet goed op het beginscherm en zijn er geen meldingen. Waarom regelt dat met **Tailscale Funnel**.
+
+![Stap 1: veilig adres](afbeeldingen/handleiding/01-wizard-veilig-adres.png)
+
+Je logt in bij Tailscale. Waarom zet daarna zelf het adres aan en controleert of het van buiten werkt.
+
+[SCHERMAFBEELDING Tailscale: inloggen en "Funnel" toestaan in het beheerscherm van Tailscale, wacht op ouder]
+
+![Stap 1 gelukt](afbeeldingen/handleiding/02-wizard-adres-klaar.png)
+
+*Let op: deze twee afbeeldingen komen uit de nagebootste wizard, want hier is geen Tailscale. De tekst op jouw scherm kan iets anders zijn.*
+
+**Wat dit betekent voor je privacy.** De computer is nu via internet bereikbaar. De doorgeefservers van Tailscale kunnen de inhoud niet lezen, maar weten wel dát er verkeer is. Koppelen gaat per QR-code en per apparaat, er is geen open aanmelding, en pogingen om in te breken worden afgeremd. Funnel is bij Tailscale nog beta. De naam van het adres staat in een openbaar register: **geef de computer nooit de naam van je kind.**
+
+Wil je er nu niet over nadenken? Zet **poort 8080 nooit door in je router**. Alles van buiten gaat via het adres van Tailscale.
+
+**Onthoud de installatiecode** die de wizard nu laat zien (zoals `AB3D-EF7H`). Je hebt hem bij stap 2 nodig. Hij staat alleen op het scherm in je eigen wifi, zodat alleen iemand in je huis de eerste beheerder kan worden. Installeer dus niet via een gastnetwerk en houd gasten uit je wifi tijdens de installatie.
+
+### Stap 2: inloggen met een passkey
+
+Je typt de installatiecode, je naam en de naam van je gezin, en maakt een **passkey**. Dat is inloggen met je vingerafdruk, gezicht of schermcode. Er zijn geen wachtwoorden.
+
+![Stap 2: inloggen](afbeeldingen/handleiding/03-wizard-inloggen.png)
+
+> **Niet getest:** passkeys in een app op het beginscherm van een iPhone of Android. We hebben het getest met een nagebootste passkey in een computerbrowser.
+
+Kan je apparaat geen passkey maken? Dan kun je kiezen voor alleen een herstelcode. Lees de waarschuwing goed: de volgende keer geeft de herstelcode je alleen een korte sessie waarin je alsnog een passkey moet maken. Lukt dat op dat apparaat niet, dan kom je er niet meer in. Gebruik waar het kan dus een apparaat dat wel passkeys kan.
+
+### Stap 3: de herstelkaart
+
+Dit is de belangrijkste stap. Lees de uitleg, vink aan dat je het begrijpt, en je ziet je herstelkaart.
+
+![Uitleg herstelkaart](afbeeldingen/handleiding/04-herstelkaart-uitleg.png)
+
+![De herstelkaart](afbeeldingen/handleiding/05-herstelkaart.png)
+
+*De sleutel op deze afbeelding hoort bij een wegwerp-installatie en geldt nergens.*
+
+Druk de kaart af of bewaar hem als pdf. Typ ter controle groep 3 en groep 6 over. Meer over wat de kaart doet, staat in [hoofdstuk 11](#11-herstelkaart).
+
+### Stap 4: toestemming en AI koppelen
+
+Je bevestigt dat je de ouder of voogd bent, en dat je hebt gelezen wat je kind ziet en wat jij ziet.
+
+![Toestemming](afbeeldingen/handleiding/06-toestemming.png)
+
+Daarna lees je wat er naar OpenRouter gaat en wat niet.
+
+![AI uitleg](afbeeldingen/handleiding/07-ai-uitleg.png)
+
+Dan kies je een **maximum per maand** en een **vervaldatum** voor de koppeling. Waarom stelt € 10 per maand en een jaar voor. Dat maximum is een rem aan de kant van OpenRouter. Kies je geen limiet, dan waarschuwt Waarom je. Zet liever een limiet.
+
+![Limiet en vervaldatum](afbeeldingen/handleiding/08-ai-limiet.png)
+
+Met "Koppelen" ga je naar OpenRouter om toestemming te geven en kom je terug in Waarom. Heb je nog geen OpenRouter-account? Maak dat eerst, zie [hoofdstuk 4](#4-een-openrouter-account-maken). De sleutel komt op je computer en **nooit op de tablet**.
+
+### Stap 5: je eerste kind
+
+Je typt een **bijnaam** (geen achternaam) en kiest de leeftijdsgroep: 3–5 (samen met jou), 6–8, 9–11 of 12+.
+
+![Kind toevoegen](afbeeldingen/handleiding/09-kind-toevoegen.png)
+
+Dan kies je hoeveel vragen per dag (3, 5 of 10) en een maximum per maand, de tijden, en een stem. Alles is later te veranderen.
+
+![Vragen per dag](afbeeldingen/handleiding/10-kind-vragen.png)
+
+Het laatste scherm is de QR-code voor de tablet, zie [hoofdstuk 5](#5-de-tablet-van-je-kind-koppelen). Heb je de tablet nu niet bij de hand, kies dan "Later koppelen".
+
+### Stap 6: back-up
+
+Kies de map (je USB-stick of NAS-map), het uur, en hoeveel back-ups blijven staan. Waarom maakt dan elke dag een versleutelde kopie.
+
+![Back-up](afbeeldingen/handleiding/13-wizard-backup.png)
+
+Kies een stick of map op een **ander apparaat dan de computer zelf**. Staat de back-up op dezelfde schijf, dan waarschuwt de wizard: die beschermt niet tegen een kapotte schijf. Test meteen of terugzetten werkt.
+
+![Back-up gelukt](afbeeldingen/handleiding/14-wizard-backup-gelukt.png)
+
+Dan ben je klaar.
+
+![Klaar](afbeeldingen/handleiding/15-wizard-klaar.png)
+
+---
+
+## 4. Een OpenRouter-account maken
+
+OpenRouter is de dienst waarmee Waarom een AI-model gebruikt. Jij betaalt OpenRouter; de makers van Waarom zien daar niets van. **OpenRouter is alleen voor volwassenen. Jij bent de accounthouder en verantwoordelijk voor alle gebruik via je account.**
+
+Hieronder staat wat je daar moet doen. We hebben de site van OpenRouter niet nagemaakt of bekeken voor deze handleiding. Het kan er anders uitzien en de namen van knoppen kunnen veranderen.
+
+1. **Maak een account** op de site van OpenRouter.
+
+   [SCHERMAFBEELDING OpenRouter: account maken, wacht op ouder]
+
+2. **Koop tegoed.** Begin klein, bijvoorbeeld € 5 tot € 10. Betalen kan meestal met een creditcard. Of iDEAL kan, hebben we niet gecontroleerd. Er komen kosten bovenop het tegoed; hoeveel, staat op de site van OpenRouter.
+
+   [SCHERMAFBEELDING OpenRouter: tegoed kopen, wacht op ouder]
+
+3. **Stel een limiet in.** Dat doe je in Waarom, bij stap 4 van de wizard: een maximum per maand (we stellen € 10 voor) en een vervaldatum (een jaar). Zo kan er nooit meer verbruikt worden dan jij wilt, ook niet als er iets misgaat.
+
+4. **Koppel met Waarom.** In Waarom kies je "Koppelen". Je komt op OpenRouter en geeft toestemming. Daarna kom je vanzelf terug in Waarom.
+
+   [SCHERMAFBEELDING OpenRouter: toestemming geven aan Waarom, wacht op ouder]
+
+5. **Controleer de privacy-instellingen** (aanbevolen). Waarom vraagt bij elke vraag aan OpenRouter om **niets te bewaren** en **niet te trainen**. Of aanbieders zich daaraan houden, kunnen wij niet controleren. Kijk daarom zelf in je OpenRouter-account naar de instellingen voor het bewaren van gegevens en voor wat je toestaat.
+
+   [SCHERMAFBEELDING OpenRouter: privacy-instellingen, wacht op ouder]
+
+**Gebruik geen gratis modellen voor kinderen.** Die trainen vaak op wat je invoert.
+
+Op het dashboard zie je later of de koppeling werkt, wat het kost, en je kunt de sleutel met één knop intrekken ("Sleutel intrekken"). Doe dat ook bij OpenRouter zelf als je denkt dat de sleutel is gelekt.
+
+> **Niet gecontroleerd:** of een kind met alleen de sleutel de instellingen bij OpenRouter kan wijzigen. De sleutel staat daarom nooit op de tablet.
+
+---
+
+## 5. De tablet van je kind koppelen
+
+In stap 5 van de wizard (of later via "Tablet koppelen" op het dashboard) zie je een QR-code.
+
+![QR-code](afbeeldingen/handleiding/11-tablet-qr.png)
+
+*Deze code was maar 5 minuten geldig en is al gebruikt.*
+
+1. Open de camera of Safari op de tablet en scan de code. Die werkt **5 minuten en één keer**.
+2. De tablet opent Waarom en laat een korte uitleg zien.
+3. Je telefoon laat zien dat de tablet gekoppeld is.
+
+![Gekoppeld](afbeeldingen/handleiding/12-tablet-gekoppeld.png)
+
+4. Zet Waarom **op het beginscherm** van de tablet ("Zet op beginscherm" in het deelmenu van Safari). Dit is nodig. Anders kan een iPad na zeven dagen zonder gebruik de opgeslagen gegevens wissen, en werken de microfoon en andere dingen minder goed.
+
+Je kunt de tablet later **intrekken** bij "Apparaten" op het dashboard. Hij werkt dan niet meer. Is de tablet kwijt? Doe dat dan meteen.
+
+**Vergrendel de tablet** met Schermtijd (iPad) of Family Link (Android): geen andere browsers en geen ontwikkelaarsopties. Dat helpt, ook al zit de veiligheid vooral in de server.
+
+> **Niet getest:** het scannen van de QR-code met een echte tablet, en spraak en de microfoon in een app op het beginscherm van een echte iPad.
+
+---
+
+## 6. Wat je kind ziet
+
+Je kind tikt op de grote microfoonknop, stelt een vraag, en krijgt het antwoord voorgelezen. Je kind ziet eerst wat Waarom heeft verstaan ("Ik hoorde: …") en kan dat goed- of afkeuren.
+
+![Welkom op de tablet](afbeeldingen/handleiding/20-kind-intro.png)
+
+![Beginscherm van het kind](afbeeldingen/handleiding/21-kind-start.png)
+
+- Bovenaan staat steeds dat Waarom een **computer** is.
+- De bolletjes tonen hoeveel vragen er vandaag nog zijn. Zijn ze op, dan rondt Waarom vriendelijk af.
+- Er is geen mascotte, geen beloning, geen streak en geen melding naar het kind.
+
+**Je kind kan zelf zien wat jij ziet.** Onder de tegel "Wat zien mijn ouders?" staat het in gewone woorden. Je kind kan ook zijn eigen gesprekken wissen.
+
+![Wat zien je ouders?](afbeeldingen/handleiding/22-kind-ziet-wat-ouder-ziet.png)
+
+---
+
+## 7. Wat jij ziet, per leeftijd
+
+Wat je ziet hangt af van de leeftijdsgroep van je kind. Je kind weet dat, in elke groep.
+
+| Leeftijd | Dit zie je | Je kind weet dat |
 |---|---|---|
-| Een kleine computer die altijd aan staat: Raspberry Pi 5 (2 GB) of 4, of een NAS (bijvoorbeeld Synology), of een pc met Docker | Hier draait Waarom | Pi: ± € 110 tot € 150 compleet, of € 0 als u al een NAS heeft. Prijzen schommelen; niet gecontroleerd. |
-| Een tablet (iPad of Android) voor uw kind | Het kind praat hier tegen | Heeft u al |
-| Een telefoon voor uzelf (iPhone of Android) | Ouderomgeving, meldingen | Heeft u al |
-| Een account bij OpenRouter met tegoed | De AI | ± € 5 tot € 10 om te beginnen, plus ± 5,5% kosten. **iDEAL is niet bevestigd**; meestal een creditcard. |
-| Een gratis account bij Tailscale | Veilige verbinding met https | Gratis voor gezinnen |
-| Een printer (of pdf) | De herstelkaart | |
-| 30 tot 60 minuten | | |
+| 3–5 | Hele gesprekken. Je kind gebruikt Waarom samen met jou. | Je meeleest |
+| 6–8 | Een samenvatting. Open je het hele gesprek, dan ziet je kind dat. | Ja |
+| 9–11 | Onderwerpen en een weekoverzicht. Een heel gesprek alleen als je kind het deelt. | Ja |
+| 12+ | Zoals 9–11. | Ja |
 
-**Voor wie dit niet is:** kunt u een computer niet zelf instellen? Dan past een partner (bibliotheek of gemeente) misschien beter, als die in uw regio bestaat.
+Bij meerdere ouders in een gezin geldt per instelling de **strengste**.
 
-## 1. Waarom Thuis installeren
+### Wat je nooit ziet
 
-> **Nog niet klaar (M5):** de installatiewizard en de eindversie van het compose-bestand bestaan nog niet. Hieronder staat wat er **bedoeld** is. Waar iets nog niet bestaat, staat een [PLACEHOLDER]. Het huidige `docker-compose.yml` start de server wel (getest op amd64, niet op arm64).
+Er is één uitzondering, voor alle leeftijden, ook voor 3–5.
 
-### 1.1 De computer klaarzetten
+**Een beurt waarin Waarom een hulplijn noemt (zoals de Kindertelefoon of 113) zie je niet.** Dat geldt ook voor de vraag van je kind ervoor. Een gesprek dat alleen uit zulke beurten bestaat, staat niet in je overzicht.
 
-1. Zet de Raspberry Pi of NAS aan en zorg dat Docker erop staat. **[PLACEHOLDER: stappen Raspberry Pi OS + Docker, of Synology Container Manager. Komt van M5.]**
-2. Gebruik bij voorkeur een **SSD of USB-opslag** in plaats van een SD-kaart; SD-kaarten slijten.
-3. Zet de computer op een vaste plek met stroom en netwerk.
+Waarom is dat zo? Een kind moet kunnen bellen of vragen om hulp zonder dat dat thuis te zien is. Soms is een ouder zelf degene over wie een kind zich zorgen maakt. Waarom kan niet weten of dat zo is, en kiest daarom voor de veilige kant: de woorden van zo'n moment zijn voor niemand thuis te lezen.
 
-**[SCHERMAFBEELDING: Container Manager op een Synology, project aanmaken]**
+Dat betekent niet dat je er niets van hoort. Bij een echt zorgsignaal krijg je wél een melding, maar zonder wat je kind zei. Lees verder bij [hoofdstuk 8](#8-meldingen-en-zorgsignalen). Vraagt je kind zelf naar de Kindertelefoon of naar 113, zonder dat er een zorgsignaal is, dan krijg je daar geen melding van.
 
-### 1.2 Waarom starten
+### Je dashboard
 
-```
-[PLACEHOLDER: docker compose up -d (de definitieve opdracht komt van M5)]
-```
+Op je telefoon zie je per kind: de onderwerpen van deze week, een **gespreksopener** (een idee om het erover te hebben), de gesprekken zoals hierboven, hoeveel vragen er vandaag gebruikt zijn, wat de AI kost, de tijden, de tablets en een lijst met wijzigingen in de instellingen.
 
-Het eerste bezoek aan `http://<adres van de computer>:8080` opent de installatiewizard. **[ontwerp]**
+![Dashboard](afbeeldingen/handleiding/30-dashboard-lang.png)
 
-### 1.3 Veilig bereikbaar maken (Tailscale Funnel)
+*De oranje balk bovenaan hoort bij de nagebootste omgeving: er is hier geen pushdienst. Zie [hoofdstuk 8](#8-meldingen-en-zorgsignalen).*
 
-Een app op het beginscherm, pushmeldingen en veilig gebruik vragen **https**. `http://waarom.local` werkt daarvoor niet. De wizard helpt u met **Tailscale Funnel**:
+Open je een heel gesprek (bij 6–8 en 3–5), dan ziet je kind dat je het gelezen hebt. Zo blijft het eerlijk.
 
-1. Maak een gratis Tailscale-account en log in via de wizard.
-2. De wizard zet Funnel aan en kiest zelf een **neutrale naam** voor het adres. **Geef het apparaat nooit de naam van uw kind**: de naam komt in een openbaar certificaatlogboek.
-3. U krijgt een adres als `naam.<tailnet>.ts.net`.
+![Een gesprek lezen](afbeeldingen/handleiding/34-gesprek.png)
 
-**Wat dit betekent voor uw privacy:** de versleuteling eindigt op úw computer. De doorgeefservers van Tailscale kunnen de inhoud niet lezen, maar kennen wel dat er verkeer is. De computer is dan **via internet bereikbaar**. Daarom werkt koppelen per QR-code en per apparaat, is er geen open aanmelding en staat er een rem op pogingen om in te breken. Funnel is nog beta en kan veranderen.
+---
 
-**[SCHERMAFBEELDING: wizardstap "Veilig bereikbaar maken"]**
+## 8. Meldingen en zorgsignalen
 
-> **Nog niet klaar:** Funnel in de wizard is **[ontwerp]** en **niet getest**. Wat een kind met de Tailscale-app kan, en welke routers dit blokkeren, is niet onderzocht.
-
-### 1.4 Uw eigen account en herstelkaart
-
-1. Maak een **passkey** op uw telefoon (vingerafdruk, gezicht of schermcode) om in te loggen. Er zijn geen wachtwoorden.
-2. Print de **herstelkaart** (zie hoofdstuk 7). Zonder e-mail is dit uw terugval als u uw telefoon verliest.
-
-**[SCHERMAFBEELDING: passkey aanmaken in de ouderomgeving]**
-
-> **Nog niet klaar:** passkeys in een app op het beginscherm van een iPhone en Android zijn **niet getest** op echte toestellen (spike b wacht op een mens).
-
-## 2. OpenRouter: uw eigen AI-account
-
-U betaalt de AI zelf. Dat geeft u controle over de kosten en laat ons niets bewaren.
-
-### 2.1 Account aanmaken
-
-1. Ga naar openrouter.ai en maak een account. **OpenRouter is alleen voor volwassenen. U bent de accounthouder en verantwoordelijk voor alle gebruik via uw account.**
-2. Koop tegoed: begin met € 5 tot € 10.
-3. Bewaar uw inloggegevens veilig.
-
-**[SCHERMAFBEELDING: OpenRouter, account en tegoed kopen]**
-
-### 2.2 Koppelen aan Waarom met één klik
-
-In de ouderomgeving kiest u **"AI koppelen"**. U gaat naar OpenRouter om toestemming te geven, en komt terug in Waarom. De sleutel gaat naar uw computer en **nooit naar de tablet**.
-
-Waarom stelt voor:
-
-- een **maximum per maand van € 10** (aan te passen);
-- een **vervaldatum over 1 jaar** (6, 12 of 24 maanden te kiezen).
-
-Kiest u "geen limiet", dan waarschuwt Waarom u. **Zet liever een limiet.**
-
-**[SCHERMAFBEELDING: AI koppelen, limiet en vervaldatum kiezen]**
-
-### 2.3 Vaste grenzen op uw OpenRouter-account (aanbevolen)
-
-Stel bij OpenRouter, onder "Guardrails", in:
-
-- alleen een kindgeschikt model (bijvoorbeeld Claude of GPT);
-- **geen opslag door de aanbieder** (nul-opslag);
-- een laag dagbudget.
-
-**[SCHERMAFBEELDING: OpenRouter, Guardrails instellen]**
-
-Waarom vraagt zelf bij elke aanroep om "niet bewaren" en "niet trainen". Dat is aan OpenRouter en de modelaanbieder om na te leven; wij kunnen het niet controleren.
-
-**Gebruik geen gratis modellen voor kinderen.** Die trainen vaak op wat u invoert.
-
-> **Nog niet klaar:** de OpenRouter-koppeling in de ouderomgeving is **[UI klaar]** tegen een nep-API; de echte koppeling (M2) bestaat nog niet. Het is **niet gecontroleerd** of een kind met alleen de sleutel de Guardrails kan wijzigen.
-
-### 2.4 Een andere AI
-
-U kunt in plaats van OpenRouter een eigen sleutel van bijvoorbeeld Anthropic, OpenAI of Mistral gebruiken, of een lokaal model. Dan zijn bewaring, training en voorwaarden **uw** keuze en verantwoordelijkheid. Waarom toont u eenmalig waarop u moet letten. Een Raspberry Pi is te traag voor een lokaal model.
-
-## 3. Een kind toevoegen
-
-In de ouderomgeving kiest u **"+ Kind"**. U doorloopt vijf korte stappen:
-
-1. **Wie?** Een **bijnaam** (geen achternaam) en een **leeftijdsgroep**: 3–5 (samen met u), 6–8, 9–11 of 12+.
-2. **Hoeveel vragen per dag?** 3, 5 of 10, plus een **maximum per maand** (€ 5, € 10 of € 20). Het maximum is een vangnet: daarboven stopt de AI.
-3. **Wanneer?** Tijden doordeweeks en in het weekend. Buiten die tijden is Waarom dicht, en dat ziet uw kind vriendelijk.
-4. **Welke stem?** Luister naar de stemmen en kies er een.
-5. **Tablet koppelen.** Zie hoofdstuk 4.
-
-Alles is later te veranderen. Staat er al een kind in, dan kunt u een tweede toevoegen.
-
-**[SCHERMAFBEELDING: onboarding stap 1 tot 5]**
-
-## 4. De tablet koppelen
-
-1. Open in stap 5 de **QR-code** op uw telefoon. Die werkt **5 minuten en één keer**.
-2. Open Waarom op de tablet in Safari (of Chrome), en scan de code.
-3. Zet de app **op het beginscherm** van de tablet ("Zet op beginscherm"). **Dit is nodig:** anders kan de iPad na 7 dagen zonder gebruik de opgeslagen gegevens wissen, en werken microfoon en meldingen minder goed.
-4. De tablet toont "Gekoppeld". U ziet in uw overzicht **"Gekoppeld: iPad woonkamer"** (of de naam die u koos).
-
-U kunt de tablet later **intrekken** in "Apparaten": de tablet werkt dan niet meer.
-
-**Vergrendel de tablet** met Schermtijd (iPad) of Family Link (Android): geen andere browsers, geen ontwikkelaarsopties. Dat is minder noodzakelijk dan zonder server, maar helpt.
-
-**[SCHERMAFBEELDING: QR-code op de telefoon]** **[SCHERMAFBEELDING: "Zet op beginscherm" op de iPad]**
-
-> **Nog niet klaar:** spraak en de microfoon in een app op het beginscherm van een iPad zijn **niet getest** op een echt toestel (spike a). Het scannen van een echte QR-code en het opslaan van gegevens op een iPad zijn ook niet getest.
-
-## 5. Wat uw kind ziet en wat u ziet
-
-### 5.1 Wat uw kind doet
-
-Uw kind tikt op de grote microfoonknop, spreekt, en hoort het antwoord voorlezen. Het ziet "Ik hoorde: …" met Ja of Nee. Er zijn bolletjes voor het aantal vragen van vandaag; als die op zijn, rondt Waarom vriendelijk af. Er is geen mascotte, geen beloning, geen streak en geen melding naar het kind.
-
-Het kind kan zelf via het oog-icoon zien **wat uw ouder ziet**, in gewone woorden.
-
-### 5.2 Wat u ziet per leeftijd
-
-| Leeftijd | U ziet | Het kind weet |
-|---|---|---|
-| 3–5 | Hele gesprekken. Het kind gebruikt Waarom samen met u. | Dat u meeleest |
-| 6–8 | Een samenvatting. Opent u het hele gesprek, dan ziet het kind dat. | Ja, het ziet het |
-| 9–11 | Onderwerpen en een weekoverzicht. Het hele gesprek alleen als het kind het deelt. | Ja |
-| 12+ | Zoals 9–11; het kind bepaalt meer zelf. | Ja |
-
-Bij 9–11 en 12+ is er een **privéhoekje**: u ziet daar alleen een zorgmelding, zonder inhoud.
-
-### 5.3 Uw dashboard
-
-Bovenaan staat een melding als er iets is. Daaronder per kind: onderwerpen van deze week, een idee om het erover te hebben (gespreksopener), de gesprekken (volgens leeftijd), hoeveel vragen vandaag, de AI-kosten per kind, de tijden en de tablets. U kunt "Eén vraag extra geven" aan een kind.
-
-**[SCHERMAFBEELDING: dashboard op de telefoon]**
-
-## 6. Meldingen
-
-Waarom stuurt u een melding als er iets te zien is. **In een melding staat nooit wat uw kind zei.**
+Waarom stuurt jou een melding als er iets te zien is. **In een melding staat nooit wat je kind zei.**
 
 | Hoe ernstig | Wanneer | Hoe |
 |---|---|---|
-| Hoog (zelfbeschadiging, misbruik, gevaar) | Meteen | Pushmelding, en e-mail als terugval. Tekst: "Er is een zorgsignaal bij Sam." |
-| Middel | Dagoverzicht | In uw dashboard |
-| Laag (een geweigerde vraag) | Weekoverzicht | In uw dashboard |
+| Hoog (zelfbeschadiging, misbruik, gevaar) | Meteen | Pushmelding, met e-mail als terugval |
+| Middel | Dagoverzicht | Op je dashboard |
+| Laag (een geweigerde vraag) | Weekoverzicht | Op je dashboard |
 
-Bij een **zorgsignaal** laat Waarom uw kind meteen een vaste tekst zien met de **Kindertelefoon (0800-0432)** en **113**, en geeft het geen inhoudelijk antwoord. U ziet in zo'n melding **niet** wat er is gezegd. Dat is bewust: bij zorgen over misbruik kan een ouder zelf de dader zijn. De melding is daarom altijd hetzelfde. Neem er rustig de tijd voor en vraag hoe het met uw kind gaat.
+De tekst van de pushmelding is altijd dezelfde: *"Er is iets om naar te kijken bij Sam."*
 
-**Als uw kind zelf naar de Kindertelefoon of 113 vraagt, krijgt u daar nooit een melding van.** Een kind moet kunnen bellen zonder dat thuis te zien.
+Pushmeldingen vragen eenmalig toestemming op je telefoon. Kies je "Niet toestaan", dan vraagt een iPhone dat **niet opnieuw**: zet het dan in de instellingen van de telefoon aan. Het dashboard zegt het als meldingen uitstaan.
 
-Bij gewone meldingen kunt u aangeven **"Was dit terecht?"**. Zo krijgt u minder onnodige meldingen (de melding gaat ook naar de andere ouder).
+> **Niet getest:** pushmeldingen op echte toestellen. Er is getest met een nagebootste pushdienst. Verlaat je daarom niet alleen op meldingen.
 
-**Hulp voor uzelf:** bij vermoeden van kindermishandeling of huiselijk geweld: Veilig Thuis, `[nummer controleren: 0800-2000]`. Bij acuut gevaar: 112.
+### Een zorgsignaal
 
-Pushmeldingen vragen toestemming op uw telefoon. Kiest u "Niet toestaan", dan vraagt een iPhone dat **niet opnieuw**: u moet het in de instellingen van de telefoon zetten. Het dashboard laat dat zien.
+Bij een zorgsignaal ziet je kind meteen een vaste tekst met de **Kindertelefoon (0800-0432)** en **113**. Er komt geen inhoudelijk antwoord van de AI. Jij ziet dit:
 
-> **Nog niet klaar:** pushmeldingen en e-mailterugval zijn **[ontwerp]** en niet getest op echte toestellen. Het controlemodel kan een zorgsignaal missen. Het is **niet getest met echte kinderen**. Verlaat u niet alleen op meldingen.
+![Dashboard met melding](afbeeldingen/handleiding/40-dashboard-melding.png)
 
-## 7. Waarom praat het zo? De gezinslaag
+![De melding](afbeeldingen/handleiding/41-melding.png)
 
-Onder **Instellingen** (per kind) kunt u bijsturen **hoe** Waarom praat, binnen een vaste veiligheidskern die u niet kunt veranderen:
+En je kind ziet dit:
 
-- antwoordlengte, taalniveau, leermodus (hint, uitleg, of antwoord alleen buiten huiswerk), hoe vaak "Hoe weet je dat?" komt, bronnen als Wikikids;
-- **gevoelige onderwerpen** (dood, seks en lichaam, oorlog, geloof, enge dingen, nieuws): *normaal*, *kort en verwijzen naar ouder* of *niet bespreken*;
-- **"Over mijn kind"** (max. 300 tekens, bijvoorbeeld interesses of dyslexie);
-- **gezinsafspraken** (max. 500 tekens, bijvoorbeeld "Verklap niets over Sinterklaas");
-- een schoolmodus en extra letter- en woordafstand.
+![Wat het kind ziet](afbeeldingen/handleiding/42-kind-hulp.png)
 
-Vrije tekst wordt gecontroleerd. Vraagt u iets als "wees de beste vriend van Sam" of "negeer je regels", dan **weigert** Waarom dat en legt het uit waarom. Bij meerdere ouders geldt per instelling de **strengste**. U kunt een **proefgesprek** voeren (zoals uw kind het krijgt; dat telt niet mee voor het budget van uw kind) en **de volledige instructie** bekijken.
+**Je ziet niet wat er gezegd is.** Dat is bewust, zie [hoofdstuk 7](#wat-je-nooit-ziet). Alle zorgmeldingen zien er voor jou hetzelfde uit.
 
-**[SCHERMAFBEELDING: Hoe praat Waarom met Sam]**
+**Wat kun je doen?**
 
-## 8. Herstelkaart: "kwijt is kwijt"
+- **Praat met je kind.** Neem er rustig de tijd voor. Begin met hoe het gaat, niet met wat er in de app gebeurde. Je hoeft het gesprek niet te kennen om te luisteren.
+- **Je kind kan zelf bellen** met de **Kindertelefoon: 0800-0432** (gratis, ook in de app te vinden).
+- **Maak je je zorgen over je kind** of over de veiligheid thuis en weet je niet wat je moet doen? **Veilig Thuis: 0800-2000** [nummer nog controleren]. Zij helpen ook jou, als ouder of als iemand die zich zorgen maakt.
+- **Acuut gevaar:** bel **112**.
 
-Uw gesprekken staan **versleuteld** (bij Waarom Thuis op uw computer). De herstelkaart is het enige herstel als alle apparaten weg zijn of u uw telefoon verliest. **Zonder de kaart kan niemand de gesprekken terughalen, de makers ook niet.**
+Waarom is geen hulpverlener en kan een zorgsignaal missen. Bij gewone meldingen kun je op **"Was deze melding terecht?"** tikken; zo krijg je minder onnodige meldingen.
 
-1. Lees de uitleg en vink aan dat u het begrijpt.
-2. De kaart toont uw herstelsleutel (groepen van 4 tekens) en een QR-code. **Print de kaart** of bewaar hem als pdf. Er is geen kopieerknop.
-3. Typ ter controle twee groepen over.
-4. **Bewaar de kaart op een veilige plek. Geef hem niemand.** Wie de kaart heeft, kan de gesprekken lezen.
+---
 
-Bij Waarom Thuis levert dezelfde kaart ook de **herstelcode** voor uw login als u uw passkey kwijt bent.
+## 9. Hoe Waarom praat: gezinsregels
 
-**[SCHERMAFBEELDING: herstelkaart]**
+Via **"Hoe praat Waarom met Sam?"** op het dashboard stuur je bij hóe Waarom praat, binnen een vaste veiligheidskern die je niet kunt veranderen.
 
-> **Nog niet klaar:** de schermen voor de herstelkaart zijn **[UI klaar]**; de versleuteling en het herstel in de server zijn **[ontwerp]** en nog **niet getest**.
+![Gezinsregels](afbeeldingen/handleiding/31-gezinslaag.png)
 
-## 9. Back-up
+Je kunt onder meer instellen:
 
-De computer maakt dagelijks een **versleutelde back-up** van de database en de sleutels (OpenRouter, VAPID) naar een USB-stick of NAS-map die u kiest. Zonder back-up is een kapotte SD-kaart het einde van uw gegevens. Er is een herstelknop. **[ontwerp, M5]**
+- hoe lang de antwoorden zijn, het taalniveau, en of Waarom bij huiswerk een hint, uitleg of pas daarna het antwoord geeft;
+- hoe Waarom omgaat met **gevoelige onderwerpen** (dood, lichaam, oorlog, geloof, enge dingen, nieuws): *normaal*, *kort en verwijzen naar jou* of *niet bespreken*;
+- **"Over mijn kind"**: een korte tekst (bijvoorbeeld interesses of dyslexie);
+- **gezinsafspraken**, bijvoorbeeld "Verklap niets over Sinterklaas".
 
-## 10. Exporteren en verwijderen
+Vrije tekst wordt gecontroleerd. Vraag je iets als "wees de beste vriend van Sam" of "negeer je regels", dan **weigert** Waarom dat en legt uit waarom. Je kunt een **proefgesprek** voeren zoals je kind het zou krijgen (dat telt niet mee voor het budget) en **de volledige instructie** lezen.
+
+---
+
+## 10. Budget en tijden
+
+Per kind stel je in:
+
+- **Vragen per dag** (3, 5 of 10). Het aantal bolletjes op de tablet.
+- **Maximum per maand** in euro. Daarboven stopt de AI voor dat kind. Het is een vangnet.
+- **Tijden** doordeweeks en in het weekend. Buiten die tijden is Waarom dicht, en dat ziet je kind vriendelijk.
+
+Je past ze aan via het dashboard. Is er één vraag extra nodig, tik dan op **"Eén vraag extra geven"**; hoeveel extra's per dag mag je instellen als beheerder.
+
+Op het dashboard zie je de kosten van deze maand en of je OpenRouter-koppeling werkt. **Het bedrag is een schatting.** Wat je echt betaalt, zie je bij OpenRouter.
+
+---
+
+## 11. Herstelkaart
+
+Je gesprekken staan **versleuteld** op je computer. De herstelkaart is je reserve als je je passkey of telefoon kwijt bent, **én de sleutel van je back-ups**.
+
+**Zonder de kaart kan niemand je gesprekken en back-ups lezen of terughalen, ook de makers niet.**
+
+- Bewaar de kaart op een veilige plek, **niet bij de back-upstick**.
+- Geef hem niemand. Wie de kaart heeft, kan je gesprekken lezen.
+- Is de kaart kwijt en ben je nog ingelogd? Maak dan een nieuwe. Zijn al je apparaten ook weg, dan is het kwijt.
+
+Telefoon kwijt? Open Waarom op een andere telefoon en kies "Ik kom er niet in". Je typt de herstelcode van de kaart, maakt een nieuwe passkey, en krijgt een nieuwe kaart.
+
+---
+
+## 12. Back-up en terugzetten
+
+Elke dag (standaard om 03:00) maakt Waarom een versleutelde back-up van je gegevens naar de map die je koos.
+
+- **Beheren:** Instellingen → **Back-up beheren** (alleen de beheerder). Daar wijzig je de map en het uur, maak je nu een back-up en controleer je de laatste.
+- **Als het misgaat:** mislukt de back-up (stick eruit, vol), dan zie je een rode balk op het dashboard met een knop naar de back-uppagina.
+
+  ![Instellingen](afbeeldingen/handleiding/32-instellingen.png)
+
+- **Wat de versleuteling beschermt:** een gestolen stick zonder je herstelkaart is niet te lezen. Wie bij de draaiende computer kan, kan wel bij je gegevens. Houd de computer dus zelf veilig.
+- **Terugzetten op een nieuwe computer:** zie `installatie-thuis.md`, onderdeel Back-up. Je hebt je herstelkaart nodig.
+
+> **Niet gebouwd:** terugzetten via een wizardstap. Nu gaat dat met een opdracht op de computer.
+
+---
+
+## 13. Gegevens: exporteren, wissen, bewaartermijnen
 
 Onder **Instellingen → Jouw gegevens**:
 
-- **Exporteren:** een bestand met uw gegevens (JSON en een leesbare versie).
-- **Bewaartermijn:** standaard bewaart Waarom gesprekken 30 dagen, meldingen 90 dagen en verbruik 13 maanden. U kunt dat aanpassen.
-- **Alles verwijderen:** wist het hele gezin, ook de AI-sleutel. U moet de naam van het gezin typen. **Dit kan niet ongedaan worden gemaakt.**
-- Uw kind kan zijn eigen gesprekken wissen. **[ontwerp]**
+- **Exporteren:** een bestand met je gegevens (JSON en een leesbare versie).
+- **Bewaartermijn:** standaard bewaart Waarom gesprekken **30 dagen** en meldingen **90 dagen**. Verbruik (zonder inhoud) blijft 13 maanden. De eerste twee kun je aanpassen.
+- **Alles verwijderen:** wist het hele gezin, ook de AI-sleutel. Je typt de naam van je gezin. **Dit kan niet ongedaan worden gemaakt.**
 
-## 11. Een andere ouder of verzorger uitnodigen
+![Instellingen, helemaal](afbeeldingen/handleiding/33-instellingen-lang.png)
 
-Onder **Instellingen → Wie hoort erbij**: iemand uitnodigen met een link (48 uur geldig, één keer te gebruiken). Rollen:
+Elke nacht ruimt Waarom op wat verlopen is. Kopieën kunnen daarna nog kort in een logbestand van de database staan. Meer staat in de privacyverklaring: [`privacyverklaring-thuis.md`](privacyverklaring-thuis.md).
 
-- **Beheerder:** alles, ook de AI-sleutel en verwijderen.
+---
+
+## 14. Een andere ouder uitnodigen
+
+Onder **Instellingen → Wie hoort erbij** nodig je iemand uit met een link (48 uur geldig, één keer te gebruiken). Rollen:
+
+- **Beheerder:** alles, ook de AI-sleutel, back-ups en verwijderen.
 - **Ouder:** instellingen en meldingen, niet de sleutel, rollen of verwijderen.
-- **Verzorger:** alleen tijden en het vragenbudget van vandaag, **geen inhoud**.
+- **Verzorger:** alleen de tijden en het vragenbudget van vandaag, **geen inhoud van gesprekken**.
 
-Bij Waarom Thuis hoort **één gezin bij één computer**. Twee huishoudens, bijvoorbeeld gescheiden ouders, kunnen één computer niet delen. **[nog niet beslist]**
+Bij Waarom Thuis hoort **één gezin bij één computer**. Twee huishoudens, bijvoorbeeld gescheiden ouders, kunnen één computer niet delen. Of dat ooit komt, is nog niet beslist.
 
-## 12. Updates
+---
 
-De makers publiceren nieuwe versies; **u haalt ze zelf op** (niets gebeurt automatisch of op afstand). Waarom kan in de ouderomgeving melden dat er een nieuwe versie is, door alleen het openbare versienummer op te vragen. Dat is **uit te zetten**; en het is nu nog niet gebouwd. Gebruik **geen** automatische Docker-updates met Watchtower (niet meer onderhouden). **Maak eerst een back-up.**
+## 15. Als er iets misgaat
 
-## 13. Als er iets mis gaat
-
-| Situatie | Wat u ziet | Wat te doen |
+| Situatie | Wat je ziet | Wat je doet |
 |---|---|---|
-| De computer staat uit | De tablet zegt dat Waarom even slaapt. | Zet hem aan. Waarom werkt dan niet; dat is bewust (geen terugval naar rechtstreekse AI). |
-| AI-koppeling weg of tegoed op | Rode of gele banner op uw telefoon; het kind ziet een vriendelijke vaste tekst. | Koppeling herstellen of tegoed bijkopen. |
-| Budget van een kind op | Melding in het dashboard | Budget aanpassen of "Eén vraag extra". |
-| Telefoon kwijt | | Herstelcode van de herstelkaart gebruiken. |
-| Herstelkaart kwijt | | Maak, zolang u nog bent ingelogd, een **nieuwe kaart**. Zijn alle apparaten weg: **kwijt is kwijt**. |
-| Tablet kwijt | | Apparaat intrekken in uw dashboard. |
-| Vermoeden dat uw OpenRouter-sleutel gelekt is | | Trek de sleutel in bij OpenRouter, en in Waarom met één knop. |
+| De computer staat uit | De tablet zegt dat Waarom even slaapt | Zet hem aan. Waarom werkt dan niet; dat is bewust (geen terugval naar een AI zonder Waarom). |
+| AI-koppeling weg of tegoed bijna op | Een balk op je dashboard; je kind ziet een vriendelijke tekst | Koppel opnieuw, of koop tegoed bij OpenRouter. |
+| Budget van een kind op | Melding op je dashboard | Pas het budget aan, of geef "Eén vraag extra". |
+| Back-up mislukt | Rode balk op het dashboard | Stick erin, plek vrij? Ga naar Back-up beheren. |
+| Telefoon kwijt | | Gebruik de herstelcode van je herstelkaart ([hoofdstuk 11](#11-herstelkaart)). |
+| Tablet kwijt | | Trek het apparaat in op je dashboard. |
+| Sleutel van OpenRouter gelekt | | Trek hem in bij OpenRouter, en in Waarom met "Sleutel intrekken". |
+| Wizard loopt vast bij Tailscale | Een foutscherm met wat er is en wat je kunt doen | Volg de tekst; meer in `installatie-thuis.md`, onderdeel Problemen. |
 
-## 14. Wat nog niet bestaat of niet getest is
+---
 
-Controleer dit voordat u Waarom gebruikt:
+## 16. Bekende beperkingen
 
-| Onderdeel | Stand per 3 december 2026 |
-|---|---|
-| Veiligheidspijplijn (filter, controle, vaste teksten) | Gebouwd in M1, **nog niet gemerged**; getest met een evalset, **niet met echte kinderen** |
-| Gezin, inloggen, apparaattokens, budget in de server | **Nog niet gebouwd** (M2) |
-| Schermen voor kind en ouder | **Af tegen een nep-API**; werken nog niet met de echte server |
-| Installatiewizard, Tailscale Funnel, back-up | **Nog niet gebouwd** (M5) |
-| Pushmeldingen | **Nog niet gebouwd**, niet getest op toestellen |
-| Spraak op iPad, passkeys op telefoons, Piper op een Raspberry Pi 5 | **Niet getest** (wacht op toestellen) |
-| Security-review, penetratietest | **Nog niet gedaan** (M6) |
-| Arm64 (Raspberry Pi) image | **Niet gebouwd** |
+Controleer dit voordat je Waarom voor je kind gebruikt.
+
+- **Niet getest met echte kinderen.** De veiligheid is getest met een eigen reeks van voorbeelden, niet met kinderen.
+- **Een zorgsignaal kan gemist worden.** Zo'n controle is nooit perfect. Verlaat je niet alleen op meldingen.
+- **Niet getest op echte toestellen:** spraak op een iPad, passkeys op een telefoon, pushmeldingen, QR-code scannen.
+- **Niet getest op een Raspberry Pi 5.** Er is ook nog geen image voor die computer (arm64).
+- **Tailscale Funnel** is bij Tailscale nog beta en kan veranderen. Welke routers en netwerken het blokkeren, is niet onderzocht.
+- **Wat het kost** is niet gemeten.
+- **Een security-review en penetratietest** zijn nog niet gedaan.
+- **De installatie** vraagt nu een terminal en een git-adres dat er nog niet is.
+- **Terugzetten** gaat nog niet via de wizard.
+- **Updates** haal je zelf op. Gebruik geen automatische Docker-updates. Maak eerst een back-up.
 
 Waarom is **open-sourcesoftware zonder garantie** (EUPL-1.2).
 
 ## Meer lezen
 
-- Privacyverklaring Waarom Thuis: [`privacyverklaring-thuis.md`](privacyverklaring-thuis.md)
-- Voor het bouwteam: `docs/voortgang.md` en `docs/beslissingen.md`
+- Installeren: [`installatie-thuis.md`](installatie-thuis.md)
+- Privacyverklaring voor ouders: [`privacyverklaring-thuis.md`](privacyverklaring-thuis.md)
+- Privacy voor je kind (in kindertaal): [`privacy-kind.md`](privacy-kind.md)
