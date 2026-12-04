@@ -18,7 +18,7 @@ const spikePiper = join(import.meta.dirname, 'docs/spikes/d-piper/.cache');
 const PIPER = process.env['WAAROM_PIPER_MAP'] ?? (existsSync(join(spikePiper, 'piper', 'piper')) ? spikePiper : undefined);
 if (PIPER) process.env['WAAROM_PIPER_MAP'] = PIPER;
 // Derde server: de wizard (M5). De echte server serveert /wizard/ pas als dev-build dat in M5 toevoegt; tot dan
-// draait de wizard-UI tegen de nep-API via vite preview op de gebouwde bestanden (web/dist).
+// draait de wizard-UI tegen de nep-API via vite preview op de testbouw (web/dist-test, met de nep-API).
 process.env['WAAROM_E2E_WIZARD_POORT'] ??= String(60001 + Math.floor(Math.random() * 4000));
 const WIZARD_POORT = Number(process.env['WAAROM_E2E_WIZARD_POORT']);
 process.env['WAAROM_E2E_WIZARD_URL'] ??= `http://127.0.0.1:${WIZARD_POORT}`;
@@ -99,7 +99,7 @@ export default defineConfig({
       },
     },
     {
-      command: `npx vite preview --host 127.0.0.1 --port ${WIZARD_POORT} --strictPort`,
+      command: `npx vite preview --outDir dist-test --host 127.0.0.1 --port ${WIZARD_POORT} --strictPort`,
       cwd: 'web',
       url: `http://127.0.0.1:${WIZARD_POORT}/wizard/`,
       reuseExistingServer: false,
