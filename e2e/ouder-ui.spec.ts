@@ -50,7 +50,7 @@ test('onboarding: toestemming, AI koppelen, vijf stappen, tablet koppelen', asyn
   await expect(page.getByTestId('onb-3')).toBeVisible();
   await page.getByTestId('onb-verder').click();
   await expect(page.getByTestId('onb-4')).toBeVisible();
-  await page.getByTestId('stem-nathalie').click();
+  await page.getByTestId('stem-nl_BE-nathalie-medium').click();
   await page.getByTestId('onb-verder').click();
 
   await expect(page.getByTestId('onb-5')).toBeVisible();

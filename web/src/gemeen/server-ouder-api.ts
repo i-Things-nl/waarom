@@ -122,6 +122,14 @@ export function maakServerOuderApi(o: ServerOuderOpties = {}): OuderApi & OuderS
     // M5-wizard: de server-routes volgen (dev-build); tot dan geeft dit een nette fout
     herstelkaart: () => json<Herstelkaart>('GET', '/herstelkaart'),
     bevestigHerstelkaart: () => leeg('POST', '/herstelkaart/bevestig', {}),
+    async stemVoorbeeld(stem) {
+      const res = await vraag('POST', '/stem-voorbeeld', { stem });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as Json;
+        throw new Error(typeof data['fout'] === 'string' ? data['fout'] : 'De stem lukt nu niet.');
+      }
+      return res.blob();
+    },
     async koppelAi(opties) {
       // M5: vanuit de wizard komt OpenRouter terug op /wizard/, anders op /ouder/.
       const terug = typeof location !== 'undefined' && location.pathname.startsWith('/wizard') ? 'wizard' : 'ouder';

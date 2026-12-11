@@ -16,7 +16,7 @@ export const LEGE_CONCEPT: NieuwKind = {
   vragenPerDag: 5,
   maxPerMaandEuro: 5,
   tijden: { doordeweeks: ['15:00', '18:30'], weekend: ['09:00', '18:30'], leermodusAltijd: true },
-  stem: 'pim',
+  stem: 'nl_NL-pim-medium',
 };
 
 /** Toestemming vóór de koppeling (overdracht §8.7): versie van de privacyverklaring wordt vastgelegd. */
@@ -196,6 +196,86 @@ export interface OnbProps {
   kindToestemming?: string | null;
 }
 
+function Luidspreker(): JSX.Element {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M11 5 6 9H2v6h4l5 4V5z" fill="currentColor" />
+      <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+      <path d="M19 5a10 10 0 0 1 0 14" />
+    </svg>
+  );
+}
+
+function StemKiezen(p: OnbProps & { kop: JSX.Element }): JSX.Element {
+  const c = p.concept;
+  const [speelt, zetSpeelt] = useState<string | null>(null);
+  const [fout, zetFout] = useState<string | null>(null);
+  const [audio] = useState(() => ({ el: null as HTMLAudioElement | null, url: '' }));
+  const stop = () => {
+    audio.el?.pause();
+    if (audio.url) URL.revokeObjectURL(audio.url);
+    audio.el = null;
+    audio.url = '';
+  };
+  useEffect(() => stop, []);
+  const luister = async (stem: string) => {
+    p.zet({ ...c, stem });
+    // De waarden zijn de stemnamen van de server (STEMMEN in server/src/spraak/piper.ts).
+    if (!p.api.stemVoorbeeld) return;
+    stop();
+    zetFout(null);
+    zetSpeelt(stem);
+    try {
+      const blob = await p.api.stemVoorbeeld(stem);
+      audio.url = URL.createObjectURL(blob);
+      audio.el = new Audio(audio.url);
+      audio.el.onended = () => zetSpeelt(null);
+      await audio.el.play();
+    } catch (e) {
+      zetSpeelt(null);
+      zetFout(e instanceof Error && e.message ? e.message : 'De stem lukt nu niet.');
+    }
+  };
+  const kanLuisteren = Boolean(p.api.stemVoorbeeld);
+  return (
+    <div class="telefoon" data-testid="onb-4">
+      {p.kop}
+      <h1>Kies een stem</h1>
+      <p class="uitleg">Zo klinkt Waarom als het antwoord wordt voorgelezen. {kanLuisteren ? 'Tik op de luidspreker om te luisteren.' : 'Luister en kies.'}</p>
+      <Radios<string>
+        label="Stem"
+        testid="stem"
+        waarde={c.stem}
+        onKies={(w) => p.zet({ ...c, stem: w })}
+        opties={[
+          { waarde: 'nl_NL-pim-medium', titel: 'Stem 1', uitleg: 'Nederlands (Nederland)' },
+          { waarde: 'nl_BE-nathalie-medium', titel: 'Stem 2', uitleg: 'Nederlands (Vlaanderen)' },
+          { waarde: 'nl_NL-ronnie-medium', titel: 'Stem 3', uitleg: 'Nederlands (Nederland)' },
+          { waarde: 'nl_BE-rdh-medium', titel: 'Stem 4', uitleg: 'Nederlands (Vlaanderen)' },
+        ]}
+        {...(kanLuisteren
+          ? {
+              naast: (o) => (
+                <button type="button" class="luidspreker" aria-label={`Luister naar ${o.titel}`} aria-busy={speelt === o.waarde} data-testid={`luister-${o.waarde}`} onClick={() => void luister(o.waarde)}>
+                  <Luidspreker />
+                </button>
+              ),
+            }
+          : {})}
+      />
+      {fout && (
+        <p class="waarsch" role="alert" data-testid="stem-fout">
+          {fout}
+        </p>
+      )}
+      <p class="klein">Je hoort een voorbeeldzin: “Hallo, ik ben een computerprogramma. Ik lees het antwoord voor.”</p>
+      <div style={{ marginTop: 'auto' }}>
+        <button type="button" class="hoofdknop" data-testid="onb-verder" onClick={() => p.naar(5)}>Verder: tablet koppelen</button>
+      </div>
+    </div>
+  );
+}
+
 export function Onboarding(p: OnbProps): JSX.Element {
   const { concept: c, stap } = p;
   const vorige = stap > 1 ? () => p.naar(stap - 1) : undefined;
@@ -303,29 +383,7 @@ export function Onboarding(p: OnbProps): JSX.Element {
     );
   }
 
-  if (stap === 4) {
-    return (
-      <div class="telefoon" data-testid="onb-4">
-        {kop}
-        <h1>Kies een stem</h1>
-        <p class="uitleg">Zo klinkt Waarom als het antwoord wordt voorgelezen. Luister en kies.</p>
-        <Radios<string>
-          label="Stem"
-          testid="stem"
-          waarde={c.stem}
-          onKies={(w) => p.zet({ ...c, stem: w })}
-          opties={[
-            { waarde: 'pim', titel: 'Stem 1', uitleg: 'Nederlands (Nederland)' },
-            { waarde: 'nathalie', titel: 'Stem 2', uitleg: 'Nederlands (Vlaanderen)' },
-          ]}
-        />
-        <p class="klein">Luisteren is een voorbeeldzin: “Hallo, ik ben een computerprogramma. Ik lees het antwoord voor.” (De echte stemmen komen met de server.)</p>
-        <div style={{ marginTop: 'auto' }}>
-          <button type="button" class="hoofdknop" data-testid="onb-verder" onClick={() => p.naar(5)}>Verder: tablet koppelen</button>
-        </div>
-      </div>
-    );
-  }
+  if (stap === 4) return <StemKiezen {...p} kop={kop} />;
 
   return <TabletKoppelen {...p} kop={kop} />;
 }

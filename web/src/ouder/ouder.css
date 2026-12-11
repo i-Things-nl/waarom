@@ -39,6 +39,11 @@ h1 { margin: 0; font-size: 26px; font-weight: 700; line-height: 1.2; }
 .voortgang { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
 .voortgang span { height: 6px; border-radius: 3px; background: #dad7ce; } .voortgang span.vol { background: var(--o-accent); }
 .radios { display: flex; flex-direction: column; gap: 10px; }
+.radio-rij { display: flex; align-items: stretch; gap: 10px; }
+.radio-rij .radio { flex: 1; }
+.luidspreker { flex: none; width: 64px; border-radius: 14px; border: 1px solid var(--o-rand); background: #fff; color: var(--o-accent); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.luidspreker:hover { background: #f1f4fe; }
+.luidspreker[aria-busy='true'] { background: var(--o-accent); color: #fff; border-color: var(--o-accent); }
 .radio { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--o-rand); background: #fff; text-align: left; width: 100%; box-sizing: border-box; }
 .radio[aria-checked='true'] { border: 2px solid var(--o-accent); background: #f1f4fe; padding: 13px 15px; }
 .rond { width: 22px; height: 22px; border-radius: 50%; box-sizing: border-box; border: 2px solid #9a988f; flex-shrink: 0; }

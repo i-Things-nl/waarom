@@ -167,6 +167,18 @@ describe('M4 onboarding', () => {
   });
 });
 
+describe('M4 stemmen: server en ouder-app gebruiken dezelfde namen', () => {
+  it('elke stem in de onboarding (en de standaard) is een stem van de server, en de server heeft er minstens vier', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { STEMMEN } = await import('../src/spraak/piper.js');
+    const bron = readFileSync(new URL('../../web/src/ouder/onboarding.tsx', import.meta.url), 'utf8');
+    const inApp = [...bron.matchAll(/waarde: '(nl_[A-Z]{2}-[a-z_]+-[a-z_]+)'/g)].map((m) => m[1]);
+    expect(new Set(inApp)).toEqual(new Set(STEMMEN));
+    expect(STEMMEN.length).toBeGreaterThanOrEqual(4);
+    expect(STEMMEN as readonly string[]).toContain(/stem: '([^']+)'/.exec(bron)?.[1]);
+  });
+});
+
 describe('M4 toestemming: server en ouder-app kennen dezelfde versie', () => {
   it('de versie in docs/privacyverklaring-thuis.md (en die in de kindtekst) staat in TOESTEMMING_VERSIES', async () => {
     const { readFileSync } = await import('node:fs');

@@ -65,18 +65,30 @@ export function Radios<T extends string | number>(p: {
   opties: RadioOptie<T>[];
   onKies: (w: T) => void;
   testid: string;
+  /** Een eigen knop naast elke kaart (bijvoorbeeld een luidspreker); niet ín de radioknop. */
+  naast?: (o: RadioOptie<T>) => JSX.Element;
 }): JSX.Element {
   return (
     <div class="radios" role="radiogroup" aria-label={p.label} data-testid={p.testid}>
-      {p.opties.map((o) => (
-        <button key={String(o.waarde)} type="button" class="radio" role="radio" aria-checked={o.waarde === p.waarde} data-testid={`${p.testid}-${String(o.waarde)}`} onClick={() => p.onKies(o.waarde)}>
-          <span class="rond" />
-          <span class="t">
-            <b>{o.titel}</b>
-            {o.uitleg && <span>{o.uitleg}</span>}
-          </span>
-        </button>
-      ))}
+      {p.opties.map((o) => {
+        const kaart = (
+          <button key={String(o.waarde)} type="button" class="radio" role="radio" aria-checked={o.waarde === p.waarde} data-testid={`${p.testid}-${String(o.waarde)}`} onClick={() => p.onKies(o.waarde)}>
+            <span class="rond" />
+            <span class="t">
+              <b>{o.titel}</b>
+              {o.uitleg && <span>{o.uitleg}</span>}
+            </span>
+          </button>
+        );
+        return p.naast ? (
+          <div class="radio-rij" key={String(o.waarde)}>
+            {kaart}
+            {p.naast(o)}
+          </div>
+        ) : (
+          kaart
+        );
+      })}
     </div>
   );
 }

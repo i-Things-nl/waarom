@@ -16,7 +16,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Logger } from '../logger.js';
 
-export const STEMMEN = ['nl_NL-pim-medium', 'nl_BE-nathalie-medium'] as const;
+export const STEMMEN = ['nl_NL-pim-medium', 'nl_BE-nathalie-medium', 'nl_NL-ronnie-medium', 'nl_BE-rdh-medium'] as const;
 export type Stem = (typeof STEMMEN)[number];
 
 export const LENGTE_NORMAAL = 1.0;

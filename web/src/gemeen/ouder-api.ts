@@ -225,6 +225,8 @@ export interface OuderApi {
   /** voorlopig: toestemming vastleggen met de versie van de privacyverklaring */
   geefToestemming(versie: string): Promise<void>;
   koppelAi(opties: { limietEuro: number | null; vervalMaanden: number }): Promise<Gezin['ai']>;
+  /** Onboarding stap 4: de voorbeeldzin in deze stem (audio). Ontbreekt in de nep (geen echte stemmen). */
+  stemVoorbeeld?(stem: string): Promise<Blob>;
   trekAiSleutelIn(): Promise<void>;
   /** Partner: de ouder heeft de beveiligingsberichten gezien ("Ja, dat was ik"; ook na het intrekken van de sleutel). */
   beveiligingGezien(): Promise<void>;
