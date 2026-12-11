@@ -1,5 +1,17 @@
 # Waarom
 
+> [!WARNING]
+> **Waarom is nog lang niet af en nog niet getest.**
+>
+> We zitten in de allereerste stappen. De code verandert nog flink, er zitten fouten in en er is nog
+> niet getest met gezinnen of kinderen. Gebruik Waarom nog niet als echte, veilige oplossing voor je
+> kind. Aan deze code en aan de demo op [waarom.i-things.ai](https://waarom.i-things.ai) kun je
+> geen rechten ontlenen.
+
+> [!TIP]
+> **Ontwikkelaars: doe mee.** Wil je helpen om Waarom sneller van de grond te krijgen? Je bent van
+> harte welkom. Lees [`BIJDRAGEN.md`](BIJDRAGEN.md) en open een issue of een pull request.
+
 Een open-source server met een webapp waarmee kinderen gesproken vragen stellen aan AI, via het
 **eigen AI-account van de ouder**. Alle veiligheid zit in de server. Eén Docker-image, twee modi:
 **Thuis** (de ouder draait het zelf) en **Partner** (een bibliotheek of gemeente draait het voor
