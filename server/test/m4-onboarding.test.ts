@@ -90,6 +90,19 @@ describe('M4 onboarding', () => {
     expect(env.g.wijzigingen.lijst().map((w) => w.wat)).toContain('AI gekoppeld (OpenRouter)');
   });
 
+  it('terugkeer zoals OpenRouter hem echt doet (alleen ?code=, geen state): nieuwste poging van déze ouder', async () => {
+    const or = nepOpenRouter();
+    const env = m4Omgeving({ zonderAi: true, openRouterFetch: or.f });
+    await koppel(env);
+    const { url } = await koppel(env);
+    // Een andere beheerder heeft geen open poging: niets te voltooien.
+    expect((await env.ouder('beheerder', 'Bea').vraag('POST', '/ai/voltooi', { code: 'abc' })).status).toBe(409);
+    const r = await env.anna.vraag('POST', '/ai/voltooi', { code: 'de-code' });
+    expect(r.status).toBe(200);
+    expect(r.json).toMatchObject({ status: 'actief' });
+    expect(createHash('sha256').update(String(or.verzoeken[0]!.body['code_verifier'])).digest('base64url')).toBe(url.searchParams.get('code_challenge'));
+  });
+
   it('OpenRouter weigert → 503, niets gekoppeld', async () => {
     const env = m4Omgeving({ openRouterFetch: nepOpenRouter(400).f });
     const { state } = await koppel(env);

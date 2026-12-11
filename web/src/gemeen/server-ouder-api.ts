@@ -256,7 +256,7 @@ export function maakServerOuderApi(o: ServerOuderOpties = {}): OuderApi & OuderS
 }
 
 /**
- * Terugkeer van OpenRouter na "AI koppelen" (vóór de app rendert): ?code=…&state=… → server.
+ * Terugkeer van OpenRouter na "AI koppelen" (vóór de app rendert): ?code=… (soms &state=…) → server.
  * Haalt de query altijd uit de adresbalk. Geeft `true` als koppelen mislukte (afgebroken,
  * verlopen of geweigerd), voor OuderApp.koppelFout.
  */
@@ -266,9 +266,10 @@ export async function verwerkAiTerugkeer(f: typeof fetch = (...a) => fetch(...a)
   history.replaceState(null, '', location.pathname + location.hash);
   const code = q.get('code');
   const state = q.get('state');
-  if (!code || !state) return true;
+  // OpenRouter geeft alleen ?code= terug; de server zoekt de poging dan zelf (state is optioneel).
+  if (!code) return true;
   try {
-    const res = await f('/api/ouder/ai/voltooi', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, state }) });
+    const res = await f('/api/ouder/ai/voltooi', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(state ? { code, state } : { code }) });
     return !res.ok;
   } catch {
     return true;

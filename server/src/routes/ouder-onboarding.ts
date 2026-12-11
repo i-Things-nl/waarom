@@ -95,11 +95,15 @@ export function onboardingRoutes(app: Hono<{ Variables: AuthVariabelen }>, h: Ou
     const body = await leesJson(c);
     const code = body?.['code'];
     const state = body?.['state'];
-    if (typeof code !== 'string' || typeof state !== 'string' || code.length > 2000) return h.fout(c, 400, 'Ongeldige terugkeer van OpenRouter.');
-    const p = pogingen.get(state);
+    if (typeof code !== 'string' || code.length > 2000 || !(state === undefined || state === null || typeof state === 'string')) return h.fout(c, 400, 'Ongeldige terugkeer van OpenRouter.');
+    // OpenRouter stuurt alleen ?code= terug (geen state). Zonder state: de nieuwste open poging van déze
+    // ouder. Veilig door PKCE: de code wisselt alleen met de verifier van die poging.
+    const ouderId = c.get('ouder').ouderId;
+    const sleutelPoging = typeof state === 'string' ? state : [...pogingen].reverse().find(([, q]) => q.ouderId === ouderId && q.verlooptOp > h.nu().getTime())?.[0];
+    const p = sleutelPoging === undefined ? undefined : pogingen.get(sleutelPoging);
     // Eenmalig: ook bij een fout is deze poging op.
-    pogingen.delete(state);
-    if (!p || p.verlooptOp <= h.nu().getTime() || p.ouderId !== c.get('ouder').ouderId) return h.fout(c, 409, 'Deze koppelpoging is verlopen. Begin opnieuw.');
+    if (sleutelPoging !== undefined) pogingen.delete(sleutelPoging);
+    if (!p || p.verlooptOp <= h.nu().getTime() || p.ouderId !== ouderId) return h.fout(c, 409, 'Deze koppelpoging is verlopen. Begin opnieuw.');
     let sleutel: string;
     try {
       sleutel = await wisselCode(doeFetch, code, p.verifier);
