@@ -288,7 +288,7 @@ export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts
   if (webMap !== undefined && existsSync(webMap)) {
     const statisch = serveStatic({ root: webMap });
     if (thuis) {
-      app.get('/wizard', (c) => c.redirect('/wizard/', 301));
+      app.get('/wizard', (c) => c.redirect(`/wizard/${new URL(c.req.url).search}`, 301));
       app.use('/wizard/*', async (c, next) => {
         if (leesInstallatie(thuis.dataMap).klaar && c.req.query('alleenbackup') !== '1' && !c.req.path.startsWith('/wizard/assets/')) return c.redirect('/ouder/', 302);
         await next();
@@ -296,7 +296,8 @@ export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts
       app.get('/wizard/*', statisch);
     }
     for (const naam of apps) {
-      app.get(`/${naam}`, (c) => c.redirect(`/${naam}/`, 301));
+      // De query blijft: OpenRouter stuurt na "AI koppelen" terug naar /ouder?code=… (zonder slash).
+      app.get(`/${naam}`, (c) => c.redirect(`/${naam}/${new URL(c.req.url).search}`, 301));
       app.get(`/${naam}/*`, statisch);
     }
     app.get('/assets/*', statisch);

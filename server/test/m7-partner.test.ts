@@ -2,6 +2,9 @@
  * M7 (Partner) punt 1, 2 en 6: gezinsscheiding over HTTP, magic link en het beheer.
  * Alles met een nep-mailer; geen echte SMTP.
  */
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { maakApp } from '../src/app.js';
 import { kiesModel, maakProductieAi, STANDAARD_ANTWOORDMODEL, STANDAARD_CONTROLEMODEL, versleutelAiSleutel } from '../src/ai/koppeling.js';
@@ -383,6 +386,16 @@ describe('M7 punt 6: beheerscherm', () => {
     expect((await p.vraag('GET', '/api/partner/info')).json).not.toHaveProperty('demo');
     const app2 = maakApp({ config: { modus: 'partner', webMap: undefined, origin: ORIGIN, beheerEmails: [BEHEER], demo: true, bronUrl: 'https://code.voorbeeld.nl/waarom' }, logger: maakLogger('fout', () => {}), opslag: p.opslag, nu: () => p.klok.nu, prompts, serversleutel: Buffer.alloc(32, 7), ai: () => undefined });
     expect(await (await app2.request('/api/partner/info')).json()).toMatchObject({ demo: true, bron: 'https://code.voorbeeld.nl/waarom' });
+  });
+
+  it('terugkeer van OpenRouter op /ouder?code=… (zonder slash): de doorverwijzing houdt de query', async () => {
+    const p = partner();
+    const map = mkdtempSync(join(tmpdir(), 'waarom-web-'));
+    const app2 = maakApp({ config: { modus: 'partner', webMap: map, origin: ORIGIN, beheerEmails: [BEHEER] }, logger: maakLogger('fout', () => {}), opslag: p.opslag, nu: () => p.klok.nu, prompts, serversleutel: Buffer.alloc(32, 7), ai: () => undefined });
+    const r = await app2.request('/ouder?code=abc-123');
+    expect(r.status).toBe(301);
+    expect(r.headers.get('location')).toBe('/ouder/?code=abc-123');
+    expect((await app2.request('/ouder')).headers.get('location')).toBe('/ouder/');
   });
 
   it('maskeer en gezinCode', () => {
