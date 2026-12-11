@@ -111,7 +111,10 @@ pre.instructie { white-space: pre-wrap; background: #f6f5f1; border: 1px solid v
 
 /* herstelkaart */
 .herstelkaart { border: 2px dashed #8d8a7e; border-radius: 14px; padding: 18px; background: #fff; display: flex; flex-direction: column; gap: 12px; }
-.herstelkaart .sleutel { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 16px; font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; font-size: 20px; font-weight: 700; letter-spacing: 0.06em; }
+.herstelkaart .sleutel { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 16px; font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; font-size: 20px; font-weight: 700; letter-spacing: 0.06em; counter-reset: groep; }
+/* nummer voor elke groep (1-8), zodat "groep 3" en "groep 6" bij de controle te vinden zijn; via CSS, dus niet in de tekst */
+.herstelkaart .sleutel span { counter-increment: groep; }
+.herstelkaart .sleutel span::before { content: counter(groep); display: inline-block; min-width: 1.4em; margin-right: 6px; font-size: 12px; font-weight: 600; letter-spacing: 0; color: #8d8a7e; vertical-align: 3px; }
 @media print {
   body * { visibility: hidden; }
   .herstelkaart, .herstelkaart * { visibility: visible; }

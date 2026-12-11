@@ -204,7 +204,7 @@ export function Herstelkaart(p: { code: string; gezinsnaam: string; onKlaar: () 
   return (
     <div class="telefoon" data-testid="herstelkaart-controle">
       <h1>Controleer je kaart</h1>
-      <p class="uitleg">Typ groep 3 en groep 6 van je kaart over. Zo weten we dat je hem goed hebt bewaard.</p>
+      <p class="uitleg">Typ de 4 tekens van groep 3 en groep 6 van je kaart over. Het kleine nummer op de kaart staat voor de groep. Zo weten we dat je hem goed hebt bewaard.</p>
       <div class="veld">
         <label for="groep3">Groep 3</label>
         <input id="groep3" type="text" maxLength={4} autoComplete="off" autoCapitalize="characters" value={g3} data-testid="groep-3" onInput={(e) => { zetG3(e.currentTarget.value); zetMis(false); }} />

@@ -75,7 +75,7 @@ export function HerstelKaart(p: { sleutel: SleutelApi; gezinsnaam: string; nieuw
       </div>
       <section class="kaart noprint">
         <b>Controleer je kaart</b>
-        <span class="klein">Typ groep 3 en groep 6.</span>
+        <span class="klein">Typ de 4 tekens van groep 3 en groep 6 over. Het kleine nummer op de kaart staat voor de groep.</span>
         <div class="veld"><label for="g3">Groep 3</label><input id="g3" type="text" autoComplete="off" autoCapitalize="characters" maxLength={5} data-testid="groep3" value={g3} onInput={(e) => { zetG3(e.currentTarget.value); zetFout(null); }} /></div>
         <div class="veld"><label for="g6">Groep 6</label><input id="g6" type="text" autoComplete="off" autoCapitalize="characters" maxLength={5} data-testid="groep6" value={g6} onInput={(e) => { zetG6(e.currentTarget.value); zetFout(null); }} /></div>
         {fout && <div class="fout" role="alert" data-testid="herstel-fout">{fout}</div>}

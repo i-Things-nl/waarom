@@ -110,7 +110,7 @@ Dit is de belangrijkste stap. Lees de uitleg, vink aan dat je het begrijpt, en j
 
 *De sleutel op deze afbeelding hoort bij een wegwerp-installatie en geldt nergens.*
 
-Druk de kaart af of bewaar hem als pdf. Typ ter controle groep 3 en groep 6 over. Meer over wat de kaart doet, staat in [hoofdstuk 11](#11-herstelkaart).
+Druk de kaart af of bewaar hem als pdf. Typ ter controle de 4 tekens van groep 3 en groep 6 over; het kleine nummer voor elke groep op de kaart laat zien welke dat zijn. Meer over wat de kaart doet, staat in [hoofdstuk 11](#11-herstelkaart).
 
 ### Stap 4: toestemming en AI koppelen
 
