@@ -322,7 +322,7 @@ test('meta mislukt: het antwoord blijft staan zonder leervraag; afronden geeft e
 
 test('niet gekoppeld: scherm voor het kind; #koppel=<code> koppelt en wist de hash', async ({ page }) => {
   await page.goto('/kind/?intro=over&ongekoppeld=1&zin=60');
-  await expect(page.getByTestId('koppel-tekst')).toHaveText('Deze tablet is nog niet gekoppeld. Vraag een grote mens.');
+  await expect(page.getByTestId('koppel-tekst')).toHaveText('Dit apparaat is nog niet gekoppeld. Vraag een grote mens.');
   await expect(page.getByTestId('mic-knop')).toHaveCount(0); // geen dode microfoonknop
   await page.goto('/kind/?intro=over&ongekoppeld=1&zin=60#koppel=storing');
   await page.reload(); // alleen de hash verschilt: zonder herladen start de app niet opnieuw

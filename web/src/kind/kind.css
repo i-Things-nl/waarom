@@ -191,3 +191,158 @@ button:focus-visible { outline: 4px solid var(--w-text); outline-offset: 3px; }
 /* Vast-scherm laat de bovenbalk (Ouders, Wereld) bereikbaar */
 .scherm.vastscherm { top: 170px; padding-top: 0; pointer-events: none; }
 .scherm.vastscherm > * { pointer-events: auto; }
+
+/* Telefoon (staand, smaller dan 700 px). De iPad-maten hierboven blijven onaangetast. Op een telefoon is
+   een tikdoel minstens 64 px (ruim boven de 44-48 px van WCAG/Apple/Google); 112 px past daar niet. Niets
+   mag zijwaarts scrollen; wat niet past, scrolt omlaag. */
+@media (max-width: 699px) {
+  .bs { --k-mic: 168px; --k-mic-ring: 216px; --k-antwoord-tekst: 21px; --k-knop-schaduw: 10px; overflow-x: hidden; }
+  .scherm { overflow-x: hidden; }
+
+  /* Bovenbalk: merk links, bollen en tegels rechts, alles kleiner */
+  .balk { padding: 14px 14px 0; gap: 10px; flex-wrap: wrap; }
+  .pil { gap: 8px; padding: 8px 14px 8px 10px; }
+  .pil .merk { font-size: 17px; }
+  .pil svg { width: 22px; height: 22px; }
+  .label { font-size: 13px; padding: 2px 8px; }
+  .bol-blok { gap: 6px; padding-top: 4px; }
+  .bol-rij { gap: 6px; }
+  .bol { width: 16px; height: 16px; border-width: 3px; }
+  .bol-tekst { font-size: 14px; }
+  .tegels { gap: 8px; }
+  .tegel { width: 64px; height: 64px; border-radius: 18px; font-size: 12px; gap: 2px; }
+  .tegel svg { width: 26px; height: 26px; }
+
+  /* Microfoon */
+  .mic-blok { top: 150px; gap: 18px; padding: 0 16px; }
+  .mic svg { width: 64px; height: 64px; }
+  .mic-ring2 { border-width: 6px; }
+  .mic-titel { font-size: 26px; }
+  .mic-sub, .mic-vraag { font-size: 18px; }
+  .mic-vraag { padding: 12px 18px; border-radius: 18px; }
+  .balkjes { height: 70px; gap: 8px; } .balkje { width: 12px; }
+  .stippen { width: 80px; height: 80px; } .stip { width: 16px; height: 16px; }
+  .wisselaar { left: 14px; bottom: 14px; gap: 8px; padding: 8px; }
+  .wissel { width: 64px; height: 64px; }
+  .wissel i { width: 26px; height: 26px; }
+
+  /* Algemeen */
+  .knop { font-size: 17px; border-radius: 20px; }
+  .knop svg { width: 26px; height: 26px; }
+  .kaart { border-radius: 24px; }
+  .terug { width: 64px; height: 64px; border-radius: 18px; }
+  .terug svg { width: 28px; height: 28px; }
+  .kop { font-size: 28px; }
+
+  /* Ik hoorde */
+  .hoorde { top: 130px; gap: 20px; padding-bottom: 24px; }
+  .rustig { font-size: 18px; max-width: calc(100% - 32px); }
+  .voorlees-fout { font-size: 17px; padding: 12px 18px; max-width: calc(100% - 32px); }
+  .hoorde .kaart { width: calc(100% - 32px); padding: 22px 20px; gap: 8px; }
+  .hoorde .klein { font-size: 17px; }
+  .hoorde .groot { font-size: 28px; }
+  .twee { flex-direction: column; gap: 12px; width: calc(100% - 32px); }
+  .twee .knop { width: 100%; height: 72px; font-size: 22px; border-radius: 22px; }
+
+  /* Antwoord */
+  .antwoord { top: 130px; bottom: auto; gap: 14px; padding-bottom: 24px; }
+  .antwoord .kaart { width: calc(100% - 32px); padding: 18px 18px; gap: 12px; }
+  .antwoord .kop-rij { flex-wrap: wrap; gap: 8px; }
+  .antwoord .jijvroeg { font-size: 16px; }
+  .spraakpil { font-size: 15px; padding: 4px 10px; }
+  .leervraag { font-size: 18px; padding: 12px 16px; border-radius: 18px; }
+  .rij { gap: 10px; max-width: calc(100% - 32px); width: calc(100% - 32px); margin-top: 0; }
+  .rij .knop, .rij .knop.breed { width: calc(50% - 5px); height: 72px; }
+  .hwjd { grid-template-columns: 1fr; gap: 10px; }
+  .hwjd > div { padding: 14px; border-radius: 18px; }
+  .hwjd b { font-size: 18px; } .hwjd span { font-size: 16px; }
+  .voet { font-size: 15px; }
+
+  /* Samen (3-5) */
+  .samen { padding: 14px 14px 20px; gap: 14px; overflow-y: auto; }
+  .samen .pil { padding: 8px 14px 8px 10px; }
+  .samen .kaart { flex-direction: column; gap: 14px; padding: 18px; border-radius: 26px; }
+  .samen .plaatje { width: 100%; height: 160px; border-radius: 22px; }
+  .samen .antw .vr { font-size: 16px; }
+  .samen .antw p { font-size: 24px; }
+  .tip { padding: 14px 16px; gap: 12px; } .tip b { font-size: 15px; } .tip span { font-size: 15px; }
+  .samen .onder { gap: 10px; flex-wrap: wrap; }
+  .samen .knop { height: 88px; border-radius: 24px; font-size: 16px; flex: 1 1 40%; }
+  .samen .bol { width: 22px; height: 22px; }
+
+  /* Werelden, kleuren en ouders */
+  .vol { position: absolute; inset: 0; padding: 16px; gap: 14px; }
+  .kop-rij2 { gap: 12px; }
+  .kop-rij2 p { font-size: 16px; }
+  .wraster { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .wkaart { height: 150px; padding: 8px; gap: 6px; border-radius: 20px; }
+  .wvoorbeeld { height: 96px; border-radius: 14px; }
+  .wnaam { font-size: 18px; padding: 0 4px; }
+  .vink { width: 30px; height: 30px; }
+  .vink svg { width: 18px; height: 18px; }
+  .onderrij { flex-wrap: wrap; gap: 10px; margin-top: 8px; }
+  .onderrij .knop { height: 64px; padding: 0 20px; font-size: 18px; flex: 1 1 auto; }
+  .kleuren-wrap { flex-direction: column; gap: 18px; }
+  .voorbeeld { width: 100%; height: 220px; border-radius: 22px; gap: 12px; }
+  .voorbeeld .rondje { width: 90px; height: 90px; box-shadow: 0 0 0 12px var(--w-glow); }
+  .fixmelding { font-size: 15px; padding: 10px 14px; }
+  .krij h2 { font-size: 19px; }
+  .vlakken { gap: 12px; }
+  .vlak { width: 64px; height: 64px; margin: 0; }
+  .vlak i { width: 56px; height: 56px; border-radius: 16px; border-width: 3px; }
+  .oraster { grid-template-columns: 1fr; gap: 12px; }
+  .oraster .kaart, .obrede { padding: 18px 18px; border-radius: 22px; gap: 10px; }
+  .oraster b, .oraster .t { font-size: 21px; }
+  .oraster p { font-size: 17px; }
+  .oscroll { gap: 12px; }
+  .obrede { flex-direction: column; align-items: stretch; gap: 12px; }
+  .obrede > p { font-size: 17px; }
+  .kt { padding: 10px 14px; border-radius: 16px; }
+  .kt .a { font-size: 15px; } .kt .n { font-size: 18px; } .kt .c { font-size: 14px; }
+  .chip { font-size: 16px; padding: 10px 14px; }
+  .wis-melding { font-size: 17px; }
+  .wis-kaart, .vastkaart { width: calc(100% - 32px); padding: 22px 20px; gap: 14px; }
+  .wis-kaart p { font-size: 20px; }
+  .klein-uitleg { font-size: 14px; }
+
+  /* Klaar, vast en crisis */
+  .midden { padding: 24px 16px; gap: 18px; overflow-y: auto; }
+  .midden h1 { font-size: 32px; }
+  .labels { font-size: 16px; gap: 8px; }
+  .labels span.lab { padding: 6px 14px; }
+  .opdracht { width: calc(100% - 0px); padding: 18px; gap: 14px; border-radius: 24px; }
+  .opdracht .ico { width: 72px; height: 72px; border-radius: 20px; }
+  .opdracht .ico svg { width: 40px; height: 40px; }
+  .opdracht .a { font-size: 15px; } .opdracht .b { font-size: 20px; }
+  .afsluit { font-size: 16px; gap: 10px; width: 100%; }
+  .afsluit .knop { height: 72px; padding: 0 24px; font-size: 22px; border-radius: 22px; width: 100%; }
+  .vastkaart p { font-size: 22px; }
+  .crisis p { font-size: 19px; }
+  .crisis .nummer { font-size: 28px; }
+  .scherm.vastscherm { top: 130px; }
+
+  /* Intro */
+  .intro { flex-direction: column; gap: 20px; padding: 28px 18px; overflow-y: auto; align-items: stretch; }
+  .intro .sym { width: 160px; height: 160px; align-self: center; }
+  .intro .sym span.h2 { inset: 20px; }
+  .intro .sym span.k { width: 90px; height: 90px; }
+  .intro .sym span.k svg { width: 44px; height: 44px; }
+  .intro .tekstkant { gap: 14px; }
+  .intro h1 { font-size: 32px; }
+  .intro .regel { font-size: 17px; padding: 12px 14px; border-radius: 18px; gap: 12px; }
+  .intro .knoppen { flex-direction: column; gap: 10px; }
+  .intro .knoppen button { height: 72px; font-size: 20px; padding: 0 20px; border-radius: 22px; justify-content: center; }
+
+  .laden { font-size: 24px; }
+
+  /* Knoppen met een vaste iPad-maat in de opmaak zelf (style=…): hier kleiner, minstens 64 px. */
+  .bs .knop[style*="height"] { height: auto !important; min-height: 64px; padding: 12px 18px !important; font-size: 18px !important; }
+  .bs [data-testid="crisis-terug"] { width: 64px !important; padding: 0 !important; }
+  .rij .knop[style*="width"] { width: calc(50% - 5px) !important; }
+  .kop-rij2 { flex-wrap: wrap; }
+  .kop-rij2 > .kop, .kop-rij2 > div { flex: 1 1 calc(100% - 80px) !important; min-width: 0; }
+  .kop-rij2 > .knop { flex: 1 1 auto; }
+  .bs [data-testid="intro-snap"] { font-size: 20px !important; padding: 0 20px !important; }
+  .antwoord span[style*="font-size: 32px"] { font-size: 22px !important; }
+  .crisis p[style*="font-size: 40px"] { font-size: 26px !important; }
+}

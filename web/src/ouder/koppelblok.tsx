@@ -1,7 +1,7 @@
 import type { JSX } from 'preact';
 import { useContext, useEffect, useState } from 'preact/hooks';
 import type { OuderApi } from '../gemeen/ouder-api.ts';
-import { QrPlaceholder } from './onderdelen.tsx';
+import { Qr } from './onderdelen.tsx';
 import { PartnerSleutel } from './privacy.tsx';
 
 /**
@@ -68,11 +68,12 @@ export function KoppelBlok(p: { api: OuderApi; kindId: string; naam: string; onG
   const mm = `${Math.floor(rest / 60)}:${String(rest % 60).padStart(2, '0')}`;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }} data-testid="koppelblok">
-      <p class="uitleg">Open Waarom op de tablet en scan deze code. Hij werkt 5 minuten en maar één keer.</p>
+      <p class="uitleg">Scan deze code met de camera van de tablet of telefoon van je kind. Of stuur de link naar dat toestel. De code werkt 5 minuten en maar één keer.</p>
       {code && !apparaat && !verlopen && (
         <>
-          <QrPlaceholder code={code.code} />
+          <Qr code={code.code} />
           <span class="code" data-testid="koppelcode">{code.code}</span>
+          {code.code.startsWith('http') && <DeelLink link={code.code} />}
           {/* Resterende tijd staat alleen op het ouderscherm; het kind ziet nooit een afteller. */}
           <span class="klein" style={{ textAlign: 'center' }} data-testid="resttijd">Nog {mm}</span>
         </>
@@ -103,5 +104,36 @@ export function KoppelBlok(p: { api: OuderApi; kindId: string; naam: string; onG
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * De koppellink sturen in plaats van scannen (handig als het toestel van het kind een telefoon is). Deelmenu
+ * van het toestel als dat er is, anders kopiëren. De link is eenmalig en verloopt na 5 minuten.
+ */
+function DeelLink({ link }: { link: string }): JSX.Element {
+  const [klaar, zetKlaar] = useState<string | null>(null);
+  const kanDelen = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+  const deel = async () => {
+    try {
+      if (kanDelen) {
+        await navigator.share({ title: 'Waarom koppelen', url: link });
+        zetKlaar(null);
+      } else {
+        await navigator.clipboard.writeText(link);
+        zetKlaar('Gekopieerd. Open de link op het toestel van je kind.');
+      }
+    } catch (e) {
+      if (e instanceof Error && e.name === 'AbortError') return;
+      zetKlaar('Dat lukte niet. Scan de code of typ de link over.');
+    }
+  };
+  return (
+    <>
+      <button type="button" class="knop" style={{ alignSelf: 'center' }} data-testid="koppel-deel" onClick={() => void deel()}>
+        {kanDelen ? 'Link sturen' : 'Link kopiëren'}
+      </button>
+      {klaar && <span class="klein" role="status" style={{ textAlign: 'center' }} data-testid="koppel-deel-klaar">{klaar}</span>}
+    </>
   );
 }

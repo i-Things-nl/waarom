@@ -1,7 +1,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { SleutelApi } from '../gemeen/partner-api.ts';
-import { Bovenrij, QrPlaceholder } from './onderdelen.tsx';
+import { Bovenrij, Qr } from './onderdelen.tsx';
 
 // De gezinssleutel in Partner (M7 punt 4A): S ontstaat op de telefoon van de beheerder, staat daarna op de telefoons
 // van de ouders en op de herstelkaart, en komt nooit op een tablet of bij de server (die krijgt alleen pk).
@@ -66,7 +66,7 @@ export function HerstelKaart(p: { sleutel: SleutelApi; gezinsnaam: string; nieuw
         <div class="sleutel" data-testid="herstelsleutel" aria-label="Herstelsleutel">
           {groepen.map((g, i) => <span key={i}>{g}</span>)}
         </div>
-        <QrPlaceholder code={groepen.join('')} />
+        <Qr code={groepen.join('')} />
         <span class="klein">Bewaar op een veilige plek, niet bij je telefoon. Geef hem niemand.</span>
       </section>
       <div class="rij noprint">

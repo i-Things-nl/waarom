@@ -7,6 +7,13 @@ In het image staat in `/opt/piper`:
   (`.onnx` + `.json`) uit `rhasspy/piper-voices` v1.0.0. Ronnie en rdh: dataset CC0.
   `nl_NL-alex-medium` en `nl_BE-flemishguy-medium` (ook CC0) werken niet met Piper 2023.11.14
   ("Phonemes must be one codepoint"); die kunnen erbij na een upgrade naar de nieuwe Piper.
+- `nl_NL-mls-medium` (`.onnx` + `.json`), een model met 52 sprekers. Waarom gebruikt er vier van,
+  alle vier vrouwenstemmen (sprekers 7432, 880, 10079 en 4174; zie `STEMMEN` in
+  `server/src/spraak/piper.ts`).
+
+  Naamsvermelding (CC BY 4.0): gebaseerd op *Multilingual LibriSpeech* (Pratap e.a., 2020,
+  https://www.openslr.org/94/), opnames van vrijwilligers van LibriVox. Licentie:
+  https://creativecommons.org/licenses/by/4.0/. Het stemmodel is getraind door het Piper-project.
 
 Alles wordt bij het bouwen gedownload met een vaste sha256 (`deploy/Dockerfile`, stap "Stem").
 De server leest de plek uit `WAAROM_PIPER_MAP` (standaard `/opt/piper`). Per stem en tempo draait
