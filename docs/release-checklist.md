@@ -104,7 +104,7 @@ arm64), in `deploy/Dockerfile` (`ARG NODE_IMAGE=…`) en `docker-compose.yml` (`
 Een update gaat zo (zonder `buildx`):
 
 ```sh
-# digest ophalen (anoniem, Docker Hub); voor tailscale: repo tailscale/tailscale en tag v1.104.7
+# digest ophalen (anoniem, Docker Hub); voor tailscale: repo tailscale/tailscale en tag v1.106.4
 T=$(curl -s "https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/node:pull" | python3 -c 'import sys,json;print(json.load(sys.stdin)["token"])')
 curl -s -D - -o /tmp/index.json -H "Authorization: Bearer $T" \
   -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json' \
@@ -123,6 +123,11 @@ Stand bij v0.1 (4 december 2026): `node:24-slim@sha256:f3690d9d…b48f` (index m
 linux/ppc64le, Node 24.23.0 volgens de security-review) en `tailscale/tailscale:v1.104.7@sha256:72c1e19e…31be4`
 (index met linux/386, amd64, arm/v7 en arm64). Beide digests heb ik bij de registry opgevraagd en gelijk bevonden
 aan de lokale images.
+
+Bijgewerkt op 11 december 2026 (onderhoud, CVE's): `node:24-slim@sha256:115c0283…7d27b8` (Node 24.24.0,
+security-release van 7 december), `tailscale/tailscale:v1.106.4@sha256:f35eb2bb…23a9c` en in
+`deploy/docker-compose.partner.yml` `caddy:2.11.9-alpine@sha256:003a9780…836f0` (2.11.1 miste o.a.
+GHSA-r766-rf9f-588h en GHSA-f59h-q822-g45g, beide high). Alle drie als index-digest bij de registry opgevraagd.
 
 ## 9. De echte eval-run (WACHT OP SLEUTEL)
 

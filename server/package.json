@@ -12,10 +12,10 @@
   },
   "dependencies": {
     "@hono/node-server": "2.1.11",
-    "@simplewebauthn/server": "14.1.0",
+    "@simplewebauthn/server": "14.2.0",
     "hono": "4.13.23",
     "libsodium-wrappers": "0.8.4",
-    "nodemailer": "10.6.3",
+    "nodemailer": "10.6.6",
     "web-push": "4.0.0"
   },
   "devDependencies": {

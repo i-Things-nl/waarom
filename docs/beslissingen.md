@@ -625,7 +625,7 @@ foutregel in het log over `WAAROM_VERTROUWDE_PROXIES`.
 - `voorbereiden` (eenmalig, geen netwerk, alleen CHOWN/FOWNER) geeft de gedeelde serve-map en
   `/backup` aan uid 1000: de server kan dat zelf niet zonder rechten. Tailscale mount de serve-map
   alleen lezen.
-- `tailscale/tailscale:v1.104.7` vast (geen `stable`): een update is een bewuste stap (bijwerken met
+- `tailscale/tailscale:v1.106.4` vast (was v1.104.7; bijgewerkt 11 december 2026) (geen `stable`): een update is een bewuste stap (bijwerken met
   `git pull`). Userspace-netwerk: geen `/dev/net/tun`, geen `NET_ADMIN`.
 - Alleen de tailscale-dienst publiceert een poort (8080, voor de wizard op het LAN); de server heeft
   geen eigen poort. Wat het LAN na de installatie nog krijgt, bewaakt de server (alleen een

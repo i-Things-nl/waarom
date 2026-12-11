@@ -4,7 +4,7 @@
 #   docker build -f deploy/Dockerfile -t waarom-server:dev .
 # Basisimage op de index-digest (multi-arch: amd64 en arm64/v8); de tag blijft leesbaar, de digest wint.
 # Bijwerken: docs/release-checklist.md ("Basisimages bijwerken").
-ARG NODE_IMAGE=node:24-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f
+ARG NODE_IMAGE=node:24-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8
 
 # --- 1. Bouwen (webapp en server) ---
 FROM ${NODE_IMAGE} AS bouw
