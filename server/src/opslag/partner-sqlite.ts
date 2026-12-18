@@ -97,6 +97,12 @@ export interface PartnerOpslag {
   /** M7 punt 4: de publieke gezinssleutel. Write-once: false als er al een staat. */
   zetPk(gezinId: GezinId, pk: Uint8Array): boolean;
   pk(gezinId: GezinId): Uint8Array | undefined;
+  /**
+   * "Herstelkaart kwijt": de beheerder zet een nieuwe pk (docs/partner-cryptografie.md §2, "S vernieuwen").
+   * Alleen als `oud` nog de huidige pk is (CAS: twee vernieuwingen tegelijk → één wint). In dezelfde
+   * transactie gaan de back-ups van de tablets weg (die zijn met de oude S versleuteld). false: pk was anders.
+   */
+  vernieuwPk(gezinId: GezinId, oud: Uint8Array, nieuw: Uint8Array): boolean;
   /** Back-up van een tablet; 'ouder' als er al een nieuwere of even oude staat (geen rollback). */
   zetBackup(gezinId: GezinId, apparaatId: string, tijdstip: string, inhoud: Uint8Array): 'ok' | 'ouder';
   backups(gezinId: GezinId): { apparaatId: string; tijdstip: string; inhoud: Uint8Array }[];
@@ -281,6 +287,22 @@ export function maakPartnerOpslag(db: DatabaseSync, tijd: () => string): Partner
     pk(gezinId) {
       const r = db.prepare('SELECT pk FROM gezin_pk WHERE gezin_id = ?').get(gezinId);
       return r ? new Uint8Array(r['pk'] as Uint8Array) : undefined;
+    },
+    vernieuwPk(gezinId, oud, nieuw) {
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        const n = Number(db.prepare('UPDATE gezin_pk SET pk = ?, gezet_op = ? WHERE gezin_id = ? AND pk = ?').run(nieuw, tijd(), gezinId, oud).changes);
+        if (n !== 1) {
+          db.exec('ROLLBACK');
+          return false;
+        }
+        db.prepare('DELETE FROM tablet_backup WHERE gezin_id = ?').run(gezinId);
+        db.exec('COMMIT');
+        return true;
+      } catch (f) {
+        db.exec('ROLLBACK');
+        throw f;
+      }
     },
     zetBackup(gezinId, apparaatId, tijdstip, inhoud) {
       const n = db
