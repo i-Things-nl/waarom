@@ -1,4 +1,5 @@
 import type { ComponentChildren, JSX } from 'preact';
+import { encode } from 'uqr';
 
 export const Pijl = (): JSX.Element => (
   <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -111,27 +112,17 @@ export function Keuzes<T extends string | number>(p: {
   );
 }
 
-/**
- * Placeholder voor de QR-code: een vast blokkenpatroon uit de code. GEEN scanbare QR; de echte
- * QR-inhoud (koppelcode, 5 min, eenmalig) komt van de server in M2.
- */
-export function QrPlaceholder({ code }: { code: string }): JSX.Element {
-  const n = 21;
-  let h = 0;
-  for (const c of code) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  const cellen: JSX.Element[] = [];
-  for (let y = 0; y < n; y++) {
-    for (let x = 0; x < n; x++) {
-      const zoeker = (x < 7 && y < 7) || (x > n - 8 && y < 7) || (x < 7 && y > n - 8);
-      h = (h * 1103515245 + 12345) >>> 0;
-      if (zoeker ? (x % 6 === 0 || y % 6 === 0 || x % 6 === 6 || (x > 1 && x < 5 && y > 1 && y < 5) || (x > n - 6 && x < n - 2 && y > 1 && y < 5) || (x > 1 && x < 5 && y > n - 6 && y < n - 2)) : (h >>> 16) % 2 === 0) {
-        cellen.push(<rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" />);
-      }
-    }
-  }
+/** Een echte QR-code (uqr, MIT); een telefooncamera leest hem en opent de link. Foutcorrectie M. */
+export function Qr({ code }: { code: string }): JSX.Element {
+  const { data, size } = encode(code, { ecc: 'M', border: 2 });
+  let pad = '';
+  data.forEach((rij, y) => rij.forEach((zwart, x) => {
+    if (zwart) pad += `M${x} ${y}h1v1h-1z`;
+  }));
   return (
-    <svg class="qr" role="img" aria-label="QR-code (voorbeeld)" data-testid="qr" viewBox={`0 0 ${n} ${n}`} shape-rendering="crispEdges" fill="#1c1c1a">
-      {cellen}
+    <svg class="qr" role="img" aria-label="QR-code" data-testid="qr" data-inhoud={code} viewBox={`0 0 ${size} ${size}`} shape-rendering="crispEdges">
+      <rect width={size} height={size} fill="#fff" />
+      <path d={pad} fill="#000" />
     </svg>
   );
 }

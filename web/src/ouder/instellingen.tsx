@@ -10,7 +10,8 @@ const ROLLEN: { waarde: Rol; tekst: string; uitleg: string }[] = [
   { waarde: 'verzorger', tekst: 'Verzorger', uitleg: 'Alleen tijden en het vragenbudget van vandaag, geen inhoud' },
 ];
 
-export function Instellingen(p: { api: OuderApi; gezinNaam: string; rol: Rol; aanbieder: string; partner: boolean; onHerstel: () => void; onTerug: () => void }): JSX.Element {
+export function Instellingen(p: { api: OuderApi; gezinNaam: string; rol: Rol; aanbieder: string; partner: boolean; onHerstel: () => void; onKaartVernieuw?: () => void; onPasskey?: () => Promise<{ ok: boolean }>; onUitloggen?: () => void; onTerug: () => void }): JSX.Element {
+  const [passkey, zetPasskey] = useState<'gemaakt' | 'mislukt' | null>(null);
   const [gezin, zetGezin] = useState<Gezin | null>(null);
   const [ookSleutel, zetOokSleutel] = useState(true);
   const [intrekKind, zetIntrekKind] = useState<string | null>(null);
@@ -139,7 +140,23 @@ export function Instellingen(p: { api: OuderApi; gezinNaam: string; rol: Rol; aa
         <h2>Herstelkaart</h2>
         <span class="klein">Je gesprekken zijn versleuteld. {p.aanbieder} kan ze niet terughalen: kwijt is kwijt.</span>
         <button type="button" class="knop" style={{ alignSelf: 'flex-start' }} data-testid="naar-herstel" onClick={p.onHerstel}>Herstelkaart bekijken</button>
+        {p.onKaartVernieuw && <button type="button" class="knop" style={{ alignSelf: 'flex-start' }} data-testid="naar-kaart-vernieuw" onClick={p.onKaartVernieuw}>Kaart kwijt? Nieuwe maken…</button>}
       </section>
+
+      {(p.onPasskey || p.onUitloggen) && (
+        <section class="kaart" data-testid="inloggen-kaart">
+          <h2>Inloggen</h2>
+          {p.onPasskey && (
+            <>
+              <span class="klein">Nieuwe telefoon of passkey kwijt? Maak hier een passkey voor dit toestel. Je oude passkeys blijven werken.</span>
+              <button type="button" class="knop" style={{ alignSelf: 'flex-start' }} data-testid="passkey-maken" onClick={() => void p.onPasskey?.().then((u) => { zetPasskey(u.ok ? 'gemaakt' : 'mislukt'); if (u.ok) void p.api.gezin().then(zetGezin); })}>Passkey maken op dit toestel</button>
+              {passkey === 'gemaakt' && <span class="klein goed" role="status" data-testid="passkey-gemaakt">Gelukt: je kunt nu met deze passkey inloggen.</span>}
+              {passkey === 'mislukt' && <span class="klein" role="alert" data-testid="passkey-mislukt">Dat lukte niet op dit toestel. Je kunt altijd een inloglink gebruiken (als die aan staat).</span>}
+            </>
+          )}
+          {p.onUitloggen && <button type="button" class="knop" style={{ alignSelf: 'flex-start' }} data-testid="uitloggen" onClick={p.onUitloggen}>Uitloggen</button>}
+        </section>
+      )}
 
       <section class="kaart" data-testid="gegevens">
         <h2>Jouw gegevens</h2>

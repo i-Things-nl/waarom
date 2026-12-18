@@ -248,10 +248,14 @@ function StemKiezen(p: OnbProps & { kop: JSX.Element }): JSX.Element {
         waarde={c.stem}
         onKies={(w) => p.zet({ ...c, stem: w })}
         opties={[
-          { waarde: 'nl_NL-pim-medium', titel: 'Stem 1', uitleg: 'Nederlands (Nederland)' },
-          { waarde: 'nl_BE-nathalie-medium', titel: 'Stem 2', uitleg: 'Nederlands (Vlaanderen)' },
-          { waarde: 'nl_NL-ronnie-medium', titel: 'Stem 3', uitleg: 'Nederlands (Nederland)' },
-          { waarde: 'nl_BE-rdh-medium', titel: 'Stem 4', uitleg: 'Nederlands (Vlaanderen)' },
+          { waarde: 'nl_NL-pim-medium', titel: 'Stem 1', uitleg: 'Man, Nederland' },
+          { waarde: 'nl_BE-nathalie-medium', titel: 'Stem 2', uitleg: 'Vrouw, Vlaanderen' },
+          { waarde: 'nl_NL-ronnie-medium', titel: 'Stem 3', uitleg: 'Man, Nederland' },
+          { waarde: 'nl_BE-rdh-medium', titel: 'Stem 4', uitleg: 'Man, Vlaanderen' },
+          { waarde: 'nl_NL-mls-medium-7432', titel: 'Stem 5', uitleg: 'Vrouw' },
+          { waarde: 'nl_NL-mls-medium-880', titel: 'Stem 6', uitleg: 'Vrouw' },
+          { waarde: 'nl_NL-mls-medium-10079', titel: 'Stem 7', uitleg: 'Vrouw' },
+          { waarde: 'nl_NL-mls-medium-4174', titel: 'Stem 8', uitleg: 'Vrouw' },
         ]}
         {...(kanLuisteren
           ? {
@@ -270,7 +274,7 @@ function StemKiezen(p: OnbProps & { kop: JSX.Element }): JSX.Element {
       )}
       <p class="klein">Je hoort een voorbeeldzin: “Hallo, ik ben een computerprogramma. Ik lees het antwoord voor.”</p>
       <div style={{ marginTop: 'auto' }}>
-        <button type="button" class="hoofdknop" data-testid="onb-verder" onClick={() => p.naar(5)}>Verder: tablet koppelen</button>
+        <button type="button" class="hoofdknop" data-testid="onb-verder" onClick={() => p.naar(5)}>Verder: tablet of telefoon koppelen</button>
       </div>
     </div>
   );
@@ -409,14 +413,14 @@ function TabletKoppelen(p: OnbProps & { kop: JSX.Element }): JSX.Element {
   return (
     <div class="telefoon" data-testid="onb-5">
       {p.kop}
-      <h1>Koppel de tablet</h1>
+      <h1>Koppel een tablet of telefoon</h1>
       {kindId && <KoppelBlok api={p.api} kindId={kindId} naam={p.concept.bijnaam.trim()} onGekoppeld={zetApparaat} />}
       <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: '8px' }}>
         <button type="button" class="hoofdknop" disabled={!apparaat} data-testid="onb-klaar" onClick={p.klaar}>Klaar</button>
         {!apparaat && (
           <>
             <button type="button" class="knop" data-testid="onb-later" onClick={p.klaar}>Later koppelen</button>
-            <span class="klein" style={{ textAlign: 'center' }}>Geen tablet bij de hand? Je koppelt hem later op het dashboard, bij Apparaten. Tot dan kan {p.concept.bijnaam.trim()} nog niets vragen.</span>
+            <span class="klein" style={{ textAlign: 'center' }}>Geen tablet of telefoon bij de hand? Je koppelt hem later op het dashboard, bij Apparaten. Tot dan kan {p.concept.bijnaam.trim()} nog niets vragen.</span>
           </>
         )}
       </div>

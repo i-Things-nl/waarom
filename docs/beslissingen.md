@@ -469,7 +469,9 @@ waarom en het alternatief. Open vragen voor de persoon staan onderaan onder **Vo
   leven" kunnen zeggen. Kosten (fracties van een cent) tellen mee in de maandkosten.
 - **Terug:** `POST /api/kind/zin` → WAV. Piper `rhasspy/piper` 2023.11.14-2 (MIT) met
   `nl_NL-pim-medium` (standaard), `nl_BE-nathalie-medium`, `nl_NL-ronnie-medium` en `nl_BE-rdh-medium`
-  (2026-12-11, de ouder wilde minstens vier stemmen), één proces per stem en tempo, pas gestart bij gebruik.
+  (2026-12-11, de ouder wilde minstens vier stemmen), plus vier vrouwenstemmen uit het meersprekermodel
+  `nl_NL-mls-medium` (CC BY 4.0, naamsvermelding in deploy/piper/README.md). Eén proces per model en tempo,
+  pas gestart bij gebruik; een MLS-stem geeft per zin `speaker_id` mee.
   "Langzamer" = `--length_scale 1.4`: Piper 2023.11.14 negeert `length_scale` per JSON-regel
   (gemeten), dus een tweede proces dat pas start als een kind het vraagt. Afbreekbaar;
   tijdslimiet 10 s per zin.

@@ -258,6 +258,10 @@ export function maakNepSleutelApi(o: NepSleutelOpties = {}): SleutelApi {
       opTelefoon = true;
       opServer = true;
     },
+    async bewaarVernieuwdeS() {
+      opTelefoon = true;
+      return { tablets: 0 };
+    },
     async voerKaartIn(kaart) {
       const t = norm(kaart);
       if (t.length !== 32 || /[^0-9A-HJKMNP-TV-Z]/.test(t)) return 'ongeldig';

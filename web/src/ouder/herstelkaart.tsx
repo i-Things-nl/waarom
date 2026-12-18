@@ -1,7 +1,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { Herstelkaart as KaartData, OuderApi } from '../gemeen/ouder-api.ts';
-import { Bovenrij, QrPlaceholder } from './onderdelen.tsx';
+import { Bovenrij, Qr } from './onderdelen.tsx';
 
 // Herstelkaart voor de installatiewizard (uitleg, kaart, controle van groep 3 en 6). De ouder-app zelf gebruikt
 // `Herstelkaart` in toegang.tsx (met de herstelcode uit de installatie); de wizard haalt de kaart bij de server.
@@ -48,7 +48,7 @@ export function HerstelKaart(p: { api: OuderApi; onKlaar: () => void }): JSX.Ele
         <div class="sleutel" data-testid="herstelsleutel" aria-label="Herstelsleutel">
           {k.sleutel.map((g, i) => <span key={i}>{g}</span>)}
         </div>
-        <QrPlaceholder code={k.sleutel.join('')} />
+        <Qr code={k.sleutel.join('')} />
         <span class="klein">{k.datum}. Bewaar op een veilige plek, niet bij de back-up. Geef hem niemand.</span>
       </section>
       <div class="rij noprint">

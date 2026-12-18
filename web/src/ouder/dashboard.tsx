@@ -197,6 +197,7 @@ export function Dashboard(p: {
             <Kaart titel="Gesprekken" groot testid="gesprekken">
               <span class="klein" style={{ marginTop: '-12px' }} data-testid="gesprekken-bewaar">{d.overzicht ? `De gesprekken staan versleuteld op de tablet van ${kind.bijnaam}. Hier staat wat in de laatste back-up zit; wist ${kind.bijnaam} gesprekken op de tablet, dan verdwijnen ze hier bij de volgende back-up.` : 'Worden na de bewaartermijn gewist (die stel je in bij Instellingen)'}</span>
               {d.overzicht && <OverzichtStand o={d.overzicht} tablet={kind.bijnaam} />}
+              {d.overzicht && <ZoLeesJe kind={kind.bijnaam} />}
               {d.gesprekken.map((g) => {
                 const kanLezen = d.zichtbaarheid !== 'onderwerpen-en-gedeeld' || g.gedeeld;
                 return (
@@ -305,7 +306,7 @@ export function Dashboard(p: {
                   <button type="button" class="knop" style={{ alignSelf: 'flex-start' }} data-testid="tablet-koppelen-klaar" onClick={() => zetKoppelen(false)}>Sluiten</button>
                 </>
               ) : (
-                <button type="button" class="knop blauw" style={{ alignSelf: 'flex-start' }} data-testid="tablet-koppelen" onClick={() => zetKoppelen(true)}>Tablet koppelen (QR)</button>
+                <button type="button" class="knop blauw" style={{ alignSelf: 'flex-start' }} data-testid="tablet-koppelen" onClick={() => zetKoppelen(true)}>Tablet of telefoon koppelen (QR)</button>
               )}
             </Kaart>
 
@@ -321,6 +322,24 @@ export function Dashboard(p: {
         </div>
       )}
     </main>
+  );
+}
+
+/**
+ * Partner: hoe komt een gesprek van de tablet op deze telefoon? Ouders zochten dit (2026-12-18). Kort, in stappen,
+ * en eerlijk over wat niet kan (live meelezen, of lezen op de tablet zelf met een ouderaccount).
+ */
+function ZoLeesJe(p: { kind: string }): JSX.Element {
+  return (
+    <details class="klein" data-testid="zo-lees-je">
+      <summary style={{ cursor: 'pointer', fontWeight: 600 }}>Hoe lees ik de gesprekken van {p.kind}?</summary>
+      <ol style={{ margin: '8px 0 0', paddingLeft: '20px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+        <li>{p.kind} praat met Waarom op de tablet. Het gesprek blijft op die tablet, versleuteld.</li>
+        <li>Zolang Waarom open staat, stuurt de tablet elke dag een versleutelde back-up naar de server. De server kan hem niet lezen.</li>
+        <li>Deze telefoon opent die back-up met jouw herstelkaart. Daarna staan de gesprekken hier, onder "Gesprekken". Tik op "Heel gesprek" om alles te lezen.</li>
+      </ol>
+      <p style={{ margin: '8px 0 0' }}>Je leest dus altijd hier, op je eigen telefoon, en niet op de tablet. Wat je ziet hangt af van de leeftijd van {p.kind} (zie hieronder). Zie je niets? Kijk dan of de tablet gekoppeld is en Waarom daar af en toe open staat, en of deze telefoon de herstelkaart heeft.</p>
+    </details>
   );
 }
 

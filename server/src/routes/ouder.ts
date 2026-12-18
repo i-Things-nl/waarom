@@ -293,6 +293,32 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4, backup, wisBacku
         log(c, 'Gezinssleutel ingesteld');
         return c.json({ ok: true });
       });
+      /**
+       * Herstelkaart kwijt (alleen de beheerder): een nieuwe S op de telefoon, hier de nieuwe pk. `oud` moet de
+       * huidige pk zijn (de app haalt hem net op), zodat een verouderd scherm niets overschrijft. Gevolgen, die
+       * de app vooraf toont: oude meldingsboxen en back-ups zijn onleesbaar, alle tablets worden ontkoppeld
+       * (zij hebben sleutels uit de oude S) en de andere ouders moeten de nieuwe kaart intypen. Het hele gezin
+       * krijgt bericht, zodat een vernieuwing door iemand anders niet onopgemerkt blijft.
+       */
+      app.post('/sleutel/vernieuw', beheer, async (c) => {
+        const b = await leesJson(c);
+        const lees = (ruw: unknown) => (typeof ruw === 'string' && /^[A-Za-z0-9+/]{43}=$/.test(ruw) ? Buffer.from(ruw, 'base64') : null);
+        const nieuw = lees(b?.['pk']);
+        const oud = lees(b?.['oud']);
+        if (!nieuw || nieuw.length !== 32 || !oud || oud.length !== 32) return fout(c, 400, 'Ongeldige sleutel.');
+        const g = gezin(c);
+        if (!partner.pk(g.gezinId)) return fout(c, 409, 'Dit gezin heeft nog geen herstelkaart. Maak er eerst een.');
+        if (Buffer.compare(nieuw, oud) === 0) return fout(c, 400, 'Dit is dezelfde sleutel.');
+        if (!partner.vernieuwPk(g.gezinId, oud, nieuw)) return fout(c, 409, 'De herstelkaart is intussen al vernieuwd. Begin opnieuw.');
+        let tablets = 0;
+        for (const a of g.apparaten.lijst()) if (!a.ingetrokkenOp && g.apparaten.trekIn(a.id)) tablets++;
+        log(c, `Nieuwe herstelkaart gemaakt${tablets ? `; ${tablets === 1 ? '1 tablet' : `${tablets} tablets`} ontkoppeld` : ''}`);
+        const wie = g.ouders.haal(c.get('ouder').ouderId)?.weergavenaam ?? 'De beheerder';
+        void m4?.bezorger
+          ?.systeem(g.gezinId, `${wie} heeft een nieuwe herstelkaart gemaakt voor Waarom. Op andere telefoons typ je de nieuwe kaart in; tablets koppel je opnieuw. Was jij dit niet? Neem dan contact op met de beheerder van je gezin.`)
+          .catch(() => undefined);
+        return c.json({ ok: true, tablets });
+      });
       app.post('/relais', inhoud, async (c) => {
         const b = await leesJson(c);
         const gezinId = c.get('ouder').gezinId;

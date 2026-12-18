@@ -144,6 +144,26 @@ export async function maakServerSleutelApi(o: ServerSleutelOpties = {}): Promise
       C.wis(s);
       nieuw = null;
     },
+    async bewaarVernieuwdeS() {
+      if (!nieuw) throw new Error('Maak eerst een herstelkaart.');
+      const s = nieuw;
+      const oud = await serverPk();
+      if (!oud) throw new Error('Dit gezin heeft nog geen herstelkaart.');
+      const pk = pkVan(s);
+      // Eerst de server (die kan weigeren); pas daarna de oude S op dit toestel vervangen.
+      const res = await doeFetch('/api/ouder/sleutel/vernieuw', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ pk: C.naarBase64(pk), oud: C.naarBase64(oud) }),
+      });
+      const d = (await res.json().catch(() => ({}))) as { fout?: unknown; tablets?: unknown };
+      if (!res.ok) throw new Error(typeof d.fout === 'string' ? d.fout : 'De nieuwe kaart kon niet worden opgeslagen. Probeer het nog eens.');
+      await opslag.zet(s);
+      C.wis(s);
+      nieuw = null;
+      return { tablets: typeof d.tablets === 'number' ? d.tablets : 0 };
+    },
     async voerKaartIn(tekst) {
       const s = C.kaartNaarS(tekst);
       if (!s) return 'ongeldig';

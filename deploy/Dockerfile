@@ -33,7 +33,7 @@ COPY server/package.json server/
 COPY web/package.json web/
 RUN npm ci --omit=dev --ignore-scripts --workspace server --include-workspace-root=false
 
-# --- 3. Stem: Piper (rhasspy/piper 2023.11.14-2, MIT) en twee Nederlandse stemmen, met vaste checksums ---
+# --- 3. Stem: Piper (rhasspy/piper 2023.11.14-2, MIT) en de Nederlandse stemmen (zie deploy/piper/README.md), met vaste checksums ---
 # Variant: de MIT-binary, niet de GPL-opvolger (beslissingen V7). Stemmen: rhasspy/piper-voices v1.0.0.
 FROM ${NODE_IMAGE} AS stem
 COPY deploy/piper/haal.mjs /haal.mjs
