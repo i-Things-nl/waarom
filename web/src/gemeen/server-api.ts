@@ -437,6 +437,7 @@ export function maakServerApi(o: ServerApiOpties = {}): KindApi & { spraak: WebS
     vraag,
     koppel,
     bewaarThema: (t) => verwacht(doeFetch(`${basis}/thema`, { method: 'PUT', ...json(t) }), 'thema'),
+    bewaarStem: (stem) => verwacht(doeFetch(`${basis}/stem`, { method: 'PUT', ...json({ stem }) }), 'stem'),
     markeerIntroGezien: () => verwacht(doeFetch(`${basis}/intro`, { method: 'POST', ...json({}) }), 'intro'),
     wisGesprekken: async () => {
       // Eerst lokaal: "Wis mijn gesprekken" geldt ook voor wat op de tablet staat, ook als de server niet antwoordt.

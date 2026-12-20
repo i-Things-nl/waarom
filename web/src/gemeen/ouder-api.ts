@@ -207,6 +207,12 @@ export interface Herstelkaart {
   datum: string;
 }
 
+export interface StemOptie {
+  waarde: string;
+  titel: string;
+  uitleg: string;
+}
+
 export interface OuderApi {
   /** installatiewizard (M5): de herstelkaart van het gezin en de bevestiging dat de ouder hem heeft bewaard */
   herstelkaart(): Promise<Herstelkaart>;
@@ -242,6 +248,8 @@ export interface OuderApi {
   koppelAi(opties: { limietEuro: number | null; vervalMaanden: number }): Promise<Gezin['ai']>;
   /** Onboarding stap 4: de voorbeeldzin in deze stem (audio). Ontbreekt in de nep (geen echte stemmen). */
   stemVoorbeeld?(stem: string): Promise<Blob>;
+  /** Onboarding stap 4: de stemmen die de server heeft. Ontbreekt in de nep. */
+  stemmen?(): Promise<StemOptie[]>;
   trekAiSleutelIn(): Promise<void>;
   /** Partner: de ouder heeft de beveiligingsberichten gezien ("Ja, dat was ik"; ook na het intrekken van de sleutel). */
   beveiligingGezien(): Promise<void>;
@@ -260,9 +268,14 @@ export interface OuderApi {
   /** een heel gesprek openen; bij 6–8 ziet het kind dat de ouder dit deed */
   gesprek(kindId: string, gesprekId: string): Promise<GesprekUitkomst>;
   trekApparaatIn(kindId: string, apparaatId: string): Promise<void>;
+  /** een ingetrokken tablet uit het overzicht halen (met zijn back-up) */
+  verwijderApparaat(kindId: string, apparaatId: string): Promise<void>;
   melding(id: string): Promise<Melding>;
   beoordeelMelding(id: string, nuttig: boolean): Promise<void>;
   gezinslaag(kindId: string): Promise<Gezinslaag>;
+  /** De voorleesstem van een kind en de stemmen die de server heeft. Het kind kan hem ook zelf kiezen. */
+  kindStem(kindId: string): Promise<{ stem: string; stemmen: StemOptie[] }>;
+  zetKindStem(kindId: string, stem: string): Promise<void>;
   bewaarGezinslaag(kindId: string, laag: Gezinslaag): Promise<BewaarUitkomst>;
   proefgesprek(kindId: string, vraag: string): AsyncIterable<string>;
   volledigeInstructie(kindId: string): Promise<Instructie>;

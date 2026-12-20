@@ -233,6 +233,13 @@ export function maakApparaten(db: DatabaseSync, gezinId: GezinId, tijd: () => st
         ) === 1
       );
     },
+    verwijder(id) {
+      return (
+        Number(
+          db.prepare("DELETE FROM apparaat WHERE id = ? AND gezin_id = ? AND soort = 'kind' AND ingetrokken_op IS NOT NULL").run(id, gezinId).changes,
+        ) === 1
+      );
+    },
   };
 }
 

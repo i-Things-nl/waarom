@@ -13,6 +13,8 @@ export interface KindProfiel {
   dagBudget: number;
   /** al gebruikt vandaag */
   gebruikt: number;
+  /** Nu binnen de tijden en het maandbudget (los van het dagbudget). Ontbreekt bij een oude server. */
+  open?: boolean;
   /** hoe het kind zijn ouders noemt; standaard "je ouders" (besluit 6) */
   ouders: string;
   favorieteWerelden: WereldId[];
@@ -21,6 +23,10 @@ export interface KindProfiel {
   /** extra letter- en woordafstand */
   leesgemak: boolean;
   introGezien: boolean;
+  /** De voorleesstem; het kind kiest hem zelf (of de ouder). Ontbreekt bij een oude server. */
+  stem?: string;
+  /** De stemmen die de server heeft. */
+  stemmen?: { waarde: string; titel: string; uitleg: string }[];
   /** 9–11/12+: heeft het kind zijn laatste gesprek met de ouders gedeeld? Privé is de standaard; een nieuw gesprek begint weer privé. */
   laatsteGesprekGedeeld: boolean;
   /** 6–8: de ouder opende een heel gesprek; het kind ziet dat één keer (daarna `bevestigBekeken`) */
@@ -93,6 +99,8 @@ export interface KindApi {
   /** bewaart de keuze van werelden en eigen kleuren per kind (server en lokaal) */
   bewaarThema(t: Pick<KindProfiel, 'favorieteWerelden' | 'actieveWereld' | 'eigenKleuren'>): Promise<void>;
   markeerIntroGezien(): Promise<void>;
+  /** het kind kiest zelf een voorleesstem (een van `profiel().stemmen`) */
+  bewaarStem(stem: string): Promise<void>;
   /** de bevestigde vraagtekst (na "Ik hoorde: …" → Ja) */
   vraag(tekst: string): Promise<VraagUitkomst>;
   /**

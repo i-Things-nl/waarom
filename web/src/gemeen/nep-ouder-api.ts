@@ -15,6 +15,7 @@ import type {
   Sessie,
   Rol,
 } from './ouder-api.ts';
+import { STEMMEN_ALLE } from '../ouder/stemkeuze.tsx';
 import { MAX_AFSPRAKEN, MAX_OVER_KIND } from './ouder-api.ts';
 import { zichtbaarheid } from './ouder-regels.ts';
 
@@ -150,6 +151,7 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
   const beoordeeld = new Map<string, 'ja' | 'nee'>();
   const extra = new Map<string, number>();
   const ingetrokken = new Set<string>();
+  const verwijderd = new Set<string>();
   let bewaartermijn: OuderInstellingen['bewaartermijn'] = { gesprekkenDagen: 30, meldingenDagen: 90, verbruikMaanden: 13 };
   let nr = 0;
 
@@ -198,7 +200,7 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
       extra: { gegeven: extraVraag, max: 10, stappen: [1, 5, 10] },
       leermodus: 'Leermodus: altijd aan',
       apparaten: [
-        { id: 'a1', naam: 'iPad woonkamer', soort: 'kind', wie: k.bijnaam, status: ingetrokken.has('a1') ? 'Ingetrokken' : '12 min geleden actief' },
+        ...(verwijderd.has('a1') ? [] : [{ id: 'a1', naam: 'iPad woonkamer', soort: 'kind' as const, wie: k.bijnaam, status: ingetrokken.has('a1') ? 'ingetrokken' : '12 min geleden actief' }]),
         { id: 'a2', naam: 'Telefoon papa', soort: 'ouder', wie: 'Papa', status: 'Meldingen werken', meldingenWerken: true },
         { id: 'a3', naam: 'Telefoon mama', soort: 'ouder', wie: 'Mama', status: 'Meldingen staan uit · alleen e-mail', meldingenWerken: false },
       ],
@@ -234,6 +236,7 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
     };
   };
 
+  const kindStemmen = new Map<string, string>();
   return {
     async zetNaam(naam) {
       gezin.ikBen.naam = naam;
@@ -321,13 +324,26 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
     async melding(id): Promise<Melding> {
       const m = await meldingVol(id);
       if (o.limiet !== 'geen') return m;
-      return { ...m, leeftijd: null };
+  return { ...m, leeftijd: null };
     },
     async trekApparaatIn(_kindId, apparaatId) {
       ingetrokken.add(apparaatId);
     },
+    async verwijderApparaat(_kindId, apparaatId) {
+      if (!ingetrokken.has(apparaatId)) throw new Error('Trek de tablet eerst in.');
+      verwijderd.add(apparaatId);
+    },
     async beoordeelMelding(id, nuttig) {
       beoordeeld.set(id, nuttig ? 'ja' : 'nee');
+    },
+    async stemmen() {
+      return STEMMEN_ALLE;
+    },
+    async kindStem(kindId) {
+      return { stem: kindStemmen.get(kindId) ?? 'nl_NL-pim-medium', stemmen: STEMMEN_ALLE };
+    },
+    async zetKindStem(kindId, stem) {
+      kindStemmen.set(kindId, stem);
     },
     async gezinslaag(kindId) {
       return structuredClone(lagen.get(kindId) ?? STANDAARD_LAAG);

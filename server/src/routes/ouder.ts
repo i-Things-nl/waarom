@@ -27,7 +27,7 @@ import { csrf, leesJson, vereisOuder, vereisRol, type AuthVariabelen } from '../
 import { BEVEILIGING_DAGEN } from '../opslag/partner-sqlite.js';
 import { hashToken, nieuwToken } from '../auth/tokens.js';
 import { lokaalMoment, strengste } from '../budget/regels.js';
-import { STEMMEN } from '../spraak/piper.js';
+import { bewaardeStem, isStem, stemOpties } from '../spraak/piper.js';
 import { OpslagFout, ROLLEN, type ApparaatId, type GezinOpslag, type Kind, type KindId, type Leeftijdsgroep, type Opslag, type OuderId, type Rol, type Tijden } from '../opslag/types.js';
 
 export const KOPPELCODE_MS = 5 * 60_000;
@@ -242,7 +242,7 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4, backup, wisBacku
     const leermodusAltijd = (body?.['tijden'] as Record<string, unknown> | undefined)?.['leermodusAltijd'] === true;
     g.instellingen.zet(kind.id, {
       ...(noemt.trim() ? { ouders: noemt.trim() } : {}),
-      ...(typeof stem === 'string' && (STEMMEN as readonly string[]).includes(stem) ? { stem } : {}),
+      ...(isStem(stem) ? { stem } : {}),
       ...(leermodusAltijd ? { gezinslaag: { [c.get('ouder').ouderId]: { leermodus: 'hint' } } } : {}),
     });
     log(c, `Kind toegevoegd: ${kind.bijnaam}`, kind.id);
@@ -405,6 +405,22 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4, backup, wisBacku
     };
   };
 
+  /** De voorleesstem van een kind; het kind kan hem ook zelf kiezen (wie het laatst kiest, bepaalt). */
+  app.get('/kinderen/:kindId/stem', (c) => {
+    const k = kindVan(c);
+    if (!k) return fout(c, 404, 'Niet gevonden.');
+    return c.json({ stem: bewaardeStem(k.g.instellingen.haal(k.kind.id)['stem']), stemmen: stemOpties(m4?.stemmen) });
+  });
+  app.put('/kinderen/:kindId/stem', async (c) => {
+    const k = kindVan(c);
+    if (!k) return fout(c, 404, 'Niet gevonden.');
+    const stem = (await leesJson(c))?.['stem'];
+    if (!isStem(stem) || !m4?.stemmen?.beschikbaar(stem)) return fout(c, 400, 'Onbekende stem.');
+    k.g.instellingen.zet(k.kind.id, { ...k.g.instellingen.haal(k.kind.id), stem });
+    log(c, `Stem voor ${k.kind.bijnaam} gewijzigd`, k.kind.id);
+    return c.json({ stem });
+  });
+
   app.put('/kinderen/:kindId/extra-plafond', beheer, async (c) => {
     const k = kindVan(c);
     if (!k) return fout(c, 404, 'Niet gevonden.');
@@ -437,13 +453,27 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4, backup, wisBacku
     if (!k) return fout(c, 404, 'Niet gevonden.');
     const id = c.req.param('apparaatId') as ApparaatId;
     if (!k.g.apparaten.lijst(k.kind.id).some((a) => a.id === id)) return fout(c, 404, 'Niet gevonden.');
-    k.g.apparaten.trekIn(id);
+    // Al ingetrokken: niets te doen (en geen tweede melding).
+    if (!k.g.apparaten.trekIn(id)) return c.json({ ok: true });
     log(c, `Tablet van ${k.kind.bijnaam} ingetrokken`, k.kind.id, true);
     // Melding ontkoppeld apparaat (BOUWPLAN §7): de andere ouders zien het in het dagoverzicht.
     if (m4) {
       const wie = k.g.ouders.haal(c.get('ouder').ouderId)?.weergavenaam ?? 'een ouder';
       systeemMelding(k.g, m4.serversleutel, k.kind.id, 'apparaat_ontkoppeld', 'middel', `De tablet van ${k.kind.bijnaam} is ontkoppeld door ${wie}.`, opslag.partner?.pk(k.g.gezinId));
     }
+    return c.json({ ok: true });
+  });
+
+  /** Een ingetrokken tablet uit het overzicht halen (zijn back-up gaat mee). Een gekoppelde tablet eerst intrekken. */
+  app.delete('/kinderen/:kindId/apparaten/:apparaatId/verwijderen', inhoud, (c) => {
+    const k = kindVan(c);
+    if (!k) return fout(c, 404, 'Niet gevonden.');
+    const id = c.req.param('apparaatId') as ApparaatId;
+    const a = k.g.apparaten.lijst(k.kind.id).find((x) => x.id === id);
+    if (!a) return fout(c, 404, 'Niet gevonden.');
+    if (!a.ingetrokkenOp) return fout(c, 409, 'Trek de tablet eerst in.');
+    k.g.apparaten.verwijder(id);
+    log(c, `Ingetrokken tablet van ${k.kind.bijnaam} verwijderd`, k.kind.id, true);
     return c.json({ ok: true });
   });
 

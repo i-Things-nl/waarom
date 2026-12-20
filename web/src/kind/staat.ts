@@ -11,6 +11,7 @@ export type Scherm =
   | 'ikHoorde'
   | 'antwoord'
   | 'werelden'
+  | 'stemmen'
   | 'kleuren'
   | 'ouders'
   | 'afgerond'
@@ -58,6 +59,9 @@ export interface Staat {
   favorieten: WereldId[];
   actief: WereldId;
   eigen: Partial<Record<WereldId, Aanpassing>>;
+  /** de gekozen voorleesstem en de stemmen van de server */
+  stemKeuze: string;
+  stemOpties: { waarde: string; titel: string; uitleg: string }[];
 }
 
 export const BEGINSTAAT: Staat = {
@@ -87,10 +91,14 @@ export const BEGINSTAAT: Staat = {
   favorieten: ['ruimte'],
   actief: 'ruimte',
   eigen: {},
+  stemKeuze: '',
+  stemOpties: [],
 };
 
 export type Actie =
   | { t: 'profiel'; profiel: KindProfiel }
+  /** Het profiel opnieuw opgehaald terwijl de tablet openstaat: alleen het budget en of hij weer open mag. */
+  | { t: 'ververs'; profiel: KindProfiel }
   | { t: 'introKlaar' }
   | { t: 'luister' }
   | { t: 'gehoord'; tekst: string; smalCrisis?: boolean }
@@ -113,7 +121,8 @@ export type Actie =
   | { t: 'nieuweVraag' }
   | { t: 'afronden' }
   | { t: 'naarStart' }
-  | { t: 'naar'; scherm: 'werelden' | 'kleuren' | 'ouders' }
+  | { t: 'naar'; scherm: 'werelden' | 'kleuren' | 'stemmen' | 'ouders' }
+  | { t: 'kiesStem'; stem: string }
   | { t: 'terug' }
   | { t: 'langzaam' }
   | { t: 'hoe' }
@@ -135,6 +144,8 @@ export function begin(profiel: KindProfiel): Staat {
     favorieten: profiel.favorieteWerelden,
     actief: profiel.actieveWereld,
     eigen: profiel.eigenKleuren,
+    stemKeuze: profiel.stem ?? '',
+    stemOpties: profiel.stemmen ?? [],
     scherm: !profiel.introGezien ? 'intro' : over === 0 ? 'afgerond' : 'start',
   };
 }
@@ -143,6 +154,16 @@ export function verwerk(s: Staat, a: Actie): Staat {
   switch (a.t) {
     case 'profiel':
       return begin(a.profiel);
+    case 'ververs': {
+      // Alleen in rust: tijdens denken of praten telt de server de vraag al, de app pas bij de eerste zin.
+      if (s.stem !== 'klaar' || !s.profiel) return s;
+      const over = Math.max(0, a.profiel.dagBudget - a.profiel.gebruikt);
+      const n = { ...s, budget: a.profiel.dagBudget, over };
+      const dicht = s.scherm === 'afgerond' || (s.scherm === 'vast' && (s.vast?.reden === 'budget-op' || s.vast?.reden === 'buiten-tijden'));
+      // Een ouder gaf extra vragen of ruimere tijden: de tablet gaat vanzelf weer open.
+      if (dicht && over > 0 && a.profiel.open !== false) return { ...n, scherm: 'start', vast: null };
+      return s.scherm === 'start' || dicht ? n : s;
+    }
     case 'introKlaar':
       return { ...s, scherm: s.over === 0 ? 'afgerond' : 'start', stem: 'klaar' };
     case 'luister':
@@ -195,11 +216,13 @@ export function verwerk(s: Staat, a: Actie): Staat {
     case 'naar':
       return { ...s, terugNaar: s.scherm === 'antwoord' ? 'antwoord' : s.scherm === 'vast' ? 'vast' : 'start', scherm: a.scherm };
     case 'terug': {
-      if (s.scherm === 'kleuren') return { ...s, scherm: 'werelden' };
+      if (s.scherm === 'kleuren' || s.scherm === 'stemmen') return { ...s, scherm: 'werelden' };
       if (s.terugNaar === 'vast' && s.vast) return { ...s, scherm: 'vast', stem: 'klaar' };
       if (s.terugNaar === 'antwoord' && s.antwoord) return { ...s, scherm: 'antwoord', stem: 'klaar' };
       return { ...s, scherm: s.over === 0 && s.antwoord ? 'afgerond' : 'start', stem: 'klaar' };
     }
+    case 'kiesStem':
+      return { ...s, stemKeuze: a.stem };
     case 'langzaam':
       return { ...s, langzaam: !s.langzaam };
     case 'hoe':

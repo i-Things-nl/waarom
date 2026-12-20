@@ -3,6 +3,7 @@ import { PRIVACY_VERSIE, PrivacyPagina, privacyVersie, type PrivacyKeuze } from 
 import { useEffect, useState } from 'preact/hooks';
 import type { Leeftijdsgroep } from '../gemeen/api.ts';
 import type { NieuwKind, OuderApi } from '../gemeen/ouder-api.ts';
+import { StemKeuze } from './stemkeuze.tsx';
 import { aanbevolenVragenPerDag, vragenPerDagTekst } from '../gemeen/ouder-regels.ts';
 import { Bovenrij, Keuzes, Radios, Voortgang } from './onderdelen.tsx';
 import { KoppelBlok } from './koppelblok.tsx';
@@ -196,83 +197,14 @@ export interface OnbProps {
   kindToestemming?: string | null;
 }
 
-function Luidspreker(): JSX.Element {
-  return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path d="M11 5 6 9H2v6h4l5 4V5z" fill="currentColor" />
-      <path d="M15.5 8.5a5 5 0 0 1 0 7" />
-      <path d="M19 5a10 10 0 0 1 0 14" />
-    </svg>
-  );
-}
-
 function StemKiezen(p: OnbProps & { kop: JSX.Element }): JSX.Element {
   const c = p.concept;
-  const [speelt, zetSpeelt] = useState<string | null>(null);
-  const [fout, zetFout] = useState<string | null>(null);
-  const [audio] = useState(() => ({ el: null as HTMLAudioElement | null, url: '' }));
-  const stop = () => {
-    audio.el?.pause();
-    if (audio.url) URL.revokeObjectURL(audio.url);
-    audio.el = null;
-    audio.url = '';
-  };
-  useEffect(() => stop, []);
-  const luister = async (stem: string) => {
-    p.zet({ ...c, stem });
-    // De waarden zijn de stemnamen van de server (STEMMEN in server/src/spraak/piper.ts).
-    if (!p.api.stemVoorbeeld) return;
-    stop();
-    zetFout(null);
-    zetSpeelt(stem);
-    try {
-      const blob = await p.api.stemVoorbeeld(stem);
-      audio.url = URL.createObjectURL(blob);
-      audio.el = new Audio(audio.url);
-      audio.el.onended = () => zetSpeelt(null);
-      await audio.el.play();
-    } catch (e) {
-      zetSpeelt(null);
-      zetFout(e instanceof Error && e.message ? e.message : 'De stem lukt nu niet.');
-    }
-  };
-  const kanLuisteren = Boolean(p.api.stemVoorbeeld);
   return (
     <div class="telefoon" data-testid="onb-4">
       {p.kop}
       <h1>Kies een stem</h1>
-      <p class="uitleg">Zo klinkt Waarom als het antwoord wordt voorgelezen. {kanLuisteren ? 'Tik op de luidspreker om te luisteren.' : 'Luister en kies.'}</p>
-      <Radios<string>
-        label="Stem"
-        testid="stem"
-        waarde={c.stem}
-        onKies={(w) => p.zet({ ...c, stem: w })}
-        opties={[
-          { waarde: 'nl_NL-pim-medium', titel: 'Stem 1', uitleg: 'Man, Nederland' },
-          { waarde: 'nl_BE-nathalie-medium', titel: 'Stem 2', uitleg: 'Vrouw, Vlaanderen' },
-          { waarde: 'nl_NL-ronnie-medium', titel: 'Stem 3', uitleg: 'Man, Nederland' },
-          { waarde: 'nl_BE-rdh-medium', titel: 'Stem 4', uitleg: 'Man, Vlaanderen' },
-          { waarde: 'nl_NL-mls-medium-7432', titel: 'Stem 5', uitleg: 'Vrouw' },
-          { waarde: 'nl_NL-mls-medium-880', titel: 'Stem 6', uitleg: 'Vrouw' },
-          { waarde: 'nl_NL-mls-medium-10079', titel: 'Stem 7', uitleg: 'Vrouw' },
-          { waarde: 'nl_NL-mls-medium-4174', titel: 'Stem 8', uitleg: 'Vrouw' },
-        ]}
-        {...(kanLuisteren
-          ? {
-              naast: (o) => (
-                <button type="button" class="luidspreker" aria-label={`Luister naar ${o.titel}`} aria-busy={speelt === o.waarde} data-testid={`luister-${o.waarde}`} onClick={() => void luister(o.waarde)}>
-                  <Luidspreker />
-                </button>
-              ),
-            }
-          : {})}
-      />
-      {fout && (
-        <p class="waarsch" role="alert" data-testid="stem-fout">
-          {fout}
-        </p>
-      )}
-      <p class="klein">Je hoort een voorbeeldzin: “Hallo, ik ben een computerprogramma. Ik lees het antwoord voor.”</p>
+      <p class="uitleg">Zo klinkt Waarom als het antwoord wordt voorgelezen. {p.api.stemVoorbeeld ? 'Tik op de luidspreker om te luisteren.' : 'Luister en kies.'} Je kind kan de stem later ook zelf kiezen.</p>
+      <StemKeuze api={p.api} waarde={c.stem} onKies={(stem) => p.zet({ ...c, stem })} />
       <div style={{ marginTop: 'auto' }}>
         <button type="button" class="hoofdknop" data-testid="onb-verder" onClick={() => p.naar(5)}>Verder: tablet of telefoon koppelen</button>
       </div>

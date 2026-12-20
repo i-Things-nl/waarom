@@ -61,6 +61,8 @@ describe('OpenRouter-adapter', () => {
     for (const opname of [...opnames, ...stroomFetch.opnames]) {
       expect(opname.url).toBe('https://openrouter.ai/api/v1/chat/completions');
       expect(opname.body['provider']).toEqual({ zdr: true, data_collection: 'deny', allow_fallbacks: false });
+      // Geen "nadenken": anders kan het hele tokenbudget opgaan zonder tekst (storing bij elke vraag).
+      expect(opname.body['reasoning']).toEqual({ enabled: false });
       expect(opname.body).not.toHaveProperty('models');
       expect(opname.body).not.toHaveProperty('route');
       expect(opname.body['model']).toBe('anthropic/claude-haiku-5.5');

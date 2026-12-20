@@ -111,6 +111,16 @@ button:focus-visible { outline: 4px solid var(--w-text); outline-offset: 3px; }
 .wvoorbeeld { position: relative; display: block; width: 100%; height: 150px; border-radius: 20px; overflow: hidden; }
 .wnaam { display: flex; align-items: center; justify-content: space-between; padding: 0 6px; font-size: 28px; font-weight: 900; }
 .vink { width: 46px; height: 46px; border-radius: 50%; background: var(--w-btn); color: var(--w-btn-text); display: flex; align-items: center; justify-content: center; }
+.sraster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.skaart { position: relative; min-height: 78px; padding: 8px 18px; border: none; border-radius: 26px; background: var(--w-surface); color: var(--w-surface-text); display: flex; align-items: center; gap: 18px; text-align: left; font-size: 26px; font-weight: 700; box-sizing: border-box; }
+.skaart.gekozen { box-shadow: 0 0 0 6px var(--w-btn); }
+.skaart[aria-busy='true'] .sicoon { animation: spreekt 0.8s ease-in-out infinite alternate; }
+.skaart .sicoon { flex: none; width: 60px; height: 60px; border-radius: 50%; background: var(--w-btn); color: var(--w-btn-text); display: grid; place-items: center; }
+.skaart .snaam { display: flex; flex-direction: column; }
+.skaart .snaam small { font-size: 18px; font-weight: 500; opacity: 0.8; }
+.skaart .vink { margin-left: auto; }
+@keyframes spreekt { from { transform: scale(1); } to { transform: scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { .skaart[aria-busy='true'] .sicoon { animation: none; } }
 .onderrij { display: flex; gap: 20px; justify-content: flex-end; margin-top: auto; }
 .onderrij .knop { flex-direction: row; gap: 14px; height: 112px; padding: 0 34px; font-size: 26px; }
 .kleuren-wrap { display: flex; gap: 40px; flex: 1; min-height: 0; }
@@ -275,6 +285,10 @@ button:focus-visible { outline: 4px solid var(--w-text); outline-offset: 3px; }
   .kop-rij2 { gap: 12px; }
   .kop-rij2 p { font-size: 16px; }
   .wraster { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .sraster { gap: 10px; }
+  .skaart { min-height: 72px; padding: 8px 12px; gap: 10px; font-size: 19px; border-radius: 18px; }
+  .skaart .sicoon { width: 44px; height: 44px; }
+  .skaart .snaam small { font-size: 15px; }
   .wkaart { height: 150px; padding: 8px; gap: 6px; border-radius: 20px; }
   .wvoorbeeld { height: 96px; border-radius: 14px; }
   .wnaam { font-size: 18px; padding: 0 4px; }

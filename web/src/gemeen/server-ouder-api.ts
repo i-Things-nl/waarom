@@ -20,6 +20,7 @@ import type {
   OuderApi,
   OuderInstellingen,
   Rol,
+  StemOptie,
 } from './ouder-api.ts';
 
 export class NietIngelogd extends Error {
@@ -122,6 +123,7 @@ export function maakServerOuderApi(o: ServerOuderOpties = {}): OuderApi & OuderS
     // M5-wizard: de server-routes volgen (dev-build); tot dan geeft dit een nette fout
     herstelkaart: () => json<Herstelkaart>('GET', '/herstelkaart'),
     bevestigHerstelkaart: () => leeg('POST', '/herstelkaart/bevestig', {}),
+    stemmen: () => json<StemOptie[]>('GET', '/stemmen'),
     async stemVoorbeeld(stem) {
       const res = await vraag('POST', '/stem-voorbeeld', { stem });
       if (!res.ok) {
@@ -178,11 +180,15 @@ export function maakServerOuderApi(o: ServerOuderOpties = {}): OuderApi & OuderS
       if (res.status !== 404) throw new Error(((await res.json().catch(() => ({}))) as Json)['fout'] as string ?? 'Er ging iets mis.');
       await leeg('DELETE', `/ouder-apparaten/${encodeURIComponent(apparaatId)}`);
     },
+    verwijderApparaat: (kindId, apparaatId) =>
+      leeg('DELETE', `/kinderen/${encodeURIComponent(kindId)}/apparaten/${encodeURIComponent(apparaatId)}/verwijderen`),
     melding: (id) => json<Melding>('GET', `/meldingen/${encodeURIComponent(id)}`),
     beoordeelMelding: (id, nuttig) => leeg('POST', `/meldingen/${encodeURIComponent(id)}/beoordeling`, { nuttig }),
 
     // --- Gezinslaag --------------------------------------------------------------------------------
     gezinslaag: (kindId) => json<Gezinslaag>('GET', `/kinderen/${encodeURIComponent(kindId)}/gezinslaag`),
+    kindStem: (kindId) => json<{ stem: string; stemmen: StemOptie[] }>('GET', `/kinderen/${encodeURIComponent(kindId)}/stem`),
+    zetKindStem: (kindId, stem) => leeg('PUT', `/kinderen/${encodeURIComponent(kindId)}/stem`, { stem }),
     bewaarGezinslaag: (kindId, laag) => json<BewaarUitkomst>('PUT', `/kinderen/${encodeURIComponent(kindId)}/gezinslaag`, laag),
     async *proefgesprek(kindId, tekst) {
       const res = await vraag('POST', `/kinderen/${encodeURIComponent(kindId)}/proefgesprek`, { vraag: tekst });

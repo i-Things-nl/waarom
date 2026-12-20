@@ -17,23 +17,45 @@ import { join } from 'node:path';
 import type { Logger } from '../logger.js';
 
 /**
- * Een stem is een eigen model, of één spreker uit het meersprekermodel `nl_NL-mls-medium`
- * (Multilingual LibriSpeech, CC BY 4.0). Die laatste delen één Piper-proces per tempo; de spreker
- * gaat per zin mee (`speaker_id`). De vier MLS-sprekers zijn vrouwenstemmen (2026-12-11 gekozen
- * op toonhoogte: 197-230 Hz).
+ * De stemmen (besluit 2026-12-20): alles open source en lokaal, geen betaalde dienst. Doel: 5 mannen en 5 vrouwen,
+ * allemaal duidelijk. Nu: vijf mannen en Nathalie (Piper). Alex en flemishguy zijn voor een nieuwere Piper gemaakt;
+ * deploy/piper/haal.mjs haalt de tweeklanken (meer dan één teken) uit hun phoneme_id_map, dan werken ze hier ook.
+ * De MLS-vrouwen (stem 5-8 tot 2026-12-20) waren te onduidelijk. Meer vrouwen volgen (open, gekloond met toestemming).
+ * De volgorde is de volgorde in de app.
  */
-const MLS_SPREKERS = {
-  'nl_NL-mls-medium-7432': 6,
-  'nl_NL-mls-medium-880': 15,
-  'nl_NL-mls-medium-10079': 25,
-  'nl_NL-mls-medium-4174': 34,
-} as const;
-export const STEMMEN = ['nl_NL-pim-medium', 'nl_BE-nathalie-medium', 'nl_NL-ronnie-medium', 'nl_BE-rdh-medium', ...(Object.keys(MLS_SPREKERS) as (keyof typeof MLS_SPREKERS)[])] as const;
-export type Stem = (typeof STEMMEN)[number];
+export const STEMMEN_INFO = [
+  { stem: 'nl_NL-pim-medium', uitleg: 'Man, Nederland' },
+  { stem: 'nl_BE-nathalie-medium', uitleg: 'Vrouw, Vlaanderen' },
+  { stem: 'nl_NL-ronnie-medium', uitleg: 'Man, Nederland' },
+  { stem: 'nl_NL-alex-medium', uitleg: 'Man, Nederland' },
+  { stem: 'nl_BE-rdh-medium', uitleg: 'Man, Vlaanderen' },
+  { stem: 'nl_BE-flemishguy-medium', uitleg: 'Man, Vlaanderen' },
+] as const;
+export const STEMMEN = STEMMEN_INFO.map((s) => s.stem);
+export type Stem = (typeof STEMMEN_INFO)[number]['stem'];
+export const STANDAARD_STEM: Stem = 'nl_NL-pim-medium';
 
-/** Welk modelbestand (zonder `.onnx`) en welke spreker bij een stem hoort. */
+export function isStem(s: unknown): s is Stem {
+  return typeof s === 'string' && (STEMMEN as readonly string[]).includes(s);
+}
+
+/**
+ * De stem die een kind krijgt bij wat er bewaard is. De oude MLS-stemmen en de Google-stemmen (beide alleen vrouwen,
+ * 2026-12-11 tot 2026-12-20) worden Nathalie; iets onbekends wordt de standaardstem.
+ */
+export function bewaardeStem(waarde: unknown): Stem {
+  if (isStem(waarde)) return waarde;
+  if (typeof waarde === 'string' && (waarde.startsWith('nl_NL-mls-medium-') || waarde.startsWith('nl-NL-Chirp3-HD-'))) return 'nl_BE-nathalie-medium';
+  return STANDAARD_STEM;
+}
+
+/** De stemmen die deze server echt heeft, genummerd in de volgorde van de app. */
+export function stemOpties(stemmen: Stemmen | undefined): { waarde: Stem; titel: string; uitleg: string }[] {
+  return STEMMEN_INFO.filter((s) => stemmen?.beschikbaar(s.stem) ?? false).map((s, i) => ({ waarde: s.stem, titel: `Stem ${i + 1}`, uitleg: s.uitleg }));
+}
+
+/** Welk modelbestand (zonder `.onnx`) bij een Piper-stem hoort. */
 export function stemModel(stem: Stem): { model: string; spreker?: number } {
-  if (stem in MLS_SPREKERS) return { model: 'nl_NL-mls-medium', spreker: MLS_SPREKERS[stem as keyof typeof MLS_SPREKERS] };
   return { model: stem };
 }
 
@@ -192,7 +214,7 @@ export interface Stemmen {
 
 export function maakStemmen(map: string, logger: Logger): Stemmen {
   const bronnen = new Map<string, Stembron | undefined>();
-  // Eén proces per model en tempo (de MLS-sprekers delen er dus één).
+  // Eén proces per model en tempo.
   const bron = (stem: Stem, langzaam: boolean): Stembron | undefined => {
     const { model } = stemModel(stem);
     const sleutel = `${model}|${langzaam ? 'langzaam' : 'normaal'}`;

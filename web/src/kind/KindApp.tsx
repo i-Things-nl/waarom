@@ -7,7 +7,7 @@ import type { KindApi, VraagUitkomst } from '../gemeen/api.ts';
 import type { Opname, Spraak } from '../gemeen/spraak.ts';
 import { Decoratie } from './decoratie.tsx';
 import { Bovenbalk, MicKnop } from './onderdelen.tsx';
-import { Afgerond, Antwoord, Crisis, IkHoorde, Intro, Kleuren, Koppelen, Ouders, Samen, Vast, Werelden } from './schermen.tsx';
+import { Afgerond, Antwoord, Crisis, IkHoorde, Intro, Kleuren, Koppelen, Ouders, Samen, Stemmen, Vast, Werelden } from './schermen.tsx';
 import { BEGINSTAAT, verwerk } from './staat.ts';
 import { T } from './teksten.ts';
 import { crisisRegels, voorleesRegels } from './vast-teksten.ts';
@@ -53,6 +53,17 @@ export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
   // (replaceState, geen herlaad: de microfoontoestemming blijft staan). Daarna het profiel; zonder token het koppelscherm.
   const [laadPoging, zetLaadPoging] = useState(0);
   const [bekekenFout, zetBekekenFout] = useState(false);
+  const [stemSpeelt, zetStemSpeelt] = useState<string | null>(null);
+  /** Kiezen = bewaren op de server en daarna een voorbeeldzin in die stem (de server leest met de bewaarde stem voor). */
+  const kiesStem = (stem: string) => {
+    dispatch({ t: 'kiesStem', stem });
+    zetStemSpeelt(stem);
+    void api
+      .bewaarStem(stem)
+      .then(() => spraak.leesVoor(T.stemmen.voorbeeld, { langzaam: false }))
+      .catch(() => undefined)
+      .finally(() => zetStemSpeelt((x) => (x === stem ? null : x)));
+  };
   // De melding "ik kan niet voorlezen" blijft kort staan en is nooit een blokkade (.voorlees-fout heeft pointer-events: none).
   useEffect(() => {
     if (!s.voorleesFout) return;
@@ -83,6 +94,25 @@ export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
       weg = true;
     };
   }, [api, laadPoging]);
+
+  // Staat de tablet dicht (dagbudget op, buiten de tijden), dan kijkt hij elke minuut en bij terugkomen of een
+  // ouder intussen iets veranderde. Een fout negeren we: de volgende keer weer.
+  const wachtOpOuder = s.scherm === 'afgerond' || (s.scherm === 'vast' && (s.vast?.reden === 'budget-op' || s.vast?.reden === 'buiten-tijden'));
+  useEffect(() => {
+    if (!wachtOpOuder) return;
+    let weg = false;
+    const kijk = () => {
+      if (document.hidden) return;
+      api.profiel().then((profiel) => !weg && dispatch({ t: 'ververs', profiel }), () => undefined);
+    };
+    const t = setInterval(kijk, 60_000);
+    document.addEventListener('visibilitychange', kijk);
+    return () => {
+      weg = true;
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', kijk);
+    };
+  }, [api, wachtOpOuder]);
 
   const wereld = WERELDEN.find((w) => w.id === s.actief) ?? WERELDEN[0]!;
   const palet = useMemo(() => paletStrikt(wereld, s.eigen[s.actief]), [wereld, s.eigen, s.actief]);
@@ -324,9 +354,12 @@ export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
           eigen={s.eigen}
           onToggle={(id) => dispatch({ t: 'kiesWereld', id })}
           onEigen={() => dispatch({ t: 'naar', scherm: 'kleuren' })}
+          {...(s.stemOpties.length > 1 ? { onStem: () => dispatch({ t: 'naar', scherm: 'stemmen' }) } : {})}
           onKlaar={() => dispatch({ t: 'terug' })}
         />
       )}
+
+      {s.scherm === 'stemmen' && <Stemmen opties={s.stemOpties} gekozen={s.stemKeuze} speelt={stemSpeelt} onKies={kiesStem} onKlaar={() => dispatch({ t: 'terug' })} />}
 
       {s.scherm === 'kleuren' && (
         <Kleuren

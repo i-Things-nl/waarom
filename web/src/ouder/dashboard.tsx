@@ -313,7 +313,18 @@ export function Dashboard(p: {
               {d.apparaten.map((a) => (
                 <div class="apparaat" key={a.id} data-testid={`apparaat-${a.id}`}>
                   <div class="naam">{a.naam}<span class={a.soort === 'ouder' ? (a.meldingenWerken ? 'goed' : 'let-op') : ''}>{a.soort === 'kind' ? `${a.wie} · ${a.status}` : a.status}</span></div>
-                  {a.soort === 'kind' && a.status !== 'Ingetrokken' && (
+                  {a.soort === 'kind' && /ingetrokken/i.test(a.status) && (
+                    intrekken === a.id ? (
+                      <span class="rij">
+                        <span class="klein">Weg uit het overzicht? De back-up van deze tablet gaat ook weg.</span>
+                        <button type="button" class="knop gevaar" data-testid={`verwijderen-ja-${a.id}`} onClick={() => void api.verwijderApparaat(kind.id, a.id).then(() => { zetIntrekken(null); laad(); })}>Ja, verwijderen</button>
+                        <button type="button" class="knop" onClick={() => zetIntrekken(null)}>Nee</button>
+                      </span>
+                    ) : (
+                      <button type="button" class="knop" data-testid={`verwijderen-${a.id}`} onClick={() => zetIntrekken(a.id)}>Verwijderen</button>
+                    )
+                  )}
+                  {a.soort === 'kind' && !/ingetrokken/i.test(a.status) && (
                     intrekken === a.id ? (
                       <span class="rij">
                         <button type="button" class="knop gevaar" data-testid={`intrekken-ja-${a.id}`} onClick={() => void api.trekApparaatIn(kind.id, a.id).then(() => { zetIntrekken(null); laad(); })}>Ja, intrekken</button>

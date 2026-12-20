@@ -68,7 +68,16 @@ export const T = {
     kop: 'Kies je werelden',
     uitleg: 'Je mag er meer kiezen. Op je beginscherm wissel je met één tik.',
     eigen: 'Eigen kleuren maken',
+    stem: 'Kies je stem',
     klaar: 'Klaar',
+  },
+  stemmen: {
+    kop: 'Kies je stem',
+    uitleg: 'Tik op een stem. Dan hoor je hoe hij klinkt.',
+    voorbeeld: 'Hoi! Zo klink ik als ik voorlees.',
+    klaar: 'Klaar',
+    man: 'man',
+    vrouw: 'vrouw',
   },
   kleuren: {
     kop: 'Maak je eigen kleuren',
