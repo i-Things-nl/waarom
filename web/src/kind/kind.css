@@ -68,6 +68,22 @@ button:focus-visible { outline: 4px solid var(--w-text); outline-offset: 3px; }
 .twee { display: flex; gap: 28px; }
 .twee .knop { flex-direction: row; gap: 16px; width: 320px; height: 128px; font-size: 32px; border-radius: 32px; }
 
+/* Tablet liggend en lager dan de ontwerpmaat: onder elkaar paste "Ja, klopt" niet meer in beeld en moest het kind
+   scrollen. Daarom staan de knoppen hier rechts naast de vraag, en vult het geheel precies de ruimte onder de balk.
+   Een heel lange vraag scrolt binnen de kaart; de knoppen blijven altijd zichtbaar en houden hun 112+ px. */
+@media (min-width: 700px) and (orientation: landscape) and (max-height: 819px) {
+  .hoorde {
+    top: 150px; bottom: 20px; padding: 0 32px; box-sizing: border-box;
+    display: grid; grid-template-columns: minmax(0, 760px) auto; grid-template-rows: minmax(0, 1fr) auto;
+    align-content: center; justify-content: center; column-gap: 32px; row-gap: 16px;
+  }
+  .hoorde .kaart { grid-column: 1; grid-row: 1; width: 100%; max-height: 100%; overflow-y: auto; padding: 28px 36px; gap: 10px; align-self: center; }
+  .hoorde .groot { font-size: clamp(30px, 5.5vh, 48px); }
+  .hoorde .rustig { grid-column: 1; grid-row: 2; max-width: none; font-size: 22px; }
+  .hoorde .twee { grid-column: 2; grid-row: 1 / span 2; align-self: center; flex-direction: column; gap: 24px; }
+  .hoorde .twee .knop { width: 290px; height: 120px; }
+}
+
 /* Antwoord */
 .antwoord { position: absolute; left: 0; right: 0; top: 168px; bottom: 32px; display: flex; flex-direction: column; align-items: center; gap: 22px; }
 .antwoord .kaart { width: min(1000px, calc(100% - 64px)); padding: 30px 40px; display: flex; flex-direction: column; gap: 18px; }
@@ -79,6 +95,13 @@ button:focus-visible { outline: 4px solid var(--w-text); outline-offset: 3px; }
 .rij { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px; margin-top: auto; max-width: calc(100% - 48px); }
 .rij .knop { width: 196px; height: 116px; }
 .rij .knop.breed { width: 236px; }
+/* Tablet liggend en lager dan de ontwerpmaat: de knoppenrij (Nieuwe vraag / Klaar voor vandaag) blijft onderin
+   in beeld zonder scrollen; een lang antwoord scrolt binnen de kaart. */
+@media (min-width: 700px) and (orientation: landscape) and (max-height: 819px) {
+  .antwoord { top: 150px; bottom: 20px; gap: 16px; }
+  .antwoord .kaart { flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: 24px 36px; gap: 14px; }
+  .antwoord .rij { flex-shrink: 0; margin-top: 0; }
+}
 .hwjd { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
 .hwjd > div { padding: 20px; border-radius: 24px; display: flex; flex-direction: column; gap: 8px; }
 .hwjd b { font-size: 24px; font-weight: 900; }

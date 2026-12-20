@@ -72,3 +72,37 @@ for (const [w, h] of [[375, 667], [390, 844]] as const) {
     await context.close();
   });
 }
+
+// Tablet liggend met browserbalk (lager dan de ontwerpmaat): "Ja, klopt" en "Nog eens" staan zonder scrollen in beeld,
+// ook bij een heel lange vraag.
+for (const [w, h] of [[1280, 680], [1024, 600]] as const) {
+  test(`Ik-hoorde en antwoord op tablet liggend ${w}×${h}: knoppen in beeld zonder scrollen`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true });
+    const page = await context.newPage();
+    await page.goto('/kind/?intro=over&zin=60&pauze=30&denk=150&leeftijd=9-12');
+    await page.getByTestId('mic-knop').click();
+    await page.getByTestId('mic-knop').click();
+    await page.getByTestId('scherm-ikhoorde').waitFor();
+    await page.getByTestId('gehoorde-vraag').evaluate((el) => {
+      el.textContent = '“Waarom is de lucht blauw en waarom wordt hij dan soms helemaal oranje en rood als de zon ondergaat achter de huizen?”';
+    });
+    const scroll = await page.evaluate(() => { const bs = document.querySelector('.bs') as HTMLElement; return bs.scrollHeight - bs.clientHeight; });
+    expect(scroll, 'geen scroll nodig').toBeLessThanOrEqual(0);
+    for (const id of ['ja', 'nog-eens-hoorde']) {
+      const doos = await page.getByTestId(id).boundingBox();
+      expect(doos!.y + doos!.height, `${id} in beeld`).toBeLessThanOrEqual(h);
+      expect(Math.min(doos!.width, doos!.height), `${id} tikdoel`).toBeGreaterThanOrEqual(112);
+    }
+    // Antwoord: ook daar staat de knoppenrij zonder scrollen in beeld.
+    await page.getByTestId('ja').click();
+    await page.getByTestId('nieuwe-vraag').waitFor();
+    await page.getByTestId('antwoord-tekst').evaluate((el) => { el.textContent = (el.textContent ?? '').repeat(4); });
+    const scrollA = await page.evaluate(() => { const bs = document.querySelector('.bs') as HTMLElement; return bs.scrollHeight - bs.clientHeight; });
+    expect(scrollA, 'antwoord: geen scroll nodig').toBeLessThanOrEqual(0);
+    for (const k of await page.locator('.rij button:visible').all()) {
+      const doos = await k.boundingBox();
+      expect(doos!.y + doos!.height, 'antwoordknop in beeld').toBeLessThanOrEqual(h);
+    }
+    await context.close();
+  });
+}
