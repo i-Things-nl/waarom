@@ -488,13 +488,17 @@ test('beveiligingsbanner (r2-B1): e-maillink en gewijzigde AI-koppeling zichtbaa
 test('beveiligingsbanner (r2-nacontrole): een login van deze sessie zelf blijft staan tot een ander apparaat hem bevestigt; zonder push staat dat erbij', async ({ page }) => {
   await loginBekend(page, 'beveiliging=elders&push=uit');
   const banner = page.getByTestId('banner-beveiliging');
-  await expect(page.getByTestId('beveiliging-ander-apparaat')).toContainText('Bevestig dit op een telefoon waar je al eerder was ingelogd.');
+  await expect(page.getByTestId('beveiliging-ander-apparaat')).toContainText('Je deed dit op dit toestel, dus hier kun je de melding alleen verbergen.');
   await expect(page.getByTestId('beveiliging-push-uit')).toHaveText('Meldingen staan uit op dit apparaat, dus je hoort dit niet meteen. Zet ze aan bij Instellingen.');
   // "Ja, dat was ik" bevestigt alleen de koppeling; de e-maillink blijft.
   await page.getByTestId('beveiliging-ja').click();
   await expect(page.getByTestId('beveiliging-koppeling')).toHaveCount(0);
   await expect(banner).toContainText('Er is ingelogd met een e-maillink');
   await expect(page.getByTestId('beveiliging-ja')).toHaveCount(0);
+  // Wat deze sessie niet mag bevestigen, kan de ouder hier wel verbergen (alleen op dit toestel).
+  await page.getByTestId('beveiliging-verberg').click();
+  await expect(banner).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem('waarom.beveiliging.verborgen'))).toContain('inloglink|');
 });
 
 test('beveiligingsbanner: met push aan geen push-zin', async ({ page }) => {

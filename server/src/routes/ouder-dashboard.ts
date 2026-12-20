@@ -21,8 +21,11 @@ import { lokaalMoment, strengste } from '../budget/regels.js';
 import { KluisFout, ontsleutelTekst } from '../kluis.js';
 import type { Logger } from '../logger.js';
 import { gezinssleutel } from '../opslag/gezinssleutel.js';
-import type { GesprekRij, GezinOpslag, Kind, KindId, MeldingRij, OuderId, Rol } from '../opslag/types.js';
-import { GROEP_NAAR_UI, type C, type OuderHulp } from './ouder.js';
+import type { GesprekRij, GezinOpslag, Kind, KindId, MeldingRij, OuderId, Rol, Tijden } from '../opslag/types.js';
+
+/** Tijden zoals de app ze leest en terugstuurt (PUT /kinderen/:id/regels): [van, tot]. */
+const tijdenUi = (t: Tijden | null) => t && { doordeweeks: [t.doordeweeks.van, t.doordeweeks.tot], weekend: [t.weekend.van, t.weekend.tot] };
+import { GROEP_NAAR_UI, EXTRA_STAPPEN, extraPlafond, type C, type OuderHulp } from './ouder.js';
 
 export interface DashboardAfhankelijkheden {
   readonly serversleutel: Uint8Array;
@@ -174,6 +177,11 @@ export function dashboardRoutes(app: Hono<{ Variables: AuthVariabelen }>, h: Oud
         maxEuro: r.maxMaandMicroEur === null ? null : euro(r.maxMaandMicroEur),
         perKind: g.verbruik.maandKostenPerKind(moment.maand).map((x) => ({ naam: namen.get(x.kindId) ?? '', euro: euro(x.microEur) })),
       },
+      // De regels zelf, zodat de ouder tijden en vragen per dag later kan aanpassen (bewerkt alleen de eigen regel).
+      regel: { vragenPerDag: r.vragenPerDag, maxPerMaandEuro: r.maxMaandMicroEur === null ? null : euro(r.maxMaandMicroEur), tijden: tijdenUi(r.tijden) },
+      mijnRegel: ((m) => m && { vragenPerDag: m.vragenPerDag, maxPerMaandEuro: m.maxMaandMicroEur === null ? null : euro(m.maxMaandMicroEur), tijden: tijdenUi(m.tijden) })(g.regels.lijst(kind.id).find((x) => x.ouderId === c.get('ouder').ouderId)),
+      anderenRegels: g.regels.lijst(kind.id).some((x) => x.ouderId !== c.get('ouder').ouderId),
+      extra: { gegeven: vandaag.extraVragen, max: extraPlafond(g, kind.id), stappen: EXTRA_STAPPEN },
       tijden: r.tijden ? [`Doordeweeks ${r.tijden.doordeweeks.van}–${r.tijden.doordeweeks.tot}`, `Weekend ${r.tijden.weekend.van}–${r.tijden.weekend.tot}`] : ['Altijd'],
       leermodus: `${LEERMODUS_TEKST[laag.leermodus ?? (kind.leeftijdsgroep === '9-12' ? 'hint' : 'antwoord_buiten_huiswerk')]}${laag.schoolmodus ? ' · schoolmodus' : ''}`,
       apparaten: [

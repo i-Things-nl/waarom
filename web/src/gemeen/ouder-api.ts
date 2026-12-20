@@ -95,6 +95,14 @@ export interface Dashboard {
   /** `maxEuro` null = geen maximum per maand */
   kosten: { totaalEuro: number; maxEuro: number | null; perKind: { naam: string; euro: number }[] };
   tijden: string[];
+  /** wat nu geldt (de strengste regel van alle ouders); ontbreekt bij oudere servers */
+  regel?: KindRegelUi;
+  /** wat deze ouder zelf instelde; null = nog niets */
+  mijnRegel?: KindRegelUi | null;
+  /** stelt een andere ouder ook regels in? (dan geldt de strengste) */
+  anderenRegels?: boolean;
+  /** extra vragen vandaag: al gegeven, plafond per dag, en de keuzes (1, 5, 10) */
+  extra?: { gegeven: number; max: number; stappen: readonly number[] };
   leermodus: string;
   apparaten: Apparaat[];
   wijzigingen: { wie: string; wat: string; wanneer: string }[];
@@ -174,6 +182,13 @@ export interface OuderInstellingen {
   ouders: OuderPersoon[];
 }
 
+/** Tijden ['HH:MM', 'HH:MM'] per venster; `tijden` null = altijd open. */
+export interface KindRegelUi {
+  vragenPerDag: number | null;
+  maxPerMaandEuro: number | null;
+  tijden: { doordeweeks: [string, string]; weekend: [string, string] } | null;
+}
+
 export interface NieuwKind {
   bijnaam: string;
   groep: Leeftijdsgroep;
@@ -239,7 +254,9 @@ export interface OuderApi {
   wachtOpTablet(kindId: string): Promise<{ apparaat: string; apparaatId?: string }>;
   dashboard(kindId: string): Promise<Dashboard>;
   /** weigert of geeft `totaal: null` als er geen daglimiet is */
-  geefExtraVraag(kindId: string): Promise<{ gebruikt: number; totaal: number | null }>;
+  geefExtraVraag(kindId: string, aantal?: number): Promise<{ gebruikt: number; totaal: number | null }>;
+  /** tijden, vragen per dag en maandmaximum van deze ouder voor dit kind (de strengste regel van alle ouders geldt) */
+  bewaarRegels(kindId: string, regel: KindRegelUi): Promise<void>;
   /** een heel gesprek openen; bij 6–8 ziet het kind dat de ouder dit deed */
   gesprek(kindId: string, gesprekId: string): Promise<GesprekUitkomst>;
   trekApparaatIn(kindId: string, apparaatId: string): Promise<void>;

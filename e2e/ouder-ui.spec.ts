@@ -549,3 +549,27 @@ test('verzorger ziet de regel "meldingen staan uit" niet (krijgt nooit meldingen
   await expect(page.getByTestId('dashboard')).toBeVisible();
   await expect(page.getByTestId('meldingen-regel')).toHaveCount(0);
 });
+
+test('tijden en vragen per dag later aanpassen; extra vragen 1, 5 of 10 binnen het plafond', async ({ page }) => {
+  await page.goto('/ouder/?nep');
+  await expect(page.getByTestId('venster-doordeweeks')).toContainText('15:00 – 18:30');
+  await page.getByTestId('tijden-aanpassen').click();
+  await page.getByTestId('regel-doordeweeks-tot').fill('19:45');
+  await page.getByTestId('regel-vragen-10').click();
+  await page.getByTestId('regel-bewaar').click();
+  await expect(page.getByTestId('regel-bewaard')).toBeVisible();
+  await expect(page.getByTestId('venster-doordeweeks')).toContainText('15:00 – 19:45');
+  await expect(page.getByTestId('vandaag-tekst')).toContainText('van 10 vragen');
+  // eindtijd vóór begintijd: niet bewaren
+  await page.getByTestId('tijden-aanpassen').click();
+  await page.getByTestId('regel-weekend-tot').fill('08:00');
+  await page.getByTestId('regel-bewaar').click();
+  await expect(page.getByTestId('regel-fout')).toHaveText('De eindtijd moet na de begintijd liggen.');
+  await page.getByTestId('regel-annuleer').click();
+  // extra vragen: +5, dan kan +10 niet meer (plafond 10)
+  await page.getByTestId('extra-vraag-5').click();
+  await expect(page.getByTestId('extra-gegeven')).toHaveText('Sam kreeg 5 vragen extra.');
+  await expect(page.getByTestId('vandaag-tekst')).toContainText('van 15 vragen');
+  await expect(page.getByTestId('extra-vraag-10')).toBeDisabled();
+  await expect(page.getByTestId('extra-over')).toContainText('nog 5 extra');
+});

@@ -162,7 +162,8 @@ export function maakServerOuderApi(o: ServerOuderOpties = {}): OuderApi & OuderS
 
     // --- Dashboard ---------------------------------------------------------------------------------
     dashboard: (kindId) => json<Dashboard>('GET', `/kinderen/${encodeURIComponent(kindId)}/dashboard`),
-    geefExtraVraag: (kindId) => json<{ gebruikt: number; totaal: number | null }>('POST', `/kinderen/${encodeURIComponent(kindId)}/extra-vraag`, {}),
+    geefExtraVraag: (kindId, aantal = 1) => json<{ gebruikt: number; totaal: number | null }>('POST', `/kinderen/${encodeURIComponent(kindId)}/extra-vraag`, { aantal }),
+    bewaarRegels: async (kindId, regel) => { await json('PUT', `/kinderen/${encodeURIComponent(kindId)}/regels`, regel); },
     async gesprek(kindId, gesprekId): Promise<GesprekUitkomst> {
       const res = await vraag('GET', `/kinderen/${encodeURIComponent(kindId)}/gesprekken/${encodeURIComponent(gesprekId)}`);
       const data = (await res.json().catch(() => ({}))) as Json;

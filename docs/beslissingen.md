@@ -345,9 +345,16 @@ waarom en het alternatief. Open vragen voor de persoon staan onderaan onder **Vo
 - Vóór elke AI-aanroep: tijden → maandbudget → **atomaire reservering** van het dagbudget (twee
   tablets tegelijk kunnen er niet overheen, test). Komt het antwoordmodel niet aan bod (crisis,
   vaste tekst), dan wordt de vraag teruggegeven: vaste tekst kost geen bolletje.
-- "Eén vraag extra": elke rol (ook de verzorger), per dag, in het wijzigingslog, met een
-  **plafond per kind per dag** (standaard 3; alleen de beheerder stelt het in, 0–20). Zo kan
+- "Vragen extra": elke rol (ook de verzorger), per dag, in het wijzigingslog, met een
+  **plafond per kind per dag** (standaard 10; alleen de beheerder stelt het in, 0–20). Zo kan
   herhaald klikken de strengste regel van een andere ouder niet onbeperkt omzeilen (review-r2 M2).
+  2026-12-20: de ouder geeft 1, 5 of 10 vragen tegelijk (`{ aantal }`, atomair binnen het plafond);
+  het standaardplafond is daarom 10 per dag.
+- Tijden en vragen per dag zijn na de onboarding aan te passen in het dashboard (kaart "Tijden",
+  `PUT /kinderen/:id/regels`). Een ouder bewerkt zijn eigen regel; de strengste van alle ouders geldt.
+- Beveiligingsbanner (Partner): een gebeurtenis die deze sessie zelf veroorzaakte, kan de ouder hier
+  niet bevestigen (server), maar wel **verbergen op dit toestel** (localStorage). Op een eerder
+  ingelogd toestel blijft hij staan tot hij daar bevestigd is.
 - Toegangsteksten (buiten tijden, budget op, maandbudget op, koppeling kwijt, tablet ingetrokken)
   eindigen altijd met de Kindertelefoon (0800-0432), zonder melding en zonder kosten (review-r1
   F1); budget op en buiten tijden wijzen naar de echte wereld (F2); een leeg tijdvenster zegt

@@ -32,7 +32,15 @@ import { OpslagFout, ROLLEN, type ApparaatId, type GezinOpslag, type Kind, type 
 
 export const KOPPELCODE_MS = 5 * 60_000;
 export const UITNODIGING_MS = 48 * 60 * 60_000;
-export const STANDAARD_EXTRA_PER_DAG = 3;
+export const STANDAARD_EXTRA_PER_DAG = 10;
+/** Zoveel extra vragen kan een ouder in één keer geven (de knoppen in het dashboard). */
+export const EXTRA_STAPPEN = [1, 5, 10] as const;
+
+/** Plafond voor extra vragen per kind per dag (review-r2 M2); standaard 10, de beheerder stelt 0–20 in. */
+export function extraPlafond(g: GezinOpslag, kindId: KindId): number {
+  const w = g.instellingen.haal(kindId)['extraPerDag'];
+  return typeof w === 'number' && Number.isInteger(w) && w >= 0 && w <= 20 ? w : STANDAARD_EXTRA_PER_DAG;
+}
 
 /** De UI rekent met halfopen groepen 3-5/6-8/9-11; de server met 3-6/6-9/9-12. Zelfde grenzen. */
 const UI_NAAR_GROEP: Readonly<Record<string, Leeftijdsgroep>> = { '3-5': '3-6', '6-8': '6-9', '9-11': '9-12', '12+': '12+', '3-6': '3-6', '6-9': '6-9', '9-12': '9-12' };
@@ -397,12 +405,6 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4, backup, wisBacku
     };
   };
 
-  /** Plafond voor "één vraag extra" per kind per dag (review-r2 M2); standaard 3, de beheerder stelt in. */
-  const extraPlafond = (g: GezinOpslag, kindId: KindId): number => {
-    const w = g.instellingen.haal(kindId)['extraPerDag'];
-    return typeof w === 'number' && Number.isInteger(w) && w >= 0 && w <= 20 ? w : STANDAARD_EXTRA_PER_DAG;
-  };
-
   app.put('/kinderen/:kindId/extra-plafond', beheer, async (c) => {
     const k = kindVan(c);
     if (!k) return fout(c, 404, 'Niet gevonden.');
@@ -413,13 +415,20 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4, backup, wisBacku
     return c.json({ extraPerDag: max });
   });
 
-  app.post('/kinderen/:kindId/extra-vraag', (c) => {
+  app.post('/kinderen/:kindId/extra-vraag', async (c) => {
     const k = kindVan(c);
     if (!k) return fout(c, 404, 'Niet gevonden.');
+    const gevraagd = (await leesJson(c))?.['aantal'] ?? 1;
+    if (!EXTRA_STAPPEN.some((x) => x === gevraagd)) return fout(c, 400, `Kies ${EXTRA_STAPPEN.join(', ')} vragen extra.`);
+    const aantal = gevraagd as number;
     const { dag } = lokaalMoment(nu(), tijdzone);
-    const v = k.g.verbruik.extraVraag(k.kind.id, dag, extraPlafond(k.g, k.kind.id));
-    if (!v) return fout(c, 409, `Vandaag kan er niet nog een vraag extra bij (maximaal ${extraPlafond(k.g, k.kind.id)}).`);
-    log(c, `Eén vraag extra voor ${k.kind.bijnaam}`, k.kind.id, true);
+    const max = extraPlafond(k.g, k.kind.id);
+    const v = k.g.verbruik.extraVraag(k.kind.id, dag, max, aantal);
+    if (!v) {
+      const over = Math.max(0, max - k.g.verbruik.dag(k.kind.id, dag).extraVragen);
+      return fout(c, 409, over === 0 ? `Vandaag kunnen er geen vragen extra meer bij (maximaal ${max} per dag).` : `Vandaag kunnen er nog maar ${over} ${over === 1 ? 'vraag' : 'vragen'} extra bij (maximaal ${max} per dag).`);
+    }
+    log(c, aantal === 1 ? `Eén vraag extra voor ${k.kind.bijnaam}` : `${aantal} vragen extra voor ${k.kind.bijnaam}`, k.kind.id, true);
     return c.json({ gebruikt: v.aantalVragen, totaal: strengste(k.g.regels.lijst(k.kind.id)).vragenPerDag + v.extraVragen });
   });
 
