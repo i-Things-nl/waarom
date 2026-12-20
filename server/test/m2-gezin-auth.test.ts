@@ -657,6 +657,24 @@ describe('M2-nawerk r2 en QA', () => {
     expect(d.json['tijden']).toEqual(['Doordeweeks 14:00–19:30', 'Weekend 10:00–20:00']);
   });
 
+  it('regels ná het koppelen van de tablet: tijden uit en 5 per dag geldt meteen op de tablet', async () => {
+    const env = omgeving();
+    const { b } = await installeer(env);
+    // Doordeweeks 16:00–17:00: om 15:00 (de klok van deze test) is Waarom dicht.
+    const { kindId, token } = await kindMetTablet(env, b, { ...NIEUW_KIND, tijden: { doordeweeks: ['16:00', '17:00'], weekend: ['08:00', '20:00'] } });
+    expect((await stelVraag(env, token, 'Waarom is de lucht blauw?')).uitkomst['reden']).toBe('buiten-tijden');
+    const dicht = await env.app.request('/api/kind/profiel', { headers: { authorization: `Bearer ${token}` } });
+    expect(((await dicht.json()) as Record<string, unknown>)['open']).toBe(false);
+    expect((await b.vraag('PUT', `/api/ouder/kinderen/${kindId}/regels`, { vragenPerDag: 5, maxPerMaandEuro: null, tijden: null })).status).toBe(200);
+    const profiel = await env.app.request('/api/kind/profiel', { headers: { authorization: `Bearer ${token}` } });
+    expect((await profiel.json()) as Record<string, unknown>).toMatchObject({ dagBudget: 5, open: true });
+    for (let i = 0; i < 5; i++) {
+      const v = await stelVraag(env, token, `Waarom vraag ${i}?`);
+      expect(v.uitkomst['soort'], JSON.stringify(v.uitkomst)).toBe('antwoord');
+    }
+    expect((await stelVraag(env, token, 'Nog eentje?')).uitkomst['reden']).toBe('budget-op');
+  });
+
   it('M2: "één vraag extra" heeft een plafond per kind per dag (beheerder stelt in)', async () => {
     const env = omgeving();
     const { b } = await installeer(env);

@@ -332,7 +332,8 @@ export function kindRoutes({
     if (!x) return nietGekoppeld(c);
     const { k, g, kind } = x;
     const regel = strengste(g.regels.lijst(kind.id));
-    const vandaag = g.verbruik.dag(kind.id, lokaalMoment(nu(), tijdzone).dag);
+    const moment = lokaalMoment(nu(), tijdzone);
+    const vandaag = g.verbruik.dag(kind.id, moment.dag);
     const inst = g.instellingen.haal(kind.id);
     const thema = (inst['thema'] ?? {}) as Record<string, unknown>;
     return c.json({
@@ -340,6 +341,9 @@ export function kindRoutes({
       leeftijdsgroep: GROEP_NAAR_UI[kind.leeftijdsgroep],
       dagBudget: regel.vragenPerDag + vandaag.extraVragen,
       gebruikt: vandaag.aantalVragen,
+      // Binnen de tijden en het maandbudget? De tablet vraagt het profiel opnieuw op zolang hij dicht staat,
+      // zodat een ouder die later de tijden of het aantal vragen verandert, de tablet meteen weer opent.
+      open: toegangVooraf(regel, moment, g.verbruik.maandKosten(kind.id, moment.maand)).soort === 'ok',
       ouders: typeof inst['ouders'] === 'string' && inst['ouders'] ? inst['ouders'] : 'je ouders',
       favorieteWerelden: Array.isArray(thema['favorieteWerelden']) ? thema['favorieteWerelden'] : ['ruimte'],
       actieveWereld: typeof thema['actieveWereld'] === 'string' ? thema['actieveWereld'] : 'ruimte',

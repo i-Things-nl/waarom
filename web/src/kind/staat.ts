@@ -97,6 +97,8 @@ export const BEGINSTAAT: Staat = {
 
 export type Actie =
   | { t: 'profiel'; profiel: KindProfiel }
+  /** Het profiel opnieuw opgehaald terwijl de tablet openstaat: alleen het budget en of hij weer open mag. */
+  | { t: 'ververs'; profiel: KindProfiel }
   | { t: 'introKlaar' }
   | { t: 'luister' }
   | { t: 'gehoord'; tekst: string; smalCrisis?: boolean }
@@ -152,6 +154,16 @@ export function verwerk(s: Staat, a: Actie): Staat {
   switch (a.t) {
     case 'profiel':
       return begin(a.profiel);
+    case 'ververs': {
+      // Alleen in rust: tijdens denken of praten telt de server de vraag al, de app pas bij de eerste zin.
+      if (s.stem !== 'klaar' || !s.profiel) return s;
+      const over = Math.max(0, a.profiel.dagBudget - a.profiel.gebruikt);
+      const n = { ...s, budget: a.profiel.dagBudget, over };
+      const dicht = s.scherm === 'afgerond' || (s.scherm === 'vast' && (s.vast?.reden === 'budget-op' || s.vast?.reden === 'buiten-tijden'));
+      // Een ouder gaf extra vragen of ruimere tijden: de tablet gaat vanzelf weer open.
+      if (dicht && over > 0 && a.profiel.open !== false) return { ...n, scherm: 'start', vast: null };
+      return s.scherm === 'start' || dicht ? n : s;
+    }
     case 'introKlaar':
       return { ...s, scherm: s.over === 0 ? 'afgerond' : 'start', stem: 'klaar' };
     case 'luister':

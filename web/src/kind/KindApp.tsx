@@ -95,6 +95,25 @@ export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
     };
   }, [api, laadPoging]);
 
+  // Staat de tablet dicht (dagbudget op, buiten de tijden), dan kijkt hij elke minuut en bij terugkomen of een
+  // ouder intussen iets veranderde. Een fout negeren we: de volgende keer weer.
+  const wachtOpOuder = s.scherm === 'afgerond' || (s.scherm === 'vast' && (s.vast?.reden === 'budget-op' || s.vast?.reden === 'buiten-tijden'));
+  useEffect(() => {
+    if (!wachtOpOuder) return;
+    let weg = false;
+    const kijk = () => {
+      if (document.hidden) return;
+      api.profiel().then((profiel) => !weg && dispatch({ t: 'ververs', profiel }), () => undefined);
+    };
+    const t = setInterval(kijk, 60_000);
+    document.addEventListener('visibilitychange', kijk);
+    return () => {
+      weg = true;
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', kijk);
+    };
+  }, [api, wachtOpOuder]);
+
   const wereld = WERELDEN.find((w) => w.id === s.actief) ?? WERELDEN[0]!;
   const palet = useMemo(() => paletStrikt(wereld, s.eigen[s.actief]), [wereld, s.eigen, s.actief]);
 

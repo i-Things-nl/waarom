@@ -13,6 +13,8 @@ export interface KindProfiel {
   dagBudget: number;
   /** al gebruikt vandaag */
   gebruikt: number;
+  /** Nu binnen de tijden en het maandbudget (los van het dagbudget). Ontbreekt bij een oude server. */
+  open?: boolean;
   /** hoe het kind zijn ouders noemt; standaard "je ouders" (besluit 6) */
   ouders: string;
   favorieteWerelden: WereldId[];
