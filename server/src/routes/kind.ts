@@ -723,6 +723,8 @@ export function kindRoutes({
         }
         logger.info('melding', { ernst: r.melding.ernst, opgeslagen: mag });
       }
+      // Een storing zonder spoor in de logs is niet te vinden (2026-12-20); de soort zegt waar het zat.
+      if (r.gedrag === 'storing') logger.waarschuwing('storing bij een vraag', { soort: r.storingSoort ?? 'antwoord zonder tekst' });
       if (r.uitvoerAfkeur) logger.info('uitvoer afgekeurd', { reden: r.uitvoerAfkeur.reden, ernst: r.uitvoerAfkeur.ernst });
 
       clearTimeout(deadline);

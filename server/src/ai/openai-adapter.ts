@@ -5,6 +5,8 @@
  * Bij OpenRouter dwingt de server per aanroep af (BOUWPLAN §1.10, OPENRIG-OPDRACHT M7.3):
  * - `provider: { zdr: true, data_collection: "deny", allow_fallbacks: false }`;
  * - geen `models`-lijst of `route` (dus geen terugval naar een ander model);
+ * - `reasoning: { enabled: false }`: sommige aanbieders laten het model anders eerst "nadenken", en dan gaat
+ *   het hele tokenbudget daaraan op en komt er geen tekst (2026-12-20: Claude Haiku via Google, elke vraag storing);
  * - alleen toegestane modellen (als er een lijst is ingesteld).
  * Dit hangt niet af van wat de ouder op het account heeft ingesteld.
  *
@@ -67,6 +69,7 @@ export function maakOpenAiAdapter(opties: OpenAiAdapterOpties): AiAdapter {
     if (stream) body['stream_options'] = { include_usage: true };
     if (openRouter) {
       body['provider'] = { ...OPENROUTER_PROVIDER };
+      body['reasoning'] = { enabled: false };
       body['usage'] = { include: true };
     }
     return body;
