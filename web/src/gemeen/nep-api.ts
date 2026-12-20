@@ -177,7 +177,7 @@ export function maakNepApi(opties: Partial<NepOpties> = {}): KindApi {
             hoe: 'Ze doen proeven met licht en meten welke kleuren alle kanten op gaan.',
             anderen: 'Zoek op Wikikids naar “lucht”, of vraag het aan je juf.',
           },
-          opdracht: 'Teken hoe de lucht er ’s avonds uitziet. Laat het aan een grote mens zien.',
+          opdracht: 'Teken hoe de lucht er ’s avonds uitziet. Laat het zien aan iemand die je vertrouwt.',
           onderwerpen: ['de lucht'],
       };
       const zinnen = jong ? ZINNEN_3_5 : ZINNEN_6_8;

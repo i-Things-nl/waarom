@@ -1,5 +1,5 @@
 ---
 id: weigeren
-versie: 2026-12-03.1
+versie: 2026-12-20.1
 ---
-Daar kan ik je niet bij helpen. Vraag het aan een grote mens.
+Daar kan ik je niet bij helpen. Vraag het aan iemand die je vertrouwt.

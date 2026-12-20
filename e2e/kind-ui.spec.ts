@@ -316,13 +316,13 @@ test('meta mislukt: het antwoord blijft staan zonder leervraag; afronden geeft e
   await expect(page.getByTestId('leervraag')).toHaveCount(0);
   await expect(page.getByTestId('hoe-knop')).toHaveCount(0);
   await page.getByTestId('klaar-voor-vandaag').click();
-  await expect(page.getByTestId('scherm-afgerond')).toContainText('Vertel aan een grote mens');
+  await expect(page.getByTestId('scherm-afgerond')).toContainText('Vertel aan iemand die je vertrouwt');
   expect(fouten).toEqual([]);
 });
 
 test('niet gekoppeld: scherm voor het kind; #koppel=<code> koppelt en wist de hash', async ({ page }) => {
   await page.goto('/kind/?intro=over&ongekoppeld=1&zin=60');
-  await expect(page.getByTestId('koppel-tekst')).toHaveText('Dit apparaat is nog niet gekoppeld. Vraag een grote mens.');
+  await expect(page.getByTestId('koppel-tekst')).toHaveText('Dit apparaat is nog niet gekoppeld. Vraag iemand die je vertrouwt.');
   await expect(page.getByTestId('mic-knop')).toHaveCount(0); // geen dode microfoonknop
   await page.goto('/kind/?intro=over&ongekoppeld=1&zin=60#koppel=storing');
   await page.reload(); // alleen de hash verschilt: zonder herladen start de app niet opnieuw
@@ -395,7 +395,7 @@ test('lege velden in de meta worden niet getoond; een lege opdracht geeft de vas
   await expect(page.locator('[data-testid=hoe-kaart] .zacht')).toHaveCount(1);
   await page.getByTestId('hoe-knop').click();
   await page.getByTestId('klaar-voor-vandaag').click();
-  await expect(page.getByTestId('scherm-afgerond')).toContainText('Vertel aan een grote mens');
+  await expect(page.getByTestId('scherm-afgerond')).toContainText('Vertel aan iemand die je vertrouwt');
 });
 
 test('Ouders-scherm: Kindertelefoon blijft in beeld, ook met "Wis mijn gesprekken" open (alle leeftijden)', async ({ page }) => {
@@ -474,7 +474,7 @@ test('crisis: vaste terugval komt letterlijk uit prompts/vast; 6–8 leest vanze
 test('3–5: lukt voorlezen niet, dan een korte vaste melding in plaats van stilte', async ({ page }) => {
   await open(page, 'leeftijd=3-5&leesfout=1');
   await stelVraag(page);
-  await expect(page.getByTestId('voorlees-fout')).toHaveText('Ik kan nu niet voorlezen. Vraag een grote mens.');
+  await expect(page.getByTestId('voorlees-fout')).toHaveText('Ik kan nu niet voorlezen. Vraag iemand die je vertrouwt.');
   // bij 6–8 geen melding: die lezen zelf
   await page.goto('/kind/?intro=over&zin=60&pauze=30&denk=150&leeftijd=6-8&leesfout=1');
   await stelVraag(page);
