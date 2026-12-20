@@ -346,15 +346,20 @@ body { background: var(--o-bg) radial-gradient(1200px 400px at 50% -200px, #e7e9
 .instellingen-kop .klein { color: #c9c7ec; }
 .instellingen-kop .terug { background: rgba(255, 255, 255, 0.12); border-color: transparent; color: #fff; }
 .telefoon.breed { max-width: 640px; }
-@media (min-width: 1000px) {
-  .instellingen-raster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
-  .telefoon.breed { max-width: 1040px; }
-}
+/* Twee doorlopende kolommen (geen rijen): korte en lange kaarten sluiten op elkaar aan, zonder gaten. */
 .instellingen-raster { display: flex; flex-direction: column; gap: 18px; }
-@media (min-width: 1000px) { .instellingen-raster { display: grid; } }
+@media (min-width: 1000px) {
+  .telefoon.breed { max-width: 1040px; }
+  .instellingen-raster { display: block; columns: 2; column-gap: 18px; }
+  .instellingen-raster > .kaart { break-inside: avoid; margin: 0 0 18px; width: 100%; box-sizing: border-box; }
+}
 .tijdrij { gap: 8px; }
 .tijdrij input[type='time'] { min-width: 0; width: 100%; box-sizing: border-box; }
 .tijdrij > .klein { flex: none; white-space: nowrap; overflow-wrap: normal; }
 .kop .tab-nieuw { color: #fde68a; border: 1px dashed rgba(253, 230, 138, 0.5); }
 .stat { flex: 1 1 0; min-width: 0; }
 @media (max-width: 480px) { .statrij > .klein { flex-basis: 100%; margin-left: 0 !important; } .stat { padding: 8px 12px; } .stat b { font-size: 22px; } }
+/* een link die eruitziet als knop: zelfde hoogte en kleur als een gewone knop */
+a.knop { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; color: var(--o-tekst); text-decoration: none; }
+a.knop:hover { color: var(--o-tekst); }
+.kaart > .knop, .kaart > a.knop { align-self: flex-start; }
