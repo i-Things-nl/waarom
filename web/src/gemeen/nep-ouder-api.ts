@@ -151,6 +151,7 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
   const beoordeeld = new Map<string, 'ja' | 'nee'>();
   const extra = new Map<string, number>();
   const ingetrokken = new Set<string>();
+  const verwijderd = new Set<string>();
   let bewaartermijn: OuderInstellingen['bewaartermijn'] = { gesprekkenDagen: 30, meldingenDagen: 90, verbruikMaanden: 13 };
   let nr = 0;
 
@@ -199,7 +200,7 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
       extra: { gegeven: extraVraag, max: 10, stappen: [1, 5, 10] },
       leermodus: 'Leermodus: altijd aan',
       apparaten: [
-        { id: 'a1', naam: 'iPad woonkamer', soort: 'kind', wie: k.bijnaam, status: ingetrokken.has('a1') ? 'Ingetrokken' : '12 min geleden actief' },
+        ...(verwijderd.has('a1') ? [] : [{ id: 'a1', naam: 'iPad woonkamer', soort: 'kind' as const, wie: k.bijnaam, status: ingetrokken.has('a1') ? 'ingetrokken' : '12 min geleden actief' }]),
         { id: 'a2', naam: 'Telefoon papa', soort: 'ouder', wie: 'Papa', status: 'Meldingen werken', meldingenWerken: true },
         { id: 'a3', naam: 'Telefoon mama', soort: 'ouder', wie: 'Mama', status: 'Meldingen staan uit · alleen e-mail', meldingenWerken: false },
       ],
@@ -327,6 +328,10 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
     },
     async trekApparaatIn(_kindId, apparaatId) {
       ingetrokken.add(apparaatId);
+    },
+    async verwijderApparaat(_kindId, apparaatId) {
+      if (!ingetrokken.has(apparaatId)) throw new Error('Trek de tablet eerst in.');
+      verwijderd.add(apparaatId);
     },
     async beoordeelMelding(id, nuttig) {
       beoordeeld.set(id, nuttig ? 'ja' : 'nee');

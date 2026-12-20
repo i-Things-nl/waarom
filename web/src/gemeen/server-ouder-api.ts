@@ -180,6 +180,8 @@ export function maakServerOuderApi(o: ServerOuderOpties = {}): OuderApi & OuderS
       if (res.status !== 404) throw new Error(((await res.json().catch(() => ({}))) as Json)['fout'] as string ?? 'Er ging iets mis.');
       await leeg('DELETE', `/ouder-apparaten/${encodeURIComponent(apparaatId)}`);
     },
+    verwijderApparaat: (kindId, apparaatId) =>
+      leeg('DELETE', `/kinderen/${encodeURIComponent(kindId)}/apparaten/${encodeURIComponent(apparaatId)}/verwijderen`),
     melding: (id) => json<Melding>('GET', `/meldingen/${encodeURIComponent(id)}`),
     beoordeelMelding: (id, nuttig) => leeg('POST', `/meldingen/${encodeURIComponent(id)}/beoordeling`, { nuttig }),
 

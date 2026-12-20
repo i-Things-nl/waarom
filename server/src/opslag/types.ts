@@ -296,6 +296,8 @@ export interface Apparaten {
   lijst(kindId?: KindId): Apparaat[];
   /** Trekt het apparaat in; daarna werkt het token niet meer. */
   trekIn(id: ApparaatId): boolean;
+  /** Haalt een ingetrokken tablet weg uit het overzicht (met zijn back-up). Alleen als hij al ingetrokken is. */
+  verwijder(id: ApparaatId): boolean;
 }
 
 export interface Regels {

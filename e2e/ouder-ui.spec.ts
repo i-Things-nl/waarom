@@ -90,7 +90,11 @@ test('dashboard: zorgmelding bovenaan, vandaag, extra vraag, intrekken', async (
   await expect(page.getByTestId('inzage-uitleg')).toContainText('ziet Sam in de app dat je het gelezen hebt');
   await page.getByTestId('intrekken-a1').click();
   await page.getByTestId('intrekken-ja-a1').click();
-  await expect(page.getByTestId('apparaat-a1')).toContainText('Ingetrokken');
+  await expect(page.getByTestId('apparaat-a1')).toContainText('ingetrokken');
+  await expect(page.getByTestId('intrekken-a1')).toHaveCount(0);
+  await page.getByTestId('verwijderen-a1').click();
+  await page.getByTestId('verwijderen-ja-a1').click();
+  await expect(page.getByTestId('apparaat-a1')).toHaveCount(0);
   // 9–11: alleen gedeelde gesprekken openen
   await page.getByTestId('tab-k2').click();
   await expect(page.getByTestId('heel-g4')).toBeVisible();

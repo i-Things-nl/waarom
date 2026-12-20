@@ -302,6 +302,22 @@ describe('kind koppelen', () => {
     expect((await env.app.request('/api/kind/profiel', { headers: { authorization: `Bearer ${nieuwToken()}` } })).status).toBe(401);
   });
 
+  it('ingetrokken tablet verwijderen: pas na intrekken, en dan weg uit het overzicht', async () => {
+    const env = omgeving();
+    const { b } = await installeer(env);
+    const { kindId, token } = await kindMetTablet(env, b);
+    const lijst = async () => (await b.vraag('GET', `/api/ouder/kinderen/${kindId}/overzicht`)).json['apparaten'] as { id: string }[];
+    const apparaatId = (await lijst())[0]?.id;
+    const pad = `/api/ouder/kinderen/${kindId}/apparaten/${apparaatId}`;
+    expect((await b.vraag('DELETE', `${pad}/verwijderen`)).status).toBe(409);
+    expect((await b.vraag('DELETE', pad)).status).toBe(200);
+    expect((await b.vraag('DELETE', pad)).status).toBe(200); // nog eens intrekken: niets aan de hand
+    expect((await b.vraag('DELETE', `${pad}/verwijderen`)).status).toBe(200);
+    expect(await lijst()).toEqual([]);
+    expect((await b.vraag('DELETE', `${pad}/verwijderen`)).status).toBe(404);
+    expect((await env.app.request('/api/kind/profiel', { headers: { authorization: `Bearer ${token}` } })).status).toBe(401);
+  });
+
   it('ingetrokken tablet: geen profiel, geen AI, maar het vangnet werkt nog', async () => {
     const env = omgeving();
     const { b } = await installeer(env);

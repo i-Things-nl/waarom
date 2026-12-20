@@ -453,13 +453,27 @@ export function ouderRoutes({ opslag, origin, tijdzone, nu, m4, backup, wisBacku
     if (!k) return fout(c, 404, 'Niet gevonden.');
     const id = c.req.param('apparaatId') as ApparaatId;
     if (!k.g.apparaten.lijst(k.kind.id).some((a) => a.id === id)) return fout(c, 404, 'Niet gevonden.');
-    k.g.apparaten.trekIn(id);
+    // Al ingetrokken: niets te doen (en geen tweede melding).
+    if (!k.g.apparaten.trekIn(id)) return c.json({ ok: true });
     log(c, `Tablet van ${k.kind.bijnaam} ingetrokken`, k.kind.id, true);
     // Melding ontkoppeld apparaat (BOUWPLAN §7): de andere ouders zien het in het dagoverzicht.
     if (m4) {
       const wie = k.g.ouders.haal(c.get('ouder').ouderId)?.weergavenaam ?? 'een ouder';
       systeemMelding(k.g, m4.serversleutel, k.kind.id, 'apparaat_ontkoppeld', 'middel', `De tablet van ${k.kind.bijnaam} is ontkoppeld door ${wie}.`, opslag.partner?.pk(k.g.gezinId));
     }
+    return c.json({ ok: true });
+  });
+
+  /** Een ingetrokken tablet uit het overzicht halen (zijn back-up gaat mee). Een gekoppelde tablet eerst intrekken. */
+  app.delete('/kinderen/:kindId/apparaten/:apparaatId/verwijderen', inhoud, (c) => {
+    const k = kindVan(c);
+    if (!k) return fout(c, 404, 'Niet gevonden.');
+    const id = c.req.param('apparaatId') as ApparaatId;
+    const a = k.g.apparaten.lijst(k.kind.id).find((x) => x.id === id);
+    if (!a) return fout(c, 404, 'Niet gevonden.');
+    if (!a.ingetrokkenOp) return fout(c, 409, 'Trek de tablet eerst in.');
+    k.g.apparaten.verwijder(id);
+    log(c, `Ingetrokken tablet van ${k.kind.bijnaam} verwijderd`, k.kind.id, true);
     return c.json({ ok: true });
   });
 

@@ -268,6 +268,8 @@ export interface OuderApi {
   /** een heel gesprek openen; bij 6–8 ziet het kind dat de ouder dit deed */
   gesprek(kindId: string, gesprekId: string): Promise<GesprekUitkomst>;
   trekApparaatIn(kindId: string, apparaatId: string): Promise<void>;
+  /** een ingetrokken tablet uit het overzicht halen (met zijn back-up) */
+  verwijderApparaat(kindId: string, apparaatId: string): Promise<void>;
   melding(id: string): Promise<Melding>;
   beoordeelMelding(id: string, nuttig: boolean): Promise<void>;
   gezinslaag(kindId: string): Promise<Gezinslaag>;
