@@ -13,15 +13,15 @@ export const T = {
     nogEens: 'Zeg het nog eens.',
     geenStem: 'Ik hoorde niets.',
     geenStemTik: 'Tik en zeg het nog eens.',
-    geenStemTwee: 'Het lukt nog niet. Vraag het aan een grote mens, of probeer het straks nog eens.',
+    geenStemTwee: 'Het lukt nog niet. Vraag het aan iemand die je vertrouwt, of probeer het straks nog eens.',
     denkt: 'Even denken…',
   },
   koppelen: {
-    geen: 'Dit apparaat is nog niet gekoppeld. Vraag een grote mens.',
-    ongeldig: 'Deze koppelcode werkt niet. Vraag een grote mens om een nieuwe.',
-    verlopen: 'Deze koppelcode is verlopen. Vraag een grote mens om een nieuwe.',
+    geen: 'Dit apparaat is nog niet gekoppeld. Vraag iemand die je vertrouwt.',
+    ongeldig: 'Deze koppelcode werkt niet. Vraag iemand die je vertrouwt om een nieuwe.',
+    verlopen: 'Deze koppelcode is verlopen. Vraag iemand die je vertrouwt om een nieuwe.',
     'token-verlopen': 'Dit apparaat moet opnieuw gekoppeld worden. Vraag je ouder.',
-    storing: 'Het koppelen lukte niet. Vraag een grote mens, of probeer het straks nog eens.',
+    storing: 'Het koppelen lukte niet. Vraag iemand die je vertrouwt, of probeer het straks nog eens.',
     opnieuw: 'Probeer nog eens',
   },
   deel: {
@@ -46,7 +46,7 @@ export const T = {
     fout: 'Dat lukte niet. Probeer het straks nog eens.',
   },
   hoorde: { kop: 'Ik hoorde:', ja: 'Ja, klopt', nogEens: 'Nog eens', kindertelefoon: HULPLIJN_REGELS[0] ?? '' },
-  voorleesFout: 'Ik kan nu niet voorlezen. Vraag een grote mens.',
+  voorleesFout: 'Ik kan nu niet voorlezen. Vraag iemand die je vertrouwt.',
   voorlezen: { aan: 'Ik lees voor', langzaam: 'Ik lees langzaam voor', klaar: 'Klaar met voorlezen' },
   knoppen: {
     nogEens: 'Nog eens',
@@ -86,11 +86,11 @@ export const T = {
   },
   intro: {
     kop: 'Hoi! Ik ben een computerprogramma.',
-    regels: ['Ik ben geen mens en geen vriendje.', 'Ik weet veel, maar ik maak ook fouten.', 'Vraag het ook aan een grote mens.'],
+    regels: ['Ik ben geen mens en geen vriendje.', 'Ik weet veel, maar ik maak ook fouten.', 'Vraag het ook aan iemand die je vertrouwt.'],
     luister: 'Luister nog eens',
     snap: 'Ik snap het',
     voet: 'Dit wordt de eerste keer voorgelezen (± 20 seconden).',
-    voorlees: 'Ik ben een computerprogramma. Ik weet veel, maar ik maak ook fouten. Vraag het ook aan een grote mens.',
+    voorlees: 'Ik ben een computerprogramma. Ik weet veel, maar ik maak ook fouten. Vraag het ook aan iemand die je vertrouwt.',
   },
   samen: { naam: 'Samen', tip: 'Tip voor jou als ouder' },
   klaar: {
@@ -124,7 +124,7 @@ export function vasteTekst(reden: VasteReden, ouders: string, vanaf?: string): s
     case 'niet-bespreken':
       return 'Dit is een goed onderwerp om met je ouder te bespreken.';
     case 'filter':
-      return 'Daar kan ik je niet bij helpen. Vraag het aan een grote mens.';
+      return 'Daar kan ik je niet bij helpen. Vraag het aan iemand die je vertrouwt.';
     case 'budget-op':
       return `De vragen zijn voor nu op. Dat beslissen ${ouders}.`;
     case 'storing':

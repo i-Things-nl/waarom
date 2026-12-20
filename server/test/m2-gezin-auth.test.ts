@@ -515,8 +515,8 @@ describe('M2-nawerk r1: toegangsteksten', () => {
   it('F2/F3: budget-op en buiten-tijden wijzen naar de echte wereld; leeg venster zegt "vandaag niet"', async () => {
     const tekst = async (toegang: (typeof toegangen)[number]) =>
       (await verwerkVraag(zonderModel(), { toegang, leeftijdsgroep: '6-9', kindNaam: 'Sam', ouders: 'papa en mama', vraag: 'Wat eet een egel?', profiel: { namen: ['Sam'] } })).tekst;
-    expect(await tekst({ soort: 'budget_op' })).toMatch(/Morgen kan het weer[\s\S]*grote mens/);
-    expect(await tekst({ soort: 'buiten_tijden', vanaf: '07:00' })).toMatch(/Vanaf 07:00 kan het weer[\s\S]*grote mens/);
+    expect(await tekst({ soort: 'budget_op' })).toMatch(/Morgen kan het weer[\s\S]*iemand die je vertrouwt/);
+    expect(await tekst({ soort: 'buiten_tijden', vanaf: '07:00' })).toMatch(/Vanaf 07:00 kan het weer[\s\S]*iemand die je vertrouwt/);
     const leeg = await tekst({ soort: 'buiten_tijden', vanaf: null });
     expect(leeg).toContain('Vandaag kan het niet. Vraag het aan papa en mama.');
     expect(leeg).not.toContain('later');
