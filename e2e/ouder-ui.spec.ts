@@ -573,3 +573,19 @@ test('tijden en vragen per dag later aanpassen; extra vragen 1, 5 of 10 binnen h
   await expect(page.getByTestId('extra-vraag-10')).toBeDisabled();
   await expect(page.getByTestId('extra-over')).toContainText('nog 5 extra');
 });
+
+test('gesprekken lezen: de gids staat bovenaan, en zonder tablet wijst hij naar koppelen (QR)', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/ouder/?nep');
+  const gids = page.getByTestId('gesprekken-gids');
+  await expect(gids).toHaveAttribute('data-klaar', 'ja');
+  await expect(page.getByTestId('gids-stand')).toContainText('Alles staat klaar');
+  await page.getByTestId('gids-hoe').click();
+  await expect(page.getByTestId('gids-leeftijd')).toContainText('Heel gesprek');
+  await page.getByTestId('intrekken-a1').click();
+  await page.getByTestId('intrekken-ja-a1').click();
+  await expect(gids).toHaveAttribute('data-klaar', 'nee');
+  await expect(page.getByTestId('gids-stand')).toHaveText('Nog 1 stap: koppel de tablet of telefoon van Sam.');
+  await page.getByTestId('gids-koppel').click();
+  await expect(page.getByTestId('tablet-koppelen-klaar')).toBeVisible();
+});

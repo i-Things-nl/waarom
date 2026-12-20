@@ -227,8 +227,17 @@ describe('tablet: back-up uploaden', () => {
     expect(inhoud.gesprekken[0]).toMatchObject({ onderwerpen: ['egels'] });
     expect(inhoud.gesprekken[0]!.beurten!.map((b) => b.tekst)).toEqual(['Wat eet een egel?', 'antwoord 0']);
   });
-  it('niet vaker dan eens per 20 uur; 409 (nieuwere of uit) telt als klaar', async () => {
+  it('na een nieuw gesprek binnen 10 minuten een nieuwe back-up, zodat de ouder snel kan lezen', async () => {
     const t = await opzet(PROFIEL, { waarom_backup_laatst: String(Date.now() - 3_600_000) });
+    await t.api.profiel();
+    await wacht(60);
+    await t.stel('vraag');
+    await wacht(80);
+    expect(t.uploads).toHaveLength(1);
+    expect(t.o.getItem('waarom_backup_nieuw')).toBeNull();
+  });
+  it('niet vaker dan eens per 10 minuten (nieuw gesprek) of 20 uur; 409 (nieuwere of uit) telt als klaar', async () => {
+    const t = await opzet(PROFIEL, { waarom_backup_laatst: String(Date.now() - 5 * 60_000) });
     await t.api.profiel();
     await wacht(60); // de eerste controle (niets te melden) loopt af voordat het kind iets vraagt
     await t.stel('vraag');

@@ -18,6 +18,9 @@ const RELAIS_GELDIG_MS = 6 * 60_000;
 const BACKUP_LAATST = 'waarom_backup_laatst';
 const BACKUP_NODIG = 'waarom_backup_nodig';
 const BACKUP_INTERVAL_MS = 20 * 3_600_000;
+/** Zijn er nieuwe gesprekken sinds de laatste back-up, dan na zoveel tijd al een nieuwe: de ouder leest dan bijna meteen mee. */
+const BACKUP_NIEUW = 'waarom_backup_nieuw';
+const BACKUP_VERS_MS = 10 * 60_000;
 const BACKUP_MAX_BYTES = 5 * 1024 * 1024;
 /** Partner (M7 punt 4): hooguit zoveel beurten en tekens gaan mee als context; Thuis negeert ze en leest het gesprek uit de eigen database. */
 const MAX_BEURTEN = 10;
@@ -200,13 +203,17 @@ export function maakServerApi(o: ServerApiOpties = {}): KindApi & { spraak: WebS
   }
 
   let backupBezig = false;
-  /** Maakt en uploadt de back-up als die aan de beurt is (elke 20 uur, of meteen na "Wis mijn gesprekken"). Stil bij fouten: het volgende uur opnieuw. */
+  /**
+   * Maakt en uploadt de back-up als die aan de beurt is: elke 20 uur, meteen na "Wis mijn gesprekken", en binnen
+   * 10 minuten na een nieuw gesprek (zodat de ouder het snel kan lezen). Stil bij fouten: bij de volgende controle opnieuw.
+   */
   async function backupIndienNodig(): Promise<void> {
     const t = ids;
     if (!t || !groep || !backupAan || backupBezig) return;
     const nodig = opslag.getItem(BACKUP_NODIG) === '1';
     const laatst = Number(opslag.getItem(BACKUP_LAATST) ?? 0);
-    if (!nodig && Date.now() - laatst < BACKUP_INTERVAL_MS) return;
+    const nieuw = opslag.getItem(BACKUP_NIEUW) === '1';
+    if (!nodig && Date.now() - laatst < (nieuw ? BACKUP_VERS_MS : BACKUP_INTERVAL_MS)) return;
     backupBezig = true;
     try {
       const k = await kluis();
@@ -225,6 +232,7 @@ export function maakServerApi(o: ServerApiOpties = {}): KindApi & { spraak: WebS
       if (res.ok || res.status === 409) {
         opslag.setItem(BACKUP_LAATST, String(Date.now()));
         opslag.removeItem(BACKUP_NODIG);
+        opslag.removeItem(BACKUP_NIEUW);
       }
     } catch {
       /* stil: het volgende uur opnieuw */
@@ -252,7 +260,7 @@ export function maakServerApi(o: ServerApiOpties = {}): KindApi & { spraak: WebS
     backupAan = (p as unknown as { backup?: unknown }).backup === true;
     if (ids && !backupTimer && o.backupControleMs !== 0) {
       backupTimer = true;
-      const timer = setInterval(() => void backupIndienNodig(), o.backupControleMs ?? 3_600_000);
+      const timer = setInterval(() => void backupIndienNodig(), o.backupControleMs ?? 5 * 60_000);
       (timer as unknown as { unref?: () => void }).unref?.();
     }
     if (ids) void backupIndienNodig();
@@ -312,6 +320,8 @@ export function maakServerApi(o: ServerApiOpties = {}): KindApi & { spraak: WebS
             if (bewaard) {
               laatstBewaardGesprek = gesprekVan;
               await k.werkGesprekBij(t.kindId, gesprekVan, (g) => ({ ...g, onderwerpen: [...new Set([...g.onderwerpen, ...metaOnderwerpen])] }), vraagTijd);
+              opslag.setItem(BACKUP_NIEUW, '1');
+              void backupIndienNodig();
             }
           })
           .catch(() => undefined);

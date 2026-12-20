@@ -15,6 +15,7 @@ const LEERMODUS_TEKST: Record<string, string> = {
 };
 import { Kaart, Slot, Symbool, Waarschuwing } from './onderdelen.tsx';
 import { TijdenKaart, VandaagKaart } from './regels.tsx';
+import { GesprekkenGids } from './lezen.tsx';
 
 export function Kopbalk(p: { gezin: Gezin; actief: string | null; onKind: (id: string) => void; onNieuwKind: () => void; onInstellingen: () => void }): JSX.Element {
   const rol = p.gezin.ikBen.rol;
@@ -199,6 +200,16 @@ export function Dashboard(p: {
       {!d ? (
         <p class="klein" role="status">Laden…</p>
       ) : (
+        <>
+        {!alleenBudget && (
+          <GesprekkenGids
+            d={d}
+            kind={kind}
+            onKoppel={() => { zetKoppelen(true); requestAnimationFrame(() => document.querySelector('[data-testid="apparaten"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })); }}
+            onNaarGesprekken={() => document.querySelector('[data-testid="gesprekken"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+            onVernieuw={laad}
+          />
+        )}
         <div class="kolommen">
           {!alleenBudget && (
           <div class="hoofd">
@@ -228,7 +239,6 @@ export function Dashboard(p: {
             <Kaart titel="Gesprekken" icoon="gesprek" kleur="blauw" groot testid="gesprekken">
               <span class="klein" data-testid="gesprekken-bewaar">{d.overzicht ? `De gesprekken staan versleuteld op de tablet van ${kind.bijnaam}. Hier staat wat in de laatste back-up zit; wist ${kind.bijnaam} gesprekken op de tablet, dan verdwijnen ze hier bij de volgende back-up.` : 'Worden na de bewaartermijn gewist (die stel je in bij Instellingen)'}</span>
               {d.overzicht && <OverzichtStand o={d.overzicht} tablet={kind.bijnaam} />}
-              {d.overzicht && <ZoLeesJe kind={kind.bijnaam} />}
               {d.gesprekken.map((g) => {
                 const kanLezen = d.zichtbaarheid !== 'onderwerpen-en-gedeeld' || g.gedeeld;
                 return (
@@ -336,26 +346,9 @@ export function Dashboard(p: {
             )}
           </aside>
         </div>
+        </>
       )}
     </main>
-  );
-}
-
-/**
- * Partner: hoe komt een gesprek van de tablet op deze telefoon? Ouders zochten dit (2026-12-18). Kort, in stappen,
- * en eerlijk over wat niet kan (live meelezen, of lezen op de tablet zelf met een ouderaccount).
- */
-function ZoLeesJe(p: { kind: string }): JSX.Element {
-  return (
-    <details class="klein" data-testid="zo-lees-je">
-      <summary style={{ cursor: 'pointer', fontWeight: 600 }}>Hoe lees ik de gesprekken van {p.kind}?</summary>
-      <ol style={{ margin: '8px 0 0', paddingLeft: '20px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-        <li>{p.kind} praat met Waarom op de tablet. Het gesprek blijft op die tablet, versleuteld.</li>
-        <li>Zolang Waarom open staat, stuurt de tablet elke dag een versleutelde back-up naar de server. De server kan hem niet lezen.</li>
-        <li>Deze telefoon opent die back-up met jouw herstelkaart. Daarna staan de gesprekken hier, onder "Gesprekken". Tik op "Heel gesprek" om alles te lezen.</li>
-      </ol>
-      <p style={{ margin: '8px 0 0' }}>Je leest dus altijd hier, op je eigen telefoon, en niet op de tablet. Wat je ziet hangt af van de leeftijd van {p.kind} (zie hieronder). Zie je niets? Kijk dan of de tablet gekoppeld is en Waarom daar af en toe open staat, en of deze telefoon de herstelkaart heeft.</p>
-    </details>
   );
 }
 
@@ -368,9 +361,9 @@ function OverzichtStand(p: { o: NonNullable<DashboardData['overzicht']>; tablet:
   return (
     <div data-testid="overzicht-stand" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
       {o.laatsteBackup ? (
-        <span class="klein" data-testid="overzicht-laatste">Bijgewerkt met de back-up van {tijdTekst(o.laatsteBackup)}. Nieuwere gesprekken verschijnen na de volgende back-up (elke dag).</span>
+        <span class="klein" data-testid="overzicht-laatste">Bijgewerkt met de back-up van {tijdTekst(o.laatsteBackup)}. Nieuwe gesprekken verschijnen hier ongeveer 10 minuten nadat de tablet ze kreeg (zolang Waarom daar open staat).</span>
       ) : o.problemen.length === 0 ? (
-        <span class="klein" data-testid="overzicht-geen">Er is nog geen back-up van de tablet van {p.tablet}. Gesprekken verschijnen hier na de eerste back-up, die de tablet zelf maakt zolang Waarom open staat.</span>
+        <span class="klein" data-testid="overzicht-geen">Er is nog geen back-up van de tablet van {p.tablet}. Gesprekken verschijnen hier zodra de tablet ze doorstuurt (zolang Waarom daar open staat).</span>
       ) : null}
       {o.problemen.map((x) => (
         <div class="waarsch" role="status" key={`${x.tabletNaam}-${x.soort}`} data-testid={`overzicht-probleem-${x.soort}`}>

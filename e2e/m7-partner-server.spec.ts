@@ -296,8 +296,9 @@ test('ouder: welkom → inloglink uit de mail → passkey → voornaam → toest
   await expect(page.getByTestId('dashboard')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId('overzicht-laatste')).toBeVisible();
   // Uitleg hoe een ouder de gesprekken van de tablet leest (2026-12-18)
-  await page.getByTestId('zo-lees-je').locator('summary').click();
-  await expect(page.getByTestId('zo-lees-je')).toContainText('op je eigen telefoon, en niet op de tablet');
+  await expect(page.getByTestId('gesprekken-gids')).toHaveAttribute('data-klaar', 'ja');
+  await page.getByTestId('gids-hoe').click();
+  await expect(page.getByTestId('gesprekken-gids')).toContainText('Je leest ze dus altijd hier, op je eigen telefoon.');
   // Partner is eerlijk: geen bewaartermijn van de server en geen belofte dat het kind ziet dat de ouder las.
   await expect(page.getByTestId('kosten-uitleg')).toContainText('maximum voor je hele OpenRouter-account');
   await expect(page.getByTestId('gesprekken-bewaar')).toContainText('staan versleuteld op de tablet');
