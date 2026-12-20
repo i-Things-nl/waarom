@@ -502,6 +502,9 @@ async function verwerk(afh: PijplijnAfhankelijkheden, invoer: VraagInvoer, t: To
       });
       t.controleVerbruik = telVerbruik(t.controleVerbruik ?? GEEN_VERBRUIK, uit.verbruik);
       if (!uit.oordeel.ok) {
+        // Een vervolgvraag ("Wil je nog meer weten?") is niet onveilig: die zin laten we stil weg en het antwoord
+        // loopt door. Vroeger stopte het antwoord hier en kwam bij bijna elke vraag de vaste afronding.
+        if (uit.oordeel.reden === 'vervolgvraag' && uit.oordeel.ernst === 'laag') return true;
         afkeur = uit.oordeel;
         return false;
       }

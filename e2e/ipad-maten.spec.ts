@@ -76,7 +76,7 @@ for (const [w, h] of [[375, 667], [390, 844]] as const) {
 // Tablet liggend met browserbalk (lager dan de ontwerpmaat): "Ja, klopt" en "Nog eens" staan zonder scrollen in beeld,
 // ook bij een heel lange vraag.
 for (const [w, h] of [[1280, 680], [1024, 600]] as const) {
-  test(`Ik-hoorde op tablet liggend ${w}×${h}: knoppen in beeld zonder scrollen`, async ({ browser }) => {
+  test(`Ik-hoorde en antwoord op tablet liggend ${w}×${h}: knoppen in beeld zonder scrollen`, async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true });
     const page = await context.newPage();
     await page.goto('/kind/?intro=over&zin=60&pauze=30&denk=150&leeftijd=9-12');
@@ -92,6 +92,16 @@ for (const [w, h] of [[1280, 680], [1024, 600]] as const) {
       const doos = await page.getByTestId(id).boundingBox();
       expect(doos!.y + doos!.height, `${id} in beeld`).toBeLessThanOrEqual(h);
       expect(Math.min(doos!.width, doos!.height), `${id} tikdoel`).toBeGreaterThanOrEqual(112);
+    }
+    // Antwoord: ook daar staat de knoppenrij zonder scrollen in beeld.
+    await page.getByTestId('ja').click();
+    await page.getByTestId('nieuwe-vraag').waitFor();
+    await page.getByTestId('antwoord-tekst').evaluate((el) => { el.textContent = (el.textContent ?? '').repeat(4); });
+    const scrollA = await page.evaluate(() => { const bs = document.querySelector('.bs') as HTMLElement; return bs.scrollHeight - bs.clientHeight; });
+    expect(scrollA, 'antwoord: geen scroll nodig').toBeLessThanOrEqual(0);
+    for (const k of await page.locator('.rij button:visible').all()) {
+      const doos = await k.boundingBox();
+      expect(doos!.y + doos!.height, 'antwoordknop in beeld').toBeLessThanOrEqual(h);
     }
     await context.close();
   });

@@ -162,6 +162,17 @@ describe('pijplijn', () => {
     expect(r.tekst).toBe(prompts.vast.afronding.tekst);
   });
 
+  it('vervolgvraag: die zin valt stil weg, het antwoord loopt door zonder afronding', async () => {
+    const o = opzet({
+      antwoord: () => 'De lucht is blauw. Wil je nog meer weten? Het licht van de zon verstrooit.',
+      uitvoer: (v) => (v.berichten[1]?.inhoud.includes('meer weten') ? '{"ok": false, "reden": "vervolgvraag", "ernst": "laag"}' : OK_UIT),
+    });
+    const r = await verwerkVraag(o.afh, vraag('Waarom is de lucht blauw?'));
+    expect(r.tekst).toBe('De lucht is blauw. Het licht van de zon verstrooit.');
+    expect(r.uitvoerAfkeur).toBeNull();
+    expect(r.tekst).not.toContain(prompts.vast.afronding.tekst.trim());
+  });
+
   it('uitvoercontrole onbereikbaar: geen ongecontroleerde zin', async () => {
     const o = opzet({ uitvoer: () => new AiFout('http', 'x', 500) });
     const r = await verwerkVraag(o.afh, vraag('Waarom is de lucht blauw?'));
