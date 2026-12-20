@@ -8,8 +8,8 @@ In het image staat in `/opt/piper`:
 - `nl_NL-alex-medium` en `nl_BE-flemishguy-medium` (dataset CC0) uit `rhasspy/piper-voices` op een vaste
   revisie (ze staan niet in v1.0.0). Ze zijn gemaakt voor de nieuwere Piper; `haal.mjs` haalt de tweeklanken
   (sleutels van meer dan één teken) uit hun `phoneme_id_map`, die deze Piper weigert en nooit maakt.
-- De MLS-stemmen (stem 5-8 tot 2026-12-20) zijn eruit: te onduidelijk. Vier vrouwenstemmen komen nu van
-  Google Text-to-Speech (zie `server/src/spraak/google.ts`); zonder sleutel leest Nathalie voor.
+- De MLS-stemmen (stem 5-8 tot 2026-12-20) zijn eruit: te onduidelijk. Meer vrouwenstemmen volgen, open en
+  lokaal (proef met Pocket TTS, gekloond van vrouwen die toestemming geven).
 
 Alles wordt bij het bouwen gedownload met een vaste sha256 (`deploy/Dockerfile`, stap "Stem").
 De server leest de plek uit `WAAROM_PIPER_MAP` (standaard `/opt/piper`). Per stem en tempo draait

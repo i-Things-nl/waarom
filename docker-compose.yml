@@ -10,7 +10,6 @@
 #   WAAROM_BACKUP_MAP=/media/usb/waarom    map voor de dagelijkse versleutelde back-up (USB-stick of NAS-map)
 #   WAAROM_LAN_POORT=8080                  poort voor de wizard op het thuisnetwerk
 #   TS_AUTHKEY=tskey-auth-…                 alleen als je niet via de wizard bij Tailscale wilt inloggen
-#   WAAROM_GOOGLE_TTS_SLEUTEL=…             vier vrouwenstemmen van Google (de voorleestekst gaat dan naar Google)
 name: waarom
 
 services:
@@ -89,8 +88,6 @@ services:
         restart: true
     environment:
       WAAROM_MODUS: thuis
-      # Optioneel: vier vrouwenstemmen van Google (zie docs/installatie-thuis.md). Zonder: Nathalie (lokaal).
-      WAAROM_GOOGLE_TTS_SLEUTEL: ${WAAROM_GOOGLE_TTS_SLEUTEL:-}
       WAAROM_TAILSCALE_SOCKET: /var/run/tailscale/tailscaled.sock
       WAAROM_TAILSCALE_SERVE_MAP: /tailscale-config
       WAAROM_BACKUP_PADEN: /backup

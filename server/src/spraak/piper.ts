@@ -15,58 +15,41 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Logger } from '../logger.js';
-import type { GoogleStem } from './google.js';
 
 /**
- * De tien stemmen (besluit 2026-12-20): 5 mannen en 5 vrouwen, allemaal duidelijk.
- * - Piper (lokaal, gratis): de vijf mannen en Nathalie. Alex en flemishguy zijn voor een nieuwere Piper gemaakt;
- *   deploy/piper/haal.mjs haalt de tweeklanken (meer dan één teken) uit hun phoneme_id_map, dan werken ze hier ook.
- * - Google Chirp 3 HD (online, met WAAROM_GOOGLE_TTS_SLEUTEL): vier vrouwen. Piper heeft geen andere goede
- *   Nederlandse vrouwenstem; de MLS-stemmen (stem 5-8 tot 2026-12-20) waren te onduidelijk.
- * De volgorde is de volgorde in de app (afwisselend man en vrouw).
+ * De stemmen (besluit 2026-12-20): alles open source en lokaal, geen betaalde dienst. Doel: 5 mannen en 5 vrouwen,
+ * allemaal duidelijk. Nu: vijf mannen en Nathalie (Piper). Alex en flemishguy zijn voor een nieuwere Piper gemaakt;
+ * deploy/piper/haal.mjs haalt de tweeklanken (meer dan één teken) uit hun phoneme_id_map, dan werken ze hier ook.
+ * De MLS-vrouwen (stem 5-8 tot 2026-12-20) waren te onduidelijk. Meer vrouwen volgen (open, gekloond met toestemming).
+ * De volgorde is de volgorde in de app.
  */
 export const STEMMEN_INFO = [
-  { stem: 'nl_NL-pim-medium', uitleg: 'Man, Nederland', bron: 'piper' },
-  { stem: 'nl-NL-Chirp3-HD-Aoede', uitleg: 'Vrouw, Nederland', bron: 'google' },
-  { stem: 'nl_NL-ronnie-medium', uitleg: 'Man, Nederland', bron: 'piper' },
-  { stem: 'nl-NL-Chirp3-HD-Kore', uitleg: 'Vrouw, Nederland', bron: 'google' },
-  { stem: 'nl_NL-alex-medium', uitleg: 'Man, Nederland', bron: 'piper' },
-  { stem: 'nl-NL-Chirp3-HD-Leda', uitleg: 'Vrouw, Nederland', bron: 'google' },
-  { stem: 'nl_BE-rdh-medium', uitleg: 'Man, Vlaanderen', bron: 'piper' },
-  { stem: 'nl-NL-Chirp3-HD-Zephyr', uitleg: 'Vrouw, Nederland', bron: 'google' },
-  { stem: 'nl_BE-flemishguy-medium', uitleg: 'Man, Vlaanderen', bron: 'piper' },
-  { stem: 'nl_BE-nathalie-medium', uitleg: 'Vrouw, Vlaanderen', bron: 'piper' },
+  { stem: 'nl_NL-pim-medium', uitleg: 'Man, Nederland' },
+  { stem: 'nl_BE-nathalie-medium', uitleg: 'Vrouw, Vlaanderen' },
+  { stem: 'nl_NL-ronnie-medium', uitleg: 'Man, Nederland' },
+  { stem: 'nl_NL-alex-medium', uitleg: 'Man, Nederland' },
+  { stem: 'nl_BE-rdh-medium', uitleg: 'Man, Vlaanderen' },
+  { stem: 'nl_BE-flemishguy-medium', uitleg: 'Man, Vlaanderen' },
 ] as const;
 export const STEMMEN = STEMMEN_INFO.map((s) => s.stem);
 export type Stem = (typeof STEMMEN_INFO)[number]['stem'];
 export const STANDAARD_STEM: Stem = 'nl_NL-pim-medium';
-/** Terugval als een Google-stem niet kan (geen sleutel, of Google faalt): de lokale vrouwenstem. */
-export const TERUGVAL_VROUW: Stem = 'nl_BE-nathalie-medium';
 
 export function isStem(s: unknown): s is Stem {
   return typeof s === 'string' && (STEMMEN as readonly string[]).includes(s);
 }
-export function isGoogleStem(stem: Stem): boolean {
-  return STEMMEN_INFO.some((s) => s.stem === stem && s.bron === 'google');
-}
 
 /**
- * De stem die een kind krijgt bij wat er bewaard is. Oude MLS-stemmen (vóór 2026-12-20, alle vier vrouwen) worden
- * de Google-vrouw op dezelfde plek; iets onbekends wordt de standaardstem.
+ * De stem die een kind krijgt bij wat er bewaard is. De oude MLS-stemmen en de Google-stemmen (beide alleen vrouwen,
+ * 2026-12-11 tot 2026-12-20) worden Nathalie; iets onbekends wordt de standaardstem.
  */
-const OUDE_STEMMEN: Record<string, Stem> = {
-  'nl_NL-mls-medium-7432': 'nl-NL-Chirp3-HD-Aoede',
-  'nl_NL-mls-medium-880': 'nl-NL-Chirp3-HD-Kore',
-  'nl_NL-mls-medium-10079': 'nl-NL-Chirp3-HD-Leda',
-  'nl_NL-mls-medium-4174': 'nl-NL-Chirp3-HD-Zephyr',
-};
 export function bewaardeStem(waarde: unknown): Stem {
   if (isStem(waarde)) return waarde;
-  if (typeof waarde === 'string' && waarde in OUDE_STEMMEN) return OUDE_STEMMEN[waarde] as Stem;
+  if (typeof waarde === 'string' && (waarde.startsWith('nl_NL-mls-medium-') || waarde.startsWith('nl-NL-Chirp3-HD-'))) return 'nl_BE-nathalie-medium';
   return STANDAARD_STEM;
 }
 
-/** De stemmen die deze server echt heeft (Google alleen met een sleutel), genummerd in de volgorde van de app. */
+/** De stemmen die deze server echt heeft, genummerd in de volgorde van de app. */
 export function stemOpties(stemmen: Stemmen | undefined): { waarde: Stem; titel: string; uitleg: string }[] {
   return STEMMEN_INFO.filter((s) => stemmen?.beschikbaar(s.stem) ?? false).map((s, i) => ({ waarde: s.stem, titel: `Stem ${i + 1}`, uitleg: s.uitleg }));
 }
@@ -229,7 +212,7 @@ export interface Stemmen {
   sluit(): void;
 }
 
-export function maakStemmen(map: string, logger: Logger, google?: GoogleStem): Stemmen {
+export function maakStemmen(map: string, logger: Logger): Stemmen {
   const bronnen = new Map<string, Stembron | undefined>();
   // Eén proces per model en tempo.
   const bron = (stem: Stem, langzaam: boolean): Stembron | undefined => {
@@ -238,26 +221,13 @@ export function maakStemmen(map: string, logger: Logger, google?: GoogleStem): S
     if (!bronnen.has(sleutel)) bronnen.set(sleutel, maakPiper(map, model, logger, langzaam ? LENGTE_LANGZAAM : LENGTE_NORMAAL));
     return bronnen.get(sleutel);
   };
-  const piperZin = (stem: Stem, tekst: string, langzaam: boolean, signal?: AbortSignal): Promise<Buffer> => {
-    const b = bron(stem, langzaam);
-    if (!b) return Promise.reject(new SpraakFout('Geen stem geïnstalleerd.'));
-    return b.zin(tekst, signal, stemModel(stem).spreker);
-  };
-  const piperErIs = (stem: Stem): boolean => existsSync(join(map, 'piper', 'piper')) && existsSync(join(map, `${stemModel(stem).model}.onnx`));
   return {
-    async zin(stem, tekst, opties, signal) {
-      if (!isGoogleStem(stem)) return piperZin(stem, tekst, opties.langzaam, signal);
-      if (google) {
-        try {
-          return await google.zin(stem, tekst, opties.langzaam, signal);
-        } catch (fout) {
-          if (fout instanceof Error && fout.name === 'AbortError') throw fout;
-          // Google faalt: liever de lokale vrouwenstem dan geen stem.
-        }
-      }
-      return piperZin(TERUGVAL_VROUW, tekst, opties.langzaam, signal);
+    zin(stem, tekst, opties, signal) {
+      const b = bron(stem, opties.langzaam);
+      if (!b) return Promise.reject(new SpraakFout('Geen stem geïnstalleerd.'));
+      return b.zin(tekst, signal, stemModel(stem).spreker);
     },
-    beschikbaar: (stem) => (isGoogleStem(stem) ? Boolean(google) : piperErIs(stem)),
+    beschikbaar: (stem) => existsSync(join(map, 'piper', 'piper')) && existsSync(join(map, `${stemModel(stem).model}.onnx`)),
     async voorverwarm(stem) {
       const start = Date.now();
       await Promise.all(

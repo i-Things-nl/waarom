@@ -1,6 +1,6 @@
 # Privacyverklaring Waarom Thuis, voor ouders
 
-Versie: 2026-12-20
+Versie: 2026-12-06
 
 *Bij Waarom Thuis draait de ouder de server zelf, voor het eigen gezin. Per onderdeel staat wat er nu echt is en wat nog niet. Punten met **[jurist]** moeten nog door een jurist worden getoetst. Velden `[ … ]` zijn in te vullen.*
 
@@ -39,7 +39,6 @@ Op de **tablet** van je kind staat een apparaattoken en wat de browser nodig hee
 |---|---|---|---|
 | **OpenRouter** (je eigen account) | De vraag van je kind, **gefilterd** (namen uit je gezinsprofiel, adressen, telefoonnummers, e-mailadressen en schoolnamen zijn vervangen door placeholders), de vaste instructies, en bij spraak een korte opname die in het geheugen blijft en niet wordt opgeslagen | Het antwoord maken | **Je eigen overeenkomst** met OpenRouter |
 | **De modelaanbieder** (bijvoorbeeld Anthropic of OpenAI), via OpenRouter | Dezelfde inhoud | Het antwoord maken | Via OpenRouter |
-| **Google Text-to-Speech**, alleen als je de Google-stemmen aanzet (sleutel in `.env`) | De tekst die wordt voorgelezen: het antwoord dat al door het filter kwam. Geen naam, geen kind-id, geen opname | Vier van de tien stemmen (vrouwen) maken. Zonder sleutel leest Nathalie (lokaal) voor | Voorwaarden van Google Cloud; Waarom gebruikt het EU-adres. **[jurist]** |
 | **Tailscale** (als je Funnel gebruikt) | Versleuteld verkeer; Tailscale kan de inhoud niet lezen, maar weet wel dat er verkeer is | Veilige verbinding via https | Voorwaarden van Tailscale. **Nog niet gebouwd**: de installatiewizard volgt |
 | De **pushdienst** van je telefoon (Apple of Google) | Een melding zonder gespreksinhoud: "Er is iets om naar te kijken bij Sam." (met de bijnaam van je kind) | Jou waarschuwen | Voorwaarden van Apple of Google |
 | Een **e-mailaanbieder**, als je e-mailterugval aanzet | Je e-mailadres en een inloglink, zonder gespreksinhoud | Terugval bij een melding | `[jouw aanbieder]` |

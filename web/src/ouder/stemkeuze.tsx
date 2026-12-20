@@ -3,18 +3,14 @@ import { useEffect, useState } from 'preact/hooks';
 import type { OuderApi, StemOptie } from '../gemeen/ouder-api.ts';
 import { Radios } from './onderdelen.tsx';
 
-/** Alle stemmen in de volgorde van de server (STEMMEN_INFO in server/src/spraak/piper.ts): 5 mannen en 5 vrouwen. */
+/** Alle stemmen in de volgorde van de server (STEMMEN_INFO in server/src/spraak/piper.ts). */
 export const STEMMEN_ALLE: StemOptie[] = [
   ['nl_NL-pim-medium', 'Man, Nederland'],
-  ['nl-NL-Chirp3-HD-Aoede', 'Vrouw, Nederland'],
-  ['nl_NL-ronnie-medium', 'Man, Nederland'],
-  ['nl-NL-Chirp3-HD-Kore', 'Vrouw, Nederland'],
-  ['nl_NL-alex-medium', 'Man, Nederland'],
-  ['nl-NL-Chirp3-HD-Leda', 'Vrouw, Nederland'],
-  ['nl_BE-rdh-medium', 'Man, Vlaanderen'],
-  ['nl-NL-Chirp3-HD-Zephyr', 'Vrouw, Nederland'],
-  ['nl_BE-flemishguy-medium', 'Man, Vlaanderen'],
   ['nl_BE-nathalie-medium', 'Vrouw, Vlaanderen'],
+  ['nl_NL-ronnie-medium', 'Man, Nederland'],
+  ['nl_NL-alex-medium', 'Man, Nederland'],
+  ['nl_BE-rdh-medium', 'Man, Vlaanderen'],
+  ['nl_BE-flemishguy-medium', 'Man, Vlaanderen'],
 ].map(([waarde, uitleg], i) => ({ waarde: waarde as string, titel: `Stem ${i + 1}`, uitleg: uitleg as string }));
 
 function Luidspreker(): JSX.Element {
@@ -28,9 +24,9 @@ function Luidspreker(): JSX.Element {
 }
 
 /**
- * De tien voorleesstemmen als radiokaarten met een luidspreker (de voorbeeldzin van de server).
+ * De voorleesstemmen als radiokaarten met een luidspreker (de voorbeeldzin van de server).
  * Gebruikt bij het aanmaken van een kind en in de instellingen van een kind. `opties`: als de pagina de lijst al
- * heeft; anders vraagt dit onderdeel de server welke stemmen er echt zijn (zonder Google-sleutel geen Google-stemmen).
+ * heeft; anders vraagt dit onderdeel de server welke stemmen er echt zijn.
  */
 export function StemKeuze(p: { api: OuderApi; waarde: string; onKies: (stem: string) => void; opties?: StemOptie[] }): JSX.Element {
   const [speelt, zetSpeelt] = useState<string | null>(null);

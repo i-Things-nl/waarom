@@ -46,7 +46,6 @@ services:
       WAAROM_PUSH_CONTACT: ${WAAROM_PUSH_CONTACT:-}
       WAAROM_DEMO: ${WAAROM_DEMO:-0}
       WAAROM_BRON_URL: ${WAAROM_BRON_URL:-}
-      WAAROM_GOOGLE_TTS_SLEUTEL: ${WAAROM_GOOGLE_TTS_SLEUTEL:-}
     volumes:
       - waarom-data:/data
     # Geen poorten naar buiten: alleen de proxy bereikt de server.

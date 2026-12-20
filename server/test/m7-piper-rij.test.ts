@@ -176,100 +176,39 @@ describe('review-r2 M2: hoogstens zoveel tablets per gezin (Partner)', () => {
 });
 
 
-describe('tien stemmen: vijf mannen en vijf vrouwen; Google-vrouwen vallen terug op Nathalie', () => {
-  const nepPiper = () => {
-    const map = tijdelijkeMap();
-    mkdirSync(join(map, 'piper'));
-    const log = join(map, 'regels.txt');
-    const script = join(map, 'piper', 'piper');
-    // Schrijft elke regel en het model (argument na --model) naar het logbestand, en een kleine WAV naar fd 3.
-    writeFileSync(script, `#!/bin/sh\nwhile read -r regel; do echo "$2 $regel" >> '${log}'; printf 'RIFF\\044\\000\\000\\000WAVExxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' >&3; done\n`);
-    chmodSync(script, 0o755);
-    for (const m of ['nl_NL-pim-medium', 'nl_BE-nathalie-medium']) {
-      writeFileSync(join(map, `${m}.onnx`), '');
-      writeFileSync(join(map, `${m}.onnx.json`), '{}');
-    }
-    return { map, log };
-  };
-  const wavB64 = Buffer.from('RIFF\x24\x00\x00\x00WAVE' + 'x'.repeat(32)).toString('base64');
-
-  it('de lijst: 5 mannen en 5 vrouwen, elk één keer', async () => {
+describe('de stemmen: open source, Piper; oude keuzes vallen netjes terug', () => {
+  it('de lijst: 5 mannen en Nathalie, elk één keer', async () => {
     const { STEMMEN_INFO } = await import('../src/spraak/piper.js');
-    expect(STEMMEN_INFO).toHaveLength(10);
     expect(STEMMEN_INFO.filter((s) => s.uitleg.startsWith('Man'))).toHaveLength(5);
-    expect(STEMMEN_INFO.filter((s) => s.uitleg.startsWith('Vrouw'))).toHaveLength(5);
-    expect(new Set(STEMMEN_INFO.map((s) => s.stem)).size).toBe(10);
+    expect(STEMMEN_INFO.filter((s) => s.uitleg.startsWith('Vrouw')).map((s) => s.stem)).toEqual(['nl_BE-nathalie-medium']);
+    expect(new Set(STEMMEN_INFO.map((s) => s.stem)).size).toBe(STEMMEN_INFO.length);
   });
 
-  it('oude MLS-stemmen worden een Google-vrouw; onbekend wordt de standaardstem', async () => {
+  it('oude MLS- en Google-stemmen worden Nathalie; onbekend wordt de standaardstem', async () => {
     const { bewaardeStem } = await import('../src/spraak/piper.js');
-    expect(bewaardeStem('nl_NL-mls-medium-7432')).toBe('nl-NL-Chirp3-HD-Aoede');
-    expect(bewaardeStem('nl_NL-mls-medium-4174')).toBe('nl-NL-Chirp3-HD-Zephyr');
+    expect(bewaardeStem('nl_NL-mls-medium-7432')).toBe('nl_BE-nathalie-medium');
+    expect(bewaardeStem('nl-NL-Chirp3-HD-Kore')).toBe('nl_BE-nathalie-medium');
     expect(bewaardeStem('nl_BE-rdh-medium')).toBe('nl_BE-rdh-medium');
     expect(bewaardeStem('x')).toBe('nl_NL-pim-medium');
     expect(bewaardeStem(undefined)).toBe('nl_NL-pim-medium');
-  });
-
-  it('met sleutel: Google krijgt alleen de tekst, de stemnaam en het tempo (EU-adres)', async () => {
-    const { maakStemmen } = await import('../src/spraak/piper.js');
-    const { maakGoogleStem, GOOGLE_STANDAARD_URL } = await import('../src/spraak/google.js');
-    const verzoeken: { url: string; init: RequestInit }[] = [];
-    const google = maakGoogleStem('sleutel-123', logger, {
-      fetch: async (url, init) => {
-        verzoeken.push({ url, init: init! });
-        return new Response(JSON.stringify({ audioContent: wavB64 }), { status: 200 });
-      },
-    });
-    const { map } = nepPiper();
-    const s = maakStemmen(map, logger, google);
-    open.push(s);
-    expect(s.beschikbaar('nl-NL-Chirp3-HD-Kore')).toBe(true);
-    const wav = await s.zin('nl-NL-Chirp3-HD-Kore', 'De lucht is blauw.', { langzaam: true });
-    expect(wav.toString('ascii', 0, 4)).toBe('RIFF');
-    expect(verzoeken).toHaveLength(1);
-    expect(verzoeken[0]!.url).toBe(GOOGLE_STANDAARD_URL);
-    expect(GOOGLE_STANDAARD_URL.startsWith('https://eu-')).toBe(true);
-    expect((verzoeken[0]!.init.headers as Record<string, string>)['x-goog-api-key']).toBe('sleutel-123');
-    expect(JSON.parse(verzoeken[0]!.init.body as string)).toEqual({
-      input: { text: 'De lucht is blauw.' },
-      voice: { languageCode: 'nl-NL', name: 'nl-NL-Chirp3-HD-Kore' },
-      audioConfig: { audioEncoding: 'LINEAR16', speakingRate: 0.75 },
-    });
-  });
-
-  it('zonder sleutel of als Google faalt: Nathalie (Piper) leest voor', async () => {
-    const { maakStemmen } = await import('../src/spraak/piper.js');
-    const { maakGoogleStem } = await import('../src/spraak/google.js');
-    const { readFileSync } = await import('node:fs');
-    const { map, log } = nepPiper();
-    const zonder = maakStemmen(map, logger);
-    open.push(zonder);
-    expect(zonder.beschikbaar('nl-NL-Chirp3-HD-Leda')).toBe(false);
-    await zonder.zin('nl-NL-Chirp3-HD-Leda', 'Een.', { langzaam: false });
-    const kapot = maakStemmen(map, logger, maakGoogleStem('s', logger, { fetch: async () => new Response('{"error":"nee"}', { status: 403 }) }));
-    open.push(kapot);
-    await kapot.zin('nl-NL-Chirp3-HD-Leda', 'Twee.', { langzaam: false });
-    const regels = readFileSync(log, 'utf8').trim().split('\n');
-    expect(regels).toHaveLength(2);
-    for (const r of regels) expect(r).toContain('nl_BE-nathalie-medium.onnx');
   });
 });
 
 describe('stem kiezen: de ouder en het kind allebei (wie het laatst kiest, bepaalt)', () => {
   it('ouder zet de stem, het kind ziet hem in het profiel, kiest zelf een andere, de ouder ziet die', async () => {
     const { m4Omgeving } = await import('./m4-hulp.js');
-    const nep: Stemmen = { zin: async () => Buffer.from('RIFF'), beschikbaar: (s) => s !== 'nl-NL-Chirp3-HD-Kore', sluit: () => {} };
+    const nep: Stemmen = { zin: async () => Buffer.from('RIFF'), beschikbaar: (s) => s !== 'nl_BE-flemishguy-medium', sluit: () => {} };
     const env = m4Omgeving({ stemmen: nep });
     const kindId = env.kindId;
     expect((await env.anna.vraag('PUT', `/kinderen/${kindId}/stem`, { stem: 'nl_BE-rdh-medium' })).status).toBe(200);
-    expect((await env.anna.vraag('PUT', `/kinderen/${kindId}/stem`, { stem: 'nl-NL-Chirp3-HD-Kore' })).status).toBe(400);
+    expect((await env.anna.vraag('PUT', `/kinderen/${kindId}/stem`, { stem: 'nl_BE-flemishguy-medium' })).status).toBe(400);
     expect((await env.anna.vraag('PUT', `/kinderen/${kindId}/stem`, { stem: 'x' })).status).toBe(400);
     const tablet = await env.tablet();
     const profiel = (await tablet.vraag('GET', '/profiel')).json;
     expect(profiel['stem']).toBe('nl_BE-rdh-medium');
-    expect((profiel['stemmen'] as unknown[]).length).toBe(9);
-    expect((await tablet.vraag('PUT', '/stem', { stem: 'nl-NL-Chirp3-HD-Aoede' })).status).toBe(204);
-    expect((await tablet.vraag('PUT', '/stem', { stem: 'nl-NL-Chirp3-HD-Kore' })).status).toBe(400);
-    expect((await env.anna.vraag('GET', `/kinderen/${kindId}/stem`)).json['stem']).toBe('nl-NL-Chirp3-HD-Aoede');
+    expect((profiel['stemmen'] as unknown[]).length).toBe(5);
+    expect((await tablet.vraag('PUT', '/stem', { stem: 'nl_BE-nathalie-medium' })).status).toBe(204);
+    expect((await tablet.vraag('PUT', '/stem', { stem: 'nl_BE-flemishguy-medium' })).status).toBe(400);
+    expect((await env.anna.vraag('GET', `/kinderen/${kindId}/stem`)).json['stem']).toBe('nl_BE-nathalie-medium');
   });
 });

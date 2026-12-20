@@ -1,6 +1,6 @@
 # Waarom en jouw gegevens, voor kinderen
 
-Versie: 2026-12-20
+Versie: 2026-12-06
 
 *Nog niet getest met echte kinderen. Geschreven om samen met een ouder te lezen.*
 
@@ -27,8 +27,6 @@ Gebruikt je gezin Waarom met meer ouders? Dan geldt wat het strengst is. Je kunt
 ## Wat gaat er naar buiten?
 
 Om een antwoord te maken, gaat je vraag even naar een **grote computer** van een AI-bedrijf, via het account van je ouders. Waarom haalt eerst je echte naam, adres en telefoonnummer weg. Het bedrijf mag je vraag niet bewaren. Zeg of typ liever geen naam, adres of telefoonnummer.
-
-Kies je een stem van Google om voor te lezen? Dan gaat het **antwoord** even naar Google, zodat die stem het kan voorlezen. Je eigen vraag en je stem gaan daar niet heen.
 
 Waarom kent alleen je **bijnaam**.
 

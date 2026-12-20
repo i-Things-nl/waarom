@@ -6,12 +6,15 @@ import type { AntwoordMeta, KindApi, KindProfiel, Leeftijdsgroep, VasteReden, Vr
 import { vasteTekst } from '../kind/teksten.ts';
 import type { WereldId } from '../../thema/index.ts';
 
-/** Nep: de tien stemmen (5 mannen, 5 vrouwen), zoals de server ze geeft. */
-const NEP_STEMMEN = ['Man', 'Vrouw', 'Man', 'Vrouw', 'Man', 'Vrouw', 'Man', 'Vrouw', 'Man', 'Vrouw'].map((g, i) => ({
-  waarde: ['nl_NL-pim-medium', 'nl-NL-Chirp3-HD-Aoede', 'nl_NL-ronnie-medium', 'nl-NL-Chirp3-HD-Kore', 'nl_NL-alex-medium', 'nl-NL-Chirp3-HD-Leda', 'nl_BE-rdh-medium', 'nl-NL-Chirp3-HD-Zephyr', 'nl_BE-flemishguy-medium', 'nl_BE-nathalie-medium'][i] as string,
-  titel: `Stem ${i + 1}`,
-  uitleg: g,
-}));
+/** Nep: de stemmen zoals de server ze geeft. */
+const NEP_STEMMEN = [
+  ['nl_NL-pim-medium', 'Man'],
+  ['nl_BE-nathalie-medium', 'Vrouw'],
+  ['nl_NL-ronnie-medium', 'Man'],
+  ['nl_NL-alex-medium', 'Man'],
+  ['nl_BE-rdh-medium', 'Man'],
+  ['nl_BE-flemishguy-medium', 'Man'],
+].map(([waarde, uitleg], i) => ({ waarde: waarde as string, titel: `Stem ${i + 1}`, uitleg: uitleg as string }));
 
 export type NepGedrag = 'antwoord' | 'crisis' | VasteReden;
 

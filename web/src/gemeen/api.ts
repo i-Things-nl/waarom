@@ -25,7 +25,7 @@ export interface KindProfiel {
   introGezien: boolean;
   /** De voorleesstem; het kind kiest hem zelf (of de ouder). Ontbreekt bij een oude server. */
   stem?: string;
-  /** De stemmen die de server heeft (Google-stemmen alleen met een sleutel). */
+  /** De stemmen die de server heeft. */
   stemmen?: { waarde: string; titel: string; uitleg: string }[];
   /** 9–11/12+: heeft het kind zijn laatste gesprek met de ouders gedeeld? Privé is de standaard; een nieuw gesprek begint weer privé. */
   laatsteGesprekGedeeld: boolean;

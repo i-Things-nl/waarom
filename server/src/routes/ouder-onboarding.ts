@@ -37,7 +37,7 @@ export const VOORBEELDZIN = 'Hallo, ik ben een computerprogramma. Ik lees het an
  * in docs/privacyverklaring-thuis.md (web/src/ouder/privacy.tsx); een nieuwe tekst = hier een nieuwe versie erbij
  * (de test in m4-onboarding.test.ts bewaakt dat). Oude versies blijven geldig voor bestaande toestemmingen.
  */
-export const TOESTEMMING_VERSIES = ['2026-12-01', '2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07', '2026-12-20'] as const;
+export const TOESTEMMING_VERSIES = ['2026-12-01', '2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07', '2026-12-20'] as const; // 2026-12-20: kort online (met Google-stemmen), daarna weer 12-06/12-07
 const POGING_MS = 10 * 60_000;
 const MAX_POGINGEN = 200;
 const MAX_POGINGEN_PER_OUDER = 5;
@@ -129,7 +129,7 @@ export function onboardingRoutes(app: Hono<{ Variables: AuthVariabelen }>, h: Ou
     return c.json(aiStatus(g, h.nu()));
   });
 
-  /** Onboarding stap 4: de stemmen die deze server heeft (Google-stemmen alleen met een sleutel), in de volgorde van de app. */
+  /** Onboarding stap 4: de stemmen die deze server heeft, in de volgorde van de app. */
   app.get('/stemmen', (c) => c.json(stemOpties(a.stemmen)));
 
   /** Onboarding stap 4: de vaste voorbeeldzin in de gekozen stem (WAV). */

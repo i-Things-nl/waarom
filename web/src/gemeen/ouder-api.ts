@@ -248,7 +248,7 @@ export interface OuderApi {
   koppelAi(opties: { limietEuro: number | null; vervalMaanden: number }): Promise<Gezin['ai']>;
   /** Onboarding stap 4: de voorbeeldzin in deze stem (audio). Ontbreekt in de nep (geen echte stemmen). */
   stemVoorbeeld?(stem: string): Promise<Blob>;
-  /** Onboarding stap 4: de stemmen die de server heeft (Google-stemmen alleen met een sleutel). Ontbreekt in de nep. */
+  /** Onboarding stap 4: de stemmen die de server heeft. Ontbreekt in de nep. */
   stemmen?(): Promise<StemOptie[]>;
   trekAiSleutelIn(): Promise<void>;
   /** Partner: de ouder heeft de beveiligingsberichten gezien ("Ja, dat was ik"; ook na het intrekken van de sleutel). */
