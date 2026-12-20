@@ -175,3 +175,33 @@ describe('review-r2 M2: hoogstens zoveel tablets per gezin (Partner)', () => {
   });
 });
 
+
+describe('meersprekermodel (MLS): de spreker gaat per zin mee, één proces voor alle MLS-stemmen', () => {
+  it('nl_NL-mls-medium-7432 → speaker_id 6, -880 → 15; een eigen model krijgt geen speaker_id', async () => {
+    const map = tijdelijkeMap();
+    mkdirSync(join(map, 'piper'));
+    const log = join(map, 'regels.txt');
+    const script = join(map, 'piper', 'piper');
+    // Schrijft elke regel en het model (argument na --model) naar het logbestand, en een kleine WAV naar fd 3.
+    writeFileSync(script, `#!/bin/sh\nwhile read -r regel; do echo "$2 $regel" >> '${log}'; printf 'RIFF\\044\\000\\000\\000WAVExxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' >&3; done\n`);
+    chmodSync(script, 0o755);
+    for (const m of ['nl_NL-mls-medium', 'nl_NL-pim-medium']) {
+      writeFileSync(join(map, `${m}.onnx`), '');
+      writeFileSync(join(map, `${m}.onnx.json`), '{}');
+    }
+    const { maakStemmen } = await import('../src/spraak/piper.js');
+    const s = maakStemmen(map, logger);
+    open.push(s);
+    expect(s.beschikbaar('nl_NL-mls-medium-7432')).toBe(true);
+    await s.zin('nl_NL-mls-medium-7432', 'Een.', { langzaam: false });
+    await s.zin('nl_NL-mls-medium-880', 'Twee.', { langzaam: false });
+    await s.zin('nl_NL-pim-medium', 'Drie.', { langzaam: false });
+    const { readFileSync } = await import('node:fs');
+    const regels = readFileSync(log, 'utf8').trim().split('\n');
+    expect(regels[0]).toContain('nl_NL-mls-medium.onnx');
+    expect(JSON.parse(regels[0]!.slice(regels[0]!.indexOf('{')))).toMatchObject({ text: 'Een.', speaker_id: 6 });
+    expect(JSON.parse(regels[1]!.slice(regels[1]!.indexOf('{')))).toMatchObject({ text: 'Twee.', speaker_id: 15 });
+    expect(regels[2]).toContain('nl_NL-pim-medium.onnx');
+    expect(JSON.parse(regels[2]!.slice(regels[2]!.indexOf('{')))).not.toHaveProperty('speaker_id');
+  });
+});

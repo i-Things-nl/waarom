@@ -1,7 +1,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { SleutelApi } from '../gemeen/partner-api.ts';
-import { Bovenrij, QrPlaceholder } from './onderdelen.tsx';
+import { Bovenrij, Qr } from './onderdelen.tsx';
 
 // De gezinssleutel in Partner (M7 punt 4A): S ontstaat op de telefoon van de beheerder, staat daarna op de telefoons
 // van de ouders en op de herstelkaart, en komt nooit op een tablet of bij de server (die krijgt alleen pk).
@@ -31,7 +31,7 @@ export function HerstelUitleg(p: { aanbieder: string; onTerug?: () => void; onVe
  * nadat de ouder groep 3 en 6 goed overtypte. Zonder `nieuw`: de bestaande kaart opnieuw tonen; er komt nooit een
  * nieuwe S bij het bekijken. Geen kopieerknop.
  */
-export function HerstelKaart(p: { sleutel: SleutelApi; gezinsnaam: string; nieuw: boolean; onKlaar: () => void }): JSX.Element {
+export function HerstelKaart(p: { sleutel: SleutelApi; gezinsnaam: string; nieuw: boolean; vernieuw?: boolean; onKlaar: () => void }): JSX.Element {
   const [groepen, zetGroepen] = useState<string[] | null>(null);
   const [g3, zetG3] = useState('');
   const [g6, zetG6] = useState('');
@@ -48,7 +48,7 @@ export function HerstelKaart(p: { sleutel: SleutelApi; gezinsnaam: string; nieuw
     if (!(goed(2, g3) && goed(5, g6))) return zetFout('Dat klopt niet met de kaart. Kijk nog eens goed.');
     if (!p.nieuw) return p.onKlaar();
     zetBezig(true);
-    p.sleutel.bewaarNieuweS().then(
+    (p.vernieuw ? p.sleutel.bewaarVernieuwdeS().then(() => undefined) : p.sleutel.bewaarNieuweS()).then(
       () => {
         void p.sleutel.vraagBlijvendeOpslag();
         p.onKlaar();
@@ -66,7 +66,7 @@ export function HerstelKaart(p: { sleutel: SleutelApi; gezinsnaam: string; nieuw
         <div class="sleutel" data-testid="herstelsleutel" aria-label="Herstelsleutel">
           {groepen.map((g, i) => <span key={i}>{g}</span>)}
         </div>
-        <QrPlaceholder code={groepen.join('')} />
+        <Qr code={groepen.join('')} />
         <span class="klein">Bewaar op een veilige plek, niet bij je telefoon. Geef hem niemand.</span>
       </section>
       <div class="rij noprint">
@@ -86,7 +86,7 @@ export function HerstelKaart(p: { sleutel: SleutelApi; gezinsnaam: string; nieuw
 }
 
 /** Tweede telefoon: de herstelkaart intypen. De app controleert dat hij bij dit gezin hoort (pk). */
-export function KaartInvoer(p: { sleutel: SleutelApi; aanbieder: string; onKlaar: () => void; onUit?: () => void }): JSX.Element {
+export function KaartInvoer(p: { sleutel: SleutelApi; aanbieder: string; onKlaar: () => void; onUit?: () => void; onKwijt?: () => void; onUitloggen?: () => void }): JSX.Element {
   const [tekst, zetTekst] = useState('');
   const [fout, zetFout] = useState<string | null>(null);
   const [bezig, zetBezig] = useState(false);
@@ -122,18 +122,64 @@ export function KaartInvoer(p: { sleutel: SleutelApi; aanbieder: string; onKlaar
       <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: '12px' }}>
         <button type="button" class="hoofdknop" disabled={tekst.trim().length < 8 || bezig} data-testid="kaart-ok" onClick={ga}>Controleren</button>
         {p.onUit && <button type="button" class="knop" data-testid="kaart-later" onClick={p.onUit}>Later</button>}
+        {p.onKwijt && <button type="button" class="knop" data-testid="kaart-kwijt" onClick={p.onKwijt}>Ik heb mijn herstelkaart niet</button>}
+        {p.onUitloggen && <button type="button" class="knop" data-testid="kaart-uitloggen" onClick={p.onUitloggen}>Uitloggen</button>}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Herstelkaart kwijt. Eerst de zachte weg (een andere telefoon die nog werkt toont de kaart), dan voor de beheerder
+ * een nieuwe kaart met duidelijke gevolgen. Een ouder of verzorger kan dat niet zelf: die vraagt het de beheerder.
+ */
+export function KaartKwijt(p: { aanbieder: string; beheerder: boolean; onTerug: () => void; onVernieuw: () => void; onUitloggen: () => void }): JSX.Element {
+  const [begrepen, zetBegrepen] = useState(false);
+  return (
+    <div class="telefoon" data-testid="scherm-kaart-kwijt">
+      <Bovenrij onTerug={p.onTerug} tekst="Herstelkaart" />
+      <h1>Herstelkaart kwijt?</h1>
+      <section class="kaart">
+        <b>Werkt Waarom nog op een andere telefoon?</b>
+        <span class="klein">Van jou of van een andere ouder in je gezin: open daar <b>Instellingen → Herstelkaart bekijken</b>. Daar staat je kaart. Typ hem hier over.</span>
+      </section>
+      {p.beheerder ? (
+        <section class="kaart" data-testid="vernieuw-blok">
+          <b>Geen telefoon meer? Maak een nieuwe herstelkaart</b>
+          <span class="klein">Je kunt daarna gewoon verder, maar:</span>
+          <ul class="punten klein">
+            <li>Oude meldingen en back-ups van gesprekken kun je niet meer lezen. {p.aanbieder} kan ze ook niet terughalen.</li>
+            <li>Alle tablets worden ontkoppeld. Koppel ze daarna opnieuw met een QR-code.</li>
+            <li>Andere ouders typen de nieuwe kaart in op hun telefoon.</li>
+            <li>Iedereen in je gezin krijgt hier bericht van.</li>
+          </ul>
+          <label class="schakel">
+            <input type="checkbox" checked={begrepen} onChange={(e) => zetBegrepen(e.currentTarget.checked)} data-testid="vink-vernieuw" />
+            <span>Ik begrijp dat oude meldingen en back-ups weg zijn.</span>
+          </label>
+          <button type="button" class="hoofdknop" disabled={!begrepen} data-testid="vernieuw-kaart" onClick={p.onVernieuw}>Nieuwe herstelkaart maken</button>
+        </section>
+      ) : (
+        <section class="kaart" data-testid="vraag-beheerder">
+          <b>Vraag de beheerder van je gezin</b>
+          <span class="klein">Alleen de beheerder kan een nieuwe herstelkaart maken. Daarna typ jij die nieuwe kaart hier in.</span>
+        </section>
+      )}
+      <div style={{ marginTop: 'auto' }}>
+        <button type="button" class="knop" data-testid="kwijt-uitloggen" onClick={p.onUitloggen}>Uitloggen</button>
       </div>
     </div>
   );
 }
 
 /** Een ouder (geen beheerder) kan niet zelf een kaart maken: de beheerder moet eerst beginnen. */
-export function WachtOpBeheerder(p: { aanbieder: string }): JSX.Element {
+export function WachtOpBeheerder(p: { aanbieder: string; onUitloggen?: () => void }): JSX.Element {
   return (
     <div class="telefoon" data-testid="scherm-wacht-beheerder">
       <h1>Even wachten</h1>
       <p class="uitleg">De beheerder van dit gezin moet eerst de herstelkaart maken. Daarna kun je verder. Vraag het aan de beheerder, of kom later terug.</p>
       <span class="klein">{p.aanbieder}</span>
+      {p.onUitloggen && <div style={{ marginTop: 'auto' }}><button type="button" class="knop" data-testid="wacht-uitloggen" onClick={p.onUitloggen}>Uitloggen</button></div>}
     </div>
   );
 }

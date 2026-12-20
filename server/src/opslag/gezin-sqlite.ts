@@ -337,11 +337,12 @@ export function maakVerbruik(db: DatabaseSync, gezinId: GezinId): VerbruikOpslag
     verwijderOuderDan(dag) {
       return Number(db.prepare('DELETE FROM verbruik WHERE gezin_id = ? AND dag < ?').run(gezinId, dag).changes);
     },
-    extraVraag(kindId, dag, max) {
+    extraVraag(kindId, dag, max, aantal = 1) {
+      if (!Number.isInteger(aantal) || aantal < 1) throw new OpslagFout('Ongeldig aantal.');
       zorgVoorRij(kindId, dag);
       const r = db
-        .prepare('UPDATE verbruik SET extra_vragen = extra_vragen + 1 WHERE kind_id = ? AND gezin_id = ? AND dag = ? AND extra_vragen < ?')
-        .run(kindId, gezinId, dag, max);
+        .prepare('UPDATE verbruik SET extra_vragen = extra_vragen + ? WHERE kind_id = ? AND gezin_id = ? AND dag = ? AND extra_vragen + ? <= ?')
+        .run(aantal, kindId, gezinId, dag, aantal, max);
       return Number(r.changes) === 1 ? dagVerbruik(kindId, dag) : undefined;
     },
   };

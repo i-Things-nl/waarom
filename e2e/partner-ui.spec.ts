@@ -488,13 +488,17 @@ test('beveiligingsbanner (r2-B1): e-maillink en gewijzigde AI-koppeling zichtbaa
 test('beveiligingsbanner (r2-nacontrole): een login van deze sessie zelf blijft staan tot een ander apparaat hem bevestigt; zonder push staat dat erbij', async ({ page }) => {
   await loginBekend(page, 'beveiliging=elders&push=uit');
   const banner = page.getByTestId('banner-beveiliging');
-  await expect(page.getByTestId('beveiliging-ander-apparaat')).toContainText('Bevestig dit op een telefoon waar je al eerder was ingelogd.');
+  await expect(page.getByTestId('beveiliging-ander-apparaat')).toContainText('Je deed dit op dit toestel, dus hier kun je de melding alleen verbergen.');
   await expect(page.getByTestId('beveiliging-push-uit')).toHaveText('Meldingen staan uit op dit apparaat, dus je hoort dit niet meteen. Zet ze aan bij Instellingen.');
   // "Ja, dat was ik" bevestigt alleen de koppeling; de e-maillink blijft.
   await page.getByTestId('beveiliging-ja').click();
   await expect(page.getByTestId('beveiliging-koppeling')).toHaveCount(0);
   await expect(banner).toContainText('Er is ingelogd met een e-maillink');
   await expect(page.getByTestId('beveiliging-ja')).toHaveCount(0);
+  // Wat deze sessie niet mag bevestigen, kan de ouder hier wel verbergen (alleen op dit toestel).
+  await page.getByTestId('beveiliging-verberg').click();
+  await expect(banner).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem('waarom.beveiliging.verborgen'))).toContain('inloglink|');
 });
 
 test('beveiligingsbanner: met push aan geen push-zin', async ({ page }) => {
@@ -529,3 +533,40 @@ test('inloggen met een e-maillink zonder passkey: knop uit, uitleg erbij', async
   await expect(page.getByTestId('inloglink-aan')).toBeDisabled();
   await expect(page.getByTestId('inloglink-eerst-passkey')).toBeVisible();
 });
+
+test('herstelkaart kwijt op een nieuwe telefoon: uitleg, uitloggen kan, beheerder maakt een nieuwe kaart en komt verder', async ({ page }) => {
+  const fouten = await startPartner(page, 'account=bekend&kaart=nee');
+  await page.getByTestId('heb-account').click();
+  await page.getByTestId('email').fill('ouder@voorbeeld.nl');
+  await page.getByTestId('stuur-link').click();
+  await openLink(page);
+  await page.getByTestId('passkey-later').click();
+  await expect(page.getByTestId('scherm-kaart-invoer')).toBeVisible();
+  await expect(page.getByTestId('kaart-uitloggen')).toBeVisible();
+  await page.getByTestId('kaart-kwijt').click();
+  const kwijt = page.getByTestId('scherm-kaart-kwijt');
+  await expect(kwijt).toContainText('Instellingen → Herstelkaart bekijken');
+  await expect(kwijt).toContainText('Alle tablets worden ontkoppeld');
+  await expect(page.getByTestId('vernieuw-kaart')).toBeDisabled();
+  // terug naar het intypen kan
+  await page.getByRole('button', { name: /terug/i }).first().click();
+  await expect(page.getByTestId('scherm-kaart-invoer')).toBeVisible();
+  await page.getByTestId('kaart-kwijt').click();
+  await page.getByTestId('vink-vernieuw').check();
+  await page.getByTestId('vernieuw-kaart').click();
+  await page.getByTestId('vink-kwijt').check();
+  await page.getByTestId('herstel-verder').click();
+  await expect(page.getByTestId('herstelsleutel').locator('span')).toHaveCount(8);
+  await page.getByTestId('groep3').fill('E5F6');
+  await page.getByTestId('groep6').fill('M1N2');
+  await page.getByTestId('bewaard-kaart').click();
+  await expect(page.getByTestId('scherm-kaart-invoer')).toHaveCount(0);
+  await expect(page.getByTestId('naar-instellingen')).toBeVisible();
+  // Instellingen: passkey maken, kaart vernieuwen en uitloggen zijn te vinden
+  await page.getByTestId('naar-instellingen').click();
+  await expect(page.getByTestId('passkey-maken')).toBeVisible();
+  await expect(page.getByTestId('naar-kaart-vernieuw')).toBeVisible();
+  await expect(page.getByTestId('uitloggen')).toBeVisible();
+  expect(fouten).toEqual([]);
+});
+

@@ -320,7 +320,8 @@ export interface VerbruikOpslag {
   geefTerug(kindId: KindId, dag: string): void;
   telKosten(kindId: KindId, dag: string, microEur: number): void;
   /** Eén vraag extra, tot `max` per kind per dag (review-r2 M2); undefined = plafond bereikt. */
-  extraVraag(kindId: KindId, dag: string, max: number): DagVerbruik | undefined;
+  /** `aantal` extra vragen (standaard 1), alleen als het totaal van vandaag dan binnen `max` blijft; anders undefined */
+  extraVraag(kindId: KindId, dag: string, max: number, aantal?: number): DagVerbruik | undefined;
 }
 
 export interface Wijzigingen {

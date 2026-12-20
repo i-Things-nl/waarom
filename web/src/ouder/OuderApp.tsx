@@ -12,7 +12,7 @@ import { AiLimiet, AiUitleg, LEGE_CONCEPT, Onboarding, Toestemming } from './onb
 import { PartnerPrivacy, PartnerSleutel, privacyVersie } from './privacy.tsx';
 import { CheckMail, Email, Ingelogd, LinkFout, Voornaam, Welkom } from './partner.tsx';
 import { HerstelKaart as ThuisHerstelKaart, HerstelUitleg as ThuisHerstelUitleg } from './herstelkaart.tsx';
-import { HerstelKaart, HerstelUitleg, KaartInvoer, WachtOpBeheerder } from './sleutel.tsx';
+import { HerstelKaart, HerstelUitleg, KaartInvoer, KaartKwijt, WachtOpBeheerder } from './sleutel.tsx';
 
 type Scherm =
   | { s: 'welkom' }
@@ -27,9 +27,10 @@ type Scherm =
   | { s: 'ai-limiet' }
   | { s: 'onboarding'; stap: number }
   | { s: 'kaart-invoer' }
+  | { s: 'kaart-kwijt' }
   | { s: 'wacht-beheerder' }
-  | { s: 'herstel-uitleg' }
-  | { s: 'herstel-kaart'; nieuw: boolean }
+  | { s: 'herstel-uitleg'; vernieuw?: boolean }
+  | { s: 'herstel-kaart'; nieuw: boolean; vernieuw?: boolean }
   | { s: 'dashboard' }
   | { s: 'melding'; id: string }
   | { s: 'gesprek'; id: string }
@@ -168,6 +169,7 @@ function OuderAppBinnen({ api, koppelFout, partner }: { api: OuderApi; koppelFou
   const naarKind = (id: string) => { zetKindId(id); zetScherm({ s: 'dashboard' }); };
   const verder = () => void ververs().then((g) => naarStart(g));
   const partnerInfo = partner ? { aanbieder } : {};
+  const uitloggen = () => void api.uitloggen().catch(() => undefined).then(() => location.reload());
 
   switch (scherm.s) {
     case 'welkom':
@@ -219,18 +221,28 @@ function OuderAppBinnen({ api, koppelFout, partner }: { api: OuderApi; koppelFou
     case 'push':
       return <PushUitleg api={api} apparaatNaam={`Telefoon ${gezin.ikBen.naam}`} onKlaar={() => { zetPushTeller((n) => n + 1); naarDashboard(); }} />;
     case 'kaart-invoer':
-      return partner ? <KaartInvoer sleutel={partner.sleutel} aanbieder={aanbieder} onKlaar={verder} /> : <div />;
+      return partner ? <KaartInvoer sleutel={partner.sleutel} aanbieder={aanbieder} onKlaar={verder} onKwijt={() => zetScherm({ s: 'kaart-kwijt' })} onUitloggen={uitloggen} /> : <div />;
+    case 'kaart-kwijt':
+      return partner ? (
+        <KaartKwijt
+          aanbieder={aanbieder}
+          beheerder={gezin.ikBen.rol === 'beheerder'}
+          onTerug={() => (sleutelStand.current?.opTelefoon ? zetScherm({ s: 'instellingen' }) : zetScherm({ s: 'kaart-invoer' }))}
+          onVernieuw={() => zetScherm({ s: 'herstel-uitleg', vernieuw: true })}
+          onUitloggen={uitloggen}
+        />
+      ) : <div />;
     case 'wacht-beheerder':
-      return <WachtOpBeheerder aanbieder={aanbieder} />;
+      return <WachtOpBeheerder aanbieder={aanbieder} onUitloggen={uitloggen} />;
     case 'herstel-uitleg':
       return partner ? (
-        <HerstelUitleg aanbieder={aanbieder} onVerder={() => zetScherm({ s: 'herstel-kaart', nieuw: true })} />
+        <HerstelUitleg aanbieder={aanbieder} {...(scherm.vernieuw ? { onTerug: () => zetScherm({ s: 'kaart-kwijt' }) } : {})} onVerder={() => zetScherm({ s: 'herstel-kaart', nieuw: true, ...(scherm.vernieuw ? { vernieuw: true } : {}) })} />
       ) : (
         <ThuisHerstelUitleg aanbieder={aanbieder} {...(gezin.herstelkaartBevestigd ? { onTerug: naarDashboard } : {})} onVerder={() => zetScherm({ s: 'herstel-kaart', nieuw: true })} />
       );
     case 'herstel-kaart':
       return partner ? (
-        <HerstelKaart sleutel={partner.sleutel} gezinsnaam={gezin.naam} nieuw={scherm.nieuw} onKlaar={() => void ververs().then((g) => (scherm.nieuw ? naarStart(g) : naarDashboard()))} />
+        <HerstelKaart sleutel={partner.sleutel} gezinsnaam={gezin.naam} nieuw={scherm.nieuw} {...(scherm.vernieuw ? { vernieuw: true } : {})} onKlaar={() => void ververs().then((g) => (scherm.nieuw ? naarStart(g) : naarDashboard()))} />
       ) : (
         <ThuisHerstelKaart api={api} onKlaar={naarDashboard} />
       );
@@ -239,7 +251,20 @@ function OuderAppBinnen({ api, koppelFout, partner }: { api: OuderApi; koppelFou
     case 'melding':
       return <Melding api={api} id={scherm.id} onTerug={naarDashboard} />;
     case 'instellingen':
-      return <Instellingen api={api} gezinNaam={gezin.naam} rol={gezin.ikBen.rol} aanbieder={aanbieder} partner={Boolean(partner)} onHerstel={() => zetScherm(partner ? { s: 'herstel-kaart', nieuw: false } : { s: 'herstel-uitleg' })} onTerug={naarDashboard} />;
+      return (
+        <Instellingen
+          api={api}
+          gezinNaam={gezin.naam}
+          rol={gezin.ikBen.rol}
+          aanbieder={aanbieder}
+          partner={Boolean(partner)}
+          onHerstel={() => zetScherm(partner ? { s: 'herstel-kaart', nieuw: false } : { s: 'herstel-uitleg' })}
+          {...(partner && gezin.ikBen.rol === 'beheerder' ? { onKaartVernieuw: () => zetScherm({ s: 'kaart-kwijt' }) } : {})}
+          {...(partner ? { onPasskey: () => partner.auth.maakPasskey() } : {})}
+          onUitloggen={uitloggen}
+          onTerug={naarDashboard}
+        />
+      );
     case 'gezinslaag':
     case 'proef':
     case 'instructie': {

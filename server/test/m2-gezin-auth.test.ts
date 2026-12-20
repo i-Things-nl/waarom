@@ -626,10 +626,42 @@ describe('M2-nawerk r2 en QA', () => {
     expect((await browser(env).vraag('POST', '/api/auth/herstel', { herstelcode: ok.json['herstelcode'] })).status).toBe(200);
   });
 
-  it('M2: "één vraag extra" heeft een plafond per kind per dag (standaard 3, beheerder stelt in)', async () => {
+  it('extra vragen: 1, 5 of 10 tegelijk, binnen het plafond van 10 per dag', async () => {
     const env = omgeving();
     const { b } = await installeer(env);
     const { kindId } = await kindMetTablet(env, b);
+    const pad = `/api/ouder/kinderen/${kindId}/extra-vraag`;
+    expect((await b.vraag('POST', pad, { aantal: 3 })).status).toBe(400);
+    const vijf = await b.vraag('POST', pad, { aantal: 5 });
+    expect(vijf.status).toBe(200);
+    const basis = (await b.vraag('GET', `/api/ouder/kinderen/${kindId}/dashboard`)).json['regel'] as { vragenPerDag: number };
+    expect(vijf.json['totaal']).toBe(basis.vragenPerDag + 5);
+    const tien = await b.vraag('POST', pad, { aantal: 10 });
+    expect(tien.status).toBe(409);
+    expect(tien.json['fout']).toBe('Vandaag kunnen er nog maar 5 vragen extra bij (maximaal 10 per dag).');
+    expect((await b.vraag('POST', pad, { aantal: 5 })).status).toBe(200);
+    expect((await b.vraag('POST', pad, { aantal: 1 })).status).toBe(409);
+    const d = await b.vraag('GET', `/api/ouder/kinderen/${kindId}/dashboard`);
+    expect(d.json['extra']).toEqual({ gegeven: 10, max: 10, stappen: [1, 5, 10] });
+  });
+
+  it('tijden later aanpassen: PUT regels, en het dashboard geeft de regel terug', async () => {
+    const env = omgeving();
+    const { b } = await installeer(env);
+    const { kindId } = await kindMetTablet(env, b);
+    const regel = { vragenPerDag: 8, maxPerMaandEuro: 10, tijden: { doordeweeks: ['14:00', '19:30'], weekend: ['10:00', '20:00'] } };
+    expect((await b.vraag('PUT', `/api/ouder/kinderen/${kindId}/regels`, regel)).status).toBe(200);
+    const d = await b.vraag('GET', `/api/ouder/kinderen/${kindId}/dashboard`);
+    expect(d.json['mijnRegel']).toEqual(regel);
+    expect(d.json['regel']).toEqual(regel);
+    expect(d.json['tijden']).toEqual(['Doordeweeks 14:00–19:30', 'Weekend 10:00–20:00']);
+  });
+
+  it('M2: "één vraag extra" heeft een plafond per kind per dag (beheerder stelt in)', async () => {
+    const env = omgeving();
+    const { b } = await installeer(env);
+    const { kindId } = await kindMetTablet(env, b);
+    expect((await b.vraag('PUT', `/api/ouder/kinderen/${kindId}/extra-plafond`, { extraPerDag: 3 })).status).toBe(200);
     for (let i = 0; i < 3; i++) expect((await b.vraag('POST', `/api/ouder/kinderen/${kindId}/extra-vraag`, {})).status).toBe(200);
     expect((await b.vraag('POST', `/api/ouder/kinderen/${kindId}/extra-vraag`, {})).status).toBe(409);
     expect((await b.vraag('PUT', `/api/ouder/kinderen/${kindId}/extra-plafond`, { extraPerDag: 4 })).status).toBe(200);

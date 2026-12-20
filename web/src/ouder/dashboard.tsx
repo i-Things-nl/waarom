@@ -14,6 +14,8 @@ const LEERMODUS_TEKST: Record<string, string> = {
   'antwoord-buiten-huiswerk': 'antwoord, behalve bij huiswerk',
 };
 import { Kaart, Slot, Symbool, Waarschuwing } from './onderdelen.tsx';
+import { TijdenKaart, VandaagKaart } from './regels.tsx';
+import { GesprekkenGids } from './lezen.tsx';
 
 export function Kopbalk(p: { gezin: Gezin; actief: string | null; onKind: (id: string) => void; onNieuwKind: () => void; onInstellingen: () => void }): JSX.Element {
   const rol = p.gezin.ikBen.rol;
@@ -23,12 +25,12 @@ export function Kopbalk(p: { gezin: Gezin; actief: string | null; onKind: (id: s
         <span class="merk"><Symbool /><span class="merk-tekst">Waarom <span class="klein" style={{ fontWeight: 400 }}>voor ouders</span></span></span>
         <nav class="tabs" aria-label="Kinderen">
           {p.gezin.kinderen.map((k) => (
-            <button key={k.id} type="button" class="tab" data-testid={`tab-${k.id}`} aria-current={p.actief === k.id ? 'page' : undefined} onClick={() => p.onKind(k.id)}>
+            <button key={k.id} type="button" class="tab" data-kleur={kleurVan(k.id)} data-testid={`tab-${k.id}`} aria-current={p.actief === k.id ? 'page' : undefined} onClick={() => p.onKind(k.id)}>
               {k.bijnaam}<span class="tab-leeftijd"> · {leeftijdTekst(k)}</span>
               {k.meldingen > 0 && <span class="stip" role="img" aria-label={`${k.meldingen} melding`} />}
             </button>
           ))}
-          {rol !== 'verzorger' && <button type="button" class="tab" style={{ color: 'var(--o-tekst-gedempt)' }} data-testid="kind-toevoegen" onClick={p.onNieuwKind}>+ Kind</button>}
+          {rol !== 'verzorger' && <button type="button" class="tab tab-nieuw" data-testid="kind-toevoegen" onClick={p.onNieuwKind}>+ Kind</button>}
         </nav>
         {rol !== 'verzorger' && (
           <button type="button" class="tab icoon" aria-label="Gezin en instellingen" data-testid="naar-instellingen" onClick={p.onInstellingen}>
@@ -38,6 +40,27 @@ export function Kopbalk(p: { gezin: Gezin; actief: string | null; onKind: (id: s
       </div>
     </header>
   );
+}
+
+/** Vaste kleur per kind (uit de wereldkleuren van de kind-app), zodat elk kind zijn eigen kleur houdt. */
+const KIND_KLEUREN = ['oranje', 'blauw', 'roze', 'groen', 'paars', 'geel'] as const;
+export function kleurVan(id: string): (typeof KIND_KLEUREN)[number] {
+  let h = 0;
+  for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return KIND_KLEUREN[h % KIND_KLEUREN.length] ?? 'oranje';
+}
+
+const VERBORGEN = 'waarom.beveiliging.verborgen';
+function leesVerborgen(): string[] {
+  try {
+    const w = JSON.parse(localStorage.getItem(VERBORGEN) ?? '[]') as unknown;
+    return Array.isArray(w) ? w.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+function bewaarVerborgen(lijst: string[]): void {
+  try { localStorage.setItem(VERBORGEN, JSON.stringify(lijst.slice(-40))); } catch { /* privémodus: alleen voor nu */ }
 }
 
 export function Dashboard(p: {
@@ -58,7 +81,10 @@ export function Dashboard(p: {
   const [koppelen, zetKoppelen] = useState(false);
   // Review-r2 nacontrole: zonder push is de beveiligingsbanner het enige signaal; zeg dat.
   const [pushAan, zetPushAan] = useState(true);
-  const beveiliging = p.gezin.beveiliging ?? [];
+  // Gebeurtenissen die deze sessie niet mag bevestigen (ze veroorzaakte ze zelf) kan de ouder hier wel verbergen:
+  // alleen op dit toestel. Op een eerder ingelogd toestel blijft de melding staan tot hij daar bevestigd is.
+  const [verborgen, zetVerborgen] = useState<string[]>(() => leesVerborgen());
+  const beveiliging = (p.gezin.beveiliging ?? []).filter((b) => b.bevestigHier || !verborgen.includes(`${b.soort}|${b.tijd}`));
   useEffect(() => {
     if (beveiliging.length > 0) void p.api.meldingenStatus().then((s) => zetPushAan(s === 'aan'), () => undefined);
   }, [beveiliging.length]);
@@ -121,23 +147,24 @@ export function Dashboard(p: {
           {!alleenBudget && <button type="button" data-testid="toestemming-opnieuw" onClick={() => void api.toestemmingKind(kind.id, p.gezin.privacyVersieNu ?? p.gezin.toestemmingVersie ?? '').then(() => p.onGezinVernieuw())}>Opnieuw toestemming geven</button>}
         </div>
       )}
-      {(p.gezin.beveiliging?.length ?? 0) > 0 && (
+      {beveiliging.length > 0 && (
         <div class="banner rood" role="alert" data-testid="banner-beveiliging">
           <Waarschuwing />
           <span>
             <strong>Was jij dit?</strong>
-            {p.gezin.beveiliging?.map((b) => (
+            {beveiliging.map((b) => (
               <span key={`${b.soort}-${b.tijd}`} style={{ display: 'block' }} data-testid={`beveiliging-${b.soort}`}>
                 {b.soort === 'inloglink' ? 'Er is ingelogd met een e-maillink' : 'De AI-koppeling is gewijzigd'} · {tijdTekst(b.tijd)}
               </span>
             ))}
             <span style={{ display: 'block' }}>Was jij dit niet? Trek dan de sleutel in en log opnieuw in met je passkey.</span>
             {beveiliging.some((b) => !b.bevestigHier) && (
-              <span style={{ display: 'block' }} data-testid="beveiliging-ander-apparaat">Bevestig dit op een telefoon waar je al eerder was ingelogd. Doe je dat niet, dan blijft deze melding 30 dagen staan.</span>
+              <span style={{ display: 'block' }} data-testid="beveiliging-ander-apparaat">Je deed dit op dit toestel, dus hier kun je de melding alleen verbergen. Op een telefoon waar je al eerder was ingelogd blijft hij staan tot je daar "Ja, dat was ik" kiest (of 30 dagen).</span>
             )}
             {!pushAan && <span style={{ display: 'block' }} data-testid="beveiliging-push-uit">Meldingen staan uit op dit apparaat, dus je hoort dit niet meteen. Zet ze aan bij Instellingen.</span>}
           </span>
           {beveiliging.some((b) => b.bevestigHier) && <button type="button" data-testid="beveiliging-ja" onClick={() => void api.beveiligingGezien().then(() => p.onGezinVernieuw())}>Ja, dat was ik</button>}
+          {beveiliging.some((b) => !b.bevestigHier) && <button type="button" data-testid="beveiliging-verberg" onClick={() => { const nieuw = [...verborgen, ...beveiliging.filter((b) => !b.bevestigHier).map((b) => `${b.soort}|${b.tijd}`)]; bewaarVerborgen(nieuw); zetVerborgen(nieuw); }}>Ik was het: verbergen op dit toestel</button>}
           {rol === 'beheerder' && <button type="button" class="gevaar" data-testid="beveiliging-intrek" onClick={() => void api.trekAiSleutelIn().then(() => api.beveiligingGezien()).then(() => p.onGezinVernieuw())}>Sleutel intrekken</button>}
         </div>
       )}
@@ -156,27 +183,42 @@ export function Dashboard(p: {
       {/* de oranje regel over meldingen komt ná een zorgsignaal: dat is het belangrijkste */}
       {p.naMelding}
 
-      <div class="kopregel" style={{ justifyContent: 'flex-start', gap: '16px' }}>
-        <h1 style={{ fontSize: '30px' }}>{kind.bijnaam}</h1>
+      <div class="kindkop" data-kleur={kleurVan(kind.id)}>
+        <span class="avatar" aria-hidden="true">{kind.bijnaam.trim().charAt(0).toUpperCase() || '?'}</span>
+        <div class="kindkop-tekst">
+        <h1>{kind.bijnaam}</h1>
         {!alleenBudget && (
         <span class="klein">
           Profiel {kind.groep === '12+' ? '12+' : kind.groep.replace('-', '–')} jaar ·{' '}
           {d?.zichtbaarheid === 'hele-gesprekken' ? 'je ziet hele gesprekken' : d?.zichtbaarheid === 'samenvatting-en-heel' ? 'je ziet samenvattingen en onderwerpen' : 'je ziet onderwerpen en wat je kind deelt'}
         </span>
         )}
-        {!alleenBudget && <button type="button" class="knop" style={{ marginLeft: 'auto' }} data-testid="naar-gezinslaag" onClick={p.onGezinslaag}>Hoe praat Waarom met {kind.bijnaam}?</button>}
+        </div>
+        {!alleenBudget && <button type="button" class="knop kindkop-knop" data-testid="naar-gezinslaag" onClick={p.onGezinslaag}>Hoe praat Waarom met {kind.bijnaam}?</button>}
       </div>
 
       {!d ? (
         <p class="klein" role="status">Laden…</p>
       ) : (
+        <>
+        {!alleenBudget && (
+          <GesprekkenGids
+            d={d}
+            kind={kind}
+            onKoppel={() => { zetKoppelen(true); requestAnimationFrame(() => document.querySelector('[data-testid="apparaten"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })); }}
+            onNaarGesprekken={() => document.querySelector('[data-testid="gesprekken"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+            onVernieuw={laad}
+          />
+        )}
         <div class="kolommen">
           {!alleenBudget && (
           <div class="hoofd">
-            <Kaart titel="Deze week" groot testid="deze-week">
-              <div class="kopregel" style={{ marginTop: '-30px' }}>
-                <span />
-                <span class="klein">{d.periode} · {d.vragenDezeWeek} vragen</span>
+            <Kaart titel="Deze week" icoon="week" kleur="paars" groot testid="deze-week">
+              <div class="statrij">
+                <div class="stat"><b>{d.vragenDezeWeek}</b><span>vragen</span></div>
+                <div class="stat"><b>{d.onderwerpen.length}</b><span>onderwerpen</span></div>
+                <div class="stat"><b>{d.gesprekken.length}</b><span>gesprekken</span></div>
+                <span class="klein" style={{ marginLeft: 'auto', alignSelf: 'flex-end' }}>{d.periode}</span>
               </div>
               <div class="chips">
                 {d.onderwerpen.map((o) => (
@@ -194,8 +236,8 @@ export function Dashboard(p: {
               )}
             </Kaart>
 
-            <Kaart titel="Gesprekken" groot testid="gesprekken">
-              <span class="klein" style={{ marginTop: '-12px' }} data-testid="gesprekken-bewaar">{d.overzicht ? `De gesprekken staan versleuteld op de tablet van ${kind.bijnaam}. Hier staat wat in de laatste back-up zit; wist ${kind.bijnaam} gesprekken op de tablet, dan verdwijnen ze hier bij de volgende back-up.` : 'Worden na de bewaartermijn gewist (die stel je in bij Instellingen)'}</span>
+            <Kaart titel="Gesprekken" icoon="gesprek" kleur="blauw" groot testid="gesprekken">
+              <span class="klein" data-testid="gesprekken-bewaar">{d.overzicht ? `De gesprekken staan versleuteld op de tablet van ${kind.bijnaam}. Hier staat wat in de laatste back-up zit; wist ${kind.bijnaam} gesprekken op de tablet, dan verdwijnen ze hier bij de volgende back-up.` : 'Worden na de bewaartermijn gewist (die stel je in bij Instellingen)'}</span>
               {d.overzicht && <OverzichtStand o={d.overzicht} tablet={kind.bijnaam} />}
               {d.gesprekken.map((g) => {
                 const kanLezen = d.zichtbaarheid !== 'onderwerpen-en-gedeeld' || g.gedeeld;
@@ -231,22 +273,11 @@ export function Dashboard(p: {
 
           )}
           <aside class="zij">
-            <Kaart titel="Vandaag" testid="vandaag">
-              {d.vandaag.totaal === null ? (
-                <span style={{ color: '#3f3e3a' }} data-testid="vandaag-tekst">{d.vandaag.gebruikt} {d.vandaag.gebruikt === 1 ? 'vraag' : 'vragen'} vandaag · geen daglimiet</span>
-              ) : (
-                <>
-                  <div class="bolletjes" role="img" aria-label={`${d.vandaag.gebruikt} van ${d.vandaag.totaal} vragen gebruikt`}>
-                    {Array.from({ length: Math.min(d.vandaag.totaal, 10) }, (_, i) => <i key={i} class={i < d.vandaag.gebruikt ? '' : 'leeg'} />)}
-                    <span style={{ marginLeft: '6px', color: '#3f3e3a' }} data-testid="vandaag-tekst">{d.vandaag.gebruikt} van {d.vandaag.totaal} vragen gebruikt</span>
-                  </div>
-                  <button type="button" class="knop" style={{ alignSelf: 'flex-start' }} data-testid="extra-vraag" onClick={() => void api.geefExtraVraag(kind.id).then(() => laad())}>Eén vraag extra geven</button>
-                </>
-              )}
-            </Kaart>
+            <VandaagKaart api={api} kindId={kind.id} naam={kind.bijnaam} d={d} onGegeven={laad} />
+            <TijdenKaart api={api} kindId={kind.id} naam={kind.bijnaam} d={d} leermodus={LEERMODUS_TEKST[d.leermodus] ?? d.leermodus} onBewaard={laad} />
 
             {!alleenBudget && (
-            <Kaart titel="AI-kosten deze maand" testid="kosten">
+            <Kaart titel="AI-kosten deze maand" icoon="euro" kleur="groen" testid="kosten">
               <div class="rij" style={{ alignItems: 'baseline' }}>
                 <span style={{ fontSize: '28px', fontWeight: 700 }}>€ {d.kosten.totaalEuro.toFixed(2).replace('.', ',')}</span>
                 <span class="klein" data-testid="kosten-max">{d.kosten.maxEuro === null ? 'geen maximum ingesteld' : `van € ${d.kosten.maxEuro.toFixed(2).replace('.', ',')}`}</span>
@@ -275,14 +306,10 @@ export function Dashboard(p: {
 
             )}
 
-            <Kaart titel="Wanneer werkt Waarom" testid="tijden">
-              {d.tijden.map((t) => <span key={t} style={{ color: '#3f3e3a' }}>{t}</span>)}
-              <span style={{ color: '#3f3e3a' }}>Leermodus: {LEERMODUS_TEKST[d.leermodus] ?? d.leermodus}</span>
-            </Kaart>
 
             {!alleenBudget && (
               <>
-            <Kaart titel="Apparaten" testid="apparaten">
+            <Kaart titel="Apparaten" icoon="apparaat" kleur="roze" testid="apparaten">
               {d.apparaten.map((a) => (
                 <div class="apparaat" key={a.id} data-testid={`apparaat-${a.id}`}>
                   <div class="naam">{a.naam}<span class={a.soort === 'ouder' ? (a.meldingenWerken ? 'goed' : 'let-op') : ''}>{a.soort === 'kind' ? `${a.wie} · ${a.status}` : a.status}</span></div>
@@ -305,11 +332,11 @@ export function Dashboard(p: {
                   <button type="button" class="knop" style={{ alignSelf: 'flex-start' }} data-testid="tablet-koppelen-klaar" onClick={() => zetKoppelen(false)}>Sluiten</button>
                 </>
               ) : (
-                <button type="button" class="knop blauw" style={{ alignSelf: 'flex-start' }} data-testid="tablet-koppelen" onClick={() => zetKoppelen(true)}>Tablet koppelen (QR)</button>
+                <button type="button" class="knop blauw" style={{ alignSelf: 'flex-start' }} data-testid="tablet-koppelen" onClick={() => zetKoppelen(true)}>Tablet of telefoon koppelen (QR)</button>
               )}
             </Kaart>
 
-            <Kaart titel="Wijzigingen" testid="wijzigingen">
+            <Kaart titel="Wijzigingen" icoon="lijst" kleur="geel" testid="wijzigingen">
               {d.wijzigingen.map((w) => (
                 <span class="klein" style={{ color: '#3f3e3a' }} key={w.wanneer + w.wat}><strong>{w.wie}</strong> {w.wat} · {tijdTekst(w.wanneer)}</span>
               ))}
@@ -319,6 +346,7 @@ export function Dashboard(p: {
             )}
           </aside>
         </div>
+        </>
       )}
     </main>
   );
@@ -333,9 +361,9 @@ function OverzichtStand(p: { o: NonNullable<DashboardData['overzicht']>; tablet:
   return (
     <div data-testid="overzicht-stand" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
       {o.laatsteBackup ? (
-        <span class="klein" data-testid="overzicht-laatste">Bijgewerkt met de back-up van {tijdTekst(o.laatsteBackup)}. Nieuwere gesprekken verschijnen na de volgende back-up (elke dag).</span>
+        <span class="klein" data-testid="overzicht-laatste">Bijgewerkt met de back-up van {tijdTekst(o.laatsteBackup)}. Nieuwe gesprekken verschijnen hier ongeveer 10 minuten nadat de tablet ze kreeg (zolang Waarom daar open staat).</span>
       ) : o.problemen.length === 0 ? (
-        <span class="klein" data-testid="overzicht-geen">Er is nog geen back-up van de tablet van {p.tablet}. Gesprekken verschijnen hier na de eerste back-up, die de tablet zelf maakt zolang Waarom open staat.</span>
+        <span class="klein" data-testid="overzicht-geen">Er is nog geen back-up van de tablet van {p.tablet}. Gesprekken verschijnen hier zodra de tablet ze doorstuurt (zolang Waarom daar open staat).</span>
       ) : null}
       {o.problemen.map((x) => (
         <div class="waarsch" role="status" key={`${x.tabletNaam}-${x.soort}`} data-testid={`overzicht-probleem-${x.soort}`}>

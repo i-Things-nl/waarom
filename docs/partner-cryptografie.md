@@ -30,7 +30,7 @@ handleiding.)
 - **Eerste keer:** de beheerder maakt het gezin aan op de telefoon. De telefoon maakt S, toont de herstelkaart
   ("kwijt is kwijt", vinkje, groep 3 en 6 overtypen) en zet pk op de server.
 - **pk is write-once (review-r2 D):** `UPDATE … SET pk = ? WHERE gezin_id = ? AND pk IS NULL`, alleen met een
-  sessie van de beheerder. Daarna kan geen route pk meer veranderen; alleen een latere, eigen flow "S vernieuwen".
+  sessie van de beheerder. Daarna verandert pk alleen via "S vernieuwen" (hieronder, §5).
 - **Relais (één richting: telefoon → apparaat):** de telefoon maakt R, `id = generichash(R, key "waarom-relais-id")`,
   `c = aead(generichash(R, key "waarom-relais-sl"), inhoud, AAD "waarom-relais-v1|"+gezinId+"|"+doel)`, en zet
   `{id, c}` op de server. De server bewaart c **5 minuten, één keer leesbaar**, maximaal één open relais per
@@ -114,6 +114,13 @@ telefoons **én** de kaart weg, dan zijn back-ups en meldingsboxen voor iedereen
 partner; de gesprekken op de tablets zelf blijven op die tablets. Dit staat vóór de kaart op het scherm
 (vinkje). Safari kan de opslag van een site wissen die 7 dagen niet geopend is (niet als PWA): daarom kaart
 verplicht bevestigen, en de app vraagt om "blijvende opslag".
+
+**S vernieuwen (kaart kwijt, 2026-12-18).** Alleen de beheerder, vanaf "Ik heb mijn herstelkaart niet" of
+Instellingen: de telefoon maakt een nieuwe S, de ouder controleert groep 3 en 6, en `POST /api/ouder/sleutel/vernieuw
+{pk, oud}` vervangt pk alleen als `oud` nog de huidige is (CAS). In dezelfde transactie gaan de back-ups weg; daarna
+worden alle tablets ingetrokken (hun G_t/B_t komen uit de oude S) en krijgt het hele gezin een systeembericht. Oude
+meldingsboxen blijven onleesbaar. Risico: wie de mail en dus een sessie van de beheerder heeft, kan zo een eigen pk
+zetten en nieuwe meldingen lezen; daarom het bericht aan iedereen en het ontkoppelen van de tablets (dat valt op).
 
 ## 6. Gestolen apparaat
 

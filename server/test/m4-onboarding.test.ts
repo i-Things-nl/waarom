@@ -172,7 +172,7 @@ describe('M4 stemmen: server en ouder-app gebruiken dezelfde namen', () => {
     const { readFileSync } = await import('node:fs');
     const { STEMMEN } = await import('../src/spraak/piper.js');
     const bron = readFileSync(new URL('../../web/src/ouder/onboarding.tsx', import.meta.url), 'utf8');
-    const inApp = [...bron.matchAll(/waarde: '(nl_[A-Z]{2}-[a-z_]+-[a-z_]+)'/g)].map((m) => m[1]);
+    const inApp = [...bron.matchAll(/waarde: '(nl_[A-Z]{2}-[a-z_]+-[a-z_]+(?:-\d+)?)'/g)].map((m) => m[1]);
     expect(new Set(inApp)).toEqual(new Set(STEMMEN));
     expect(STEMMEN.length).toBeGreaterThanOrEqual(4);
     expect(STEMMEN as readonly string[]).toContain(/stem: '([^']+)'/.exec(bron)?.[1]);

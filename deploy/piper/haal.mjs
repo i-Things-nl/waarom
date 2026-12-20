@@ -1,4 +1,4 @@
-// Haalt Piper en de vier Nederlandse stemmen op voor het image, met vaste sha256 (bouwstap "stem").
+// Haalt Piper en de Nederlandse stemmen op voor het image, met vaste sha256 (bouwstap "stem").
 // Werkt met de klassieke Docker-builder én BuildKit; de architectuur komt van Node zelf.
 //   node deploy/piper/haal.mjs /opt/piper
 import { createHash } from 'node:crypto';
@@ -25,6 +25,9 @@ const bestanden = [
   [`${STEMMEN}/nl_NL/ronnie/medium/nl_NL-ronnie-medium.onnx.json`, 'nl_NL-ronnie-medium.onnx.json', '4329a4deb198d119b7f7364173e388afb8efec9eca10e849f9394aa1a92bb7bc'],
   [`${STEMMEN}/nl_BE/rdh/medium/nl_BE-rdh-medium.onnx`, 'nl_BE-rdh-medium.onnx', 'fb1a9d89ff53dbd510c5d10bd1365c36a5f76249c3ca603076646fd778003db1'],
   [`${STEMMEN}/nl_BE/rdh/medium/nl_BE-rdh-medium.onnx.json`, 'nl_BE-rdh-medium.onnx.json', '65deb256664d22099b0db5bb36d96237a3e32e43885c6ce4ee6811e6c04a8d79'],
+  // Meersprekermodel (Multilingual LibriSpeech, CC BY 4.0): vier vrouwenstemmen, zie STEMMEN in server/src/spraak/piper.ts.
+  [`${STEMMEN}/nl_NL/mls/medium/nl_NL-mls-medium.onnx`, 'nl_NL-mls-medium.onnx', '88312e0fbf505b87caf2373d94c1384892e86b1bf2ee482cf65dc8ba179cc7d3'],
+  [`${STEMMEN}/nl_NL/mls/medium/nl_NL-mls-medium.onnx.json`, 'nl_NL-mls-medium.onnx.json', '6ddb215d38f1392ab935ad45441b82ada1eeae0452a2d6849ed71ea4f2e0aa63'],
 ];
 
 mkdirSync(doel, { recursive: true });

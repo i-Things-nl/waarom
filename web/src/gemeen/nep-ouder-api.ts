@@ -5,6 +5,7 @@ import type {
   Dashboard,
   Gezin,
   Gezinslaag,
+  KindRegelUi,
   GesprekUitkomst,
   Melding,
   Onderwerp,
@@ -158,6 +159,10 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
     return k;
   };
 
+  const regels = new Map<string, KindRegelUi>();
+  const regel = (kindId: string): KindRegelUi => regels.get(kindId) ?? { vragenPerDag: 5, maxPerMaandEuro: 10, tijden: { doordeweeks: ['15:00', '18:30'], weekend: ['09:00', '18:30'] } };
+  const tijdenTekst = (t: KindRegelUi['tijden']) => (t ? [`Doordeweeks ${t.doordeweeks[0]}–${t.doordeweeks[1]}`, `Weekend ${t.weekend[0]}–${t.weekend[1]}`] : ['Altijd']);
+
   const dashboardVol = async (kindId: string): Promise<Dashboard> => {
     const k = kind(kindId);
     const extraVraag = extra.get(kindId) ?? 0;
@@ -184,9 +189,13 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
             { id: 'g4', tijd: 'Vandaag 15:20', titel: 'Waarom bestaan er vulkanen?', samenvatting: 'Onderwerp: aardwetenschap.', gedeeld: true },
             { id: 'g5', tijd: 'Gisteren 16:40', titel: 'Hoe werkt een gitaar?', samenvatting: 'Onderwerp: muziek.', gedeeld: false },
           ],
-      vandaag: { gebruikt: sam ? 3 : 2, totaal: (sam ? 5 : 5) + extraVraag },
+      vandaag: { gebruikt: sam ? 3 : 2, totaal: (regel(kindId).vragenPerDag ?? 5) + extraVraag },
       kosten: { totaalEuro: 2.1, maxEuro: 10, perKind: [{ naam: 'Sam', euro: 1.3 }, { naam: 'Noor', euro: 0.8 }] },
-      tijden: ['Ma–vr 15:00–18:30', 'Za–zo 9:00–18:30'],
+      tijden: tijdenTekst(regel(kindId).tijden),
+      regel: regel(kindId),
+      mijnRegel: regels.get(kindId) ?? null,
+      anderenRegels: false,
+      extra: { gegeven: extraVraag, max: 10, stappen: [1, 5, 10] },
       leermodus: 'Leermodus: altijd aan',
       apparaten: [
         { id: 'a1', naam: 'iPad woonkamer', soort: 'kind', wie: k.bijnaam, status: ingetrokken.has('a1') ? 'Ingetrokken' : '12 min geleden actief' },
@@ -300,9 +309,14 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
         ],
       };
     },
-    async geefExtraVraag(kindId) {
-      extra.set(kindId, (extra.get(kindId) ?? 0) + 1);
-      return { gebruikt: kindId === 'k1' ? 3 : 2, totaal: o.limiet === 'geen' ? null : 5 + (extra.get(kindId) ?? 0) };
+    async geefExtraVraag(kindId, aantal = 1) {
+      const nu = extra.get(kindId) ?? 0;
+      if (nu + aantal > 10) throw new Error(nu >= 10 ? 'Vandaag kunnen er geen vragen extra meer bij (maximaal 10 per dag).' : `Vandaag kunnen er nog maar ${10 - nu} vragen extra bij (maximaal 10 per dag).`);
+      extra.set(kindId, nu + aantal);
+      return { gebruikt: kindId === 'k1' ? 3 : 2, totaal: o.limiet === 'geen' ? null : (regel(kindId).vragenPerDag ?? 5) + nu + aantal };
+    },
+    async bewaarRegels(kindId, r) {
+      regels.set(kindId, structuredClone(r));
     },
     async melding(id): Promise<Melding> {
       const m = await meldingVol(id);

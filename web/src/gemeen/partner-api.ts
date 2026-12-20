@@ -62,6 +62,11 @@ export interface SleutelApi {
   nieuweKaart(): Promise<{ groepen: string[] }>;
   /** De ouder heeft de kaart bewaard en gecontroleerd: S bewaren op dit toestel en pk bij de server zetten (eenmalig). */
   bewaarNieuweS(): Promise<void>;
+  /**
+   * Herstelkaart kwijt (alleen de beheerder): de nieuwe kaart vervangt de oude. Gevolgen: oude meldingen en back-ups
+   * zijn onleesbaar, alle tablets worden ontkoppeld en andere telefoons moeten de nieuwe kaart intypen.
+   */
+  bewaarVernieuwdeS(): Promise<{ tablets: number }>;
   /** Tweede telefoon: de kaart intypen. 'andere-kaart': past niet bij dit gezin; 'geen-sleutel': het gezin heeft nog geen kaart. */
   voerKaartIn(kaart: string): Promise<'ok' | 'ongeldig' | 'andere-kaart' | 'geen-sleutel'>;
   /** Nieuwe tablet (deel B): een nieuwe relaiscode R. Hij gaat mee in de koppel-QR (`&relais=R`) en niet naar de server. */

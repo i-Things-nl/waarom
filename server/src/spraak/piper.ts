@@ -16,8 +16,26 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Logger } from '../logger.js';
 
-export const STEMMEN = ['nl_NL-pim-medium', 'nl_BE-nathalie-medium', 'nl_NL-ronnie-medium', 'nl_BE-rdh-medium'] as const;
+/**
+ * Een stem is een eigen model, of één spreker uit het meersprekermodel `nl_NL-mls-medium`
+ * (Multilingual LibriSpeech, CC BY 4.0). Die laatste delen één Piper-proces per tempo; de spreker
+ * gaat per zin mee (`speaker_id`). De vier MLS-sprekers zijn vrouwenstemmen (2026-12-11 gekozen
+ * op toonhoogte: 197-230 Hz).
+ */
+const MLS_SPREKERS = {
+  'nl_NL-mls-medium-7432': 6,
+  'nl_NL-mls-medium-880': 15,
+  'nl_NL-mls-medium-10079': 25,
+  'nl_NL-mls-medium-4174': 34,
+} as const;
+export const STEMMEN = ['nl_NL-pim-medium', 'nl_BE-nathalie-medium', 'nl_NL-ronnie-medium', 'nl_BE-rdh-medium', ...(Object.keys(MLS_SPREKERS) as (keyof typeof MLS_SPREKERS)[])] as const;
 export type Stem = (typeof STEMMEN)[number];
+
+/** Welk modelbestand (zonder `.onnx`) en welke spreker bij een stem hoort. */
+export function stemModel(stem: Stem): { model: string; spreker?: number } {
+  if (stem in MLS_SPREKERS) return { model: 'nl_NL-mls-medium', spreker: MLS_SPREKERS[stem as keyof typeof MLS_SPREKERS] };
+  return { model: stem };
+}
 
 export const LENGTE_NORMAAL = 1.0;
 export const LENGTE_LANGZAAM = 1.4;
@@ -34,8 +52,8 @@ export class SpraakFout extends Error {
 }
 
 export interface Stembron {
-  /** WAV (16-bit mono) van één zin. Gooit SpraakFout bij een probleem, AbortError bij afbreken. */
-  zin(tekst: string, signal?: AbortSignal): Promise<Buffer>;
+  /** WAV (16-bit mono) van één zin. Gooit SpraakFout bij een probleem, AbortError bij afbreken. `spreker`: bij een meersprekermodel. */
+  zin(tekst: string, signal?: AbortSignal, spreker?: number): Promise<Buffer>;
   sluit(): void;
 }
 
@@ -54,8 +72,8 @@ function isWisselbaar(tekst: string): string {
   return tekst.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, MAX_ZIN_TEKENS);
 }
 
-/** Stem uit `map` (layout: `<map>/piper/piper` en `<map>/<stem>.onnx`); undefined als die er niet is. */
-export function maakPiper(map: string, stem: Stem, logger: Logger, lengte = LENGTE_NORMAAL, tijdslimietMs = ZIN_TIJDSLIMIET_MS): Stembron | undefined {
+/** Model uit `map` (layout: `<map>/piper/piper` en `<map>/<model>.onnx`); undefined als dat er niet is. */
+export function maakPiper(map: string, stem: string, logger: Logger, lengte = LENGTE_NORMAAL, tijdslimietMs = ZIN_TIJDSLIMIET_MS): Stembron | undefined {
   const binary = join(map, 'piper', 'piper');
   const model = join(map, `${stem}.onnx`);
   if (!existsSync(binary) || !existsSync(model) || !existsSync(`${model}.json`)) return undefined;
@@ -125,7 +143,7 @@ export function maakPiper(map: string, stem: Stem, logger: Logger, lengte = LENG
   };
 
   const bron: Stembron = {
-    zin(tekst, signal) {
+    zin(tekst, signal, spreker) {
       const schoon = isWisselbaar(tekst);
       if (gesloten) return Promise.reject(new SpraakFout('De stem is gesloten.'));
       if (!schoon) return Promise.reject(new SpraakFout('Lege zin.'));
@@ -150,7 +168,7 @@ export function maakPiper(map: string, stem: Stem, logger: Logger, lengte = LENG
           },
           { once: true },
         );
-        p.stdin.write(`${JSON.stringify({ text: schoon, output_file: '/dev/fd/3' })}\n`);
+        p.stdin.write(`${JSON.stringify({ text: schoon, output_file: '/dev/fd/3', ...(spreker === undefined ? {} : { speaker_id: spreker }) })}\n`);
       });
     },
     sluit() {
@@ -174,18 +192,20 @@ export interface Stemmen {
 
 export function maakStemmen(map: string, logger: Logger): Stemmen {
   const bronnen = new Map<string, Stembron | undefined>();
+  // Eén proces per model en tempo (de MLS-sprekers delen er dus één).
   const bron = (stem: Stem, langzaam: boolean): Stembron | undefined => {
-    const sleutel = `${stem}|${langzaam ? 'langzaam' : 'normaal'}`;
-    if (!bronnen.has(sleutel)) bronnen.set(sleutel, maakPiper(map, stem, logger, langzaam ? LENGTE_LANGZAAM : LENGTE_NORMAAL));
+    const { model } = stemModel(stem);
+    const sleutel = `${model}|${langzaam ? 'langzaam' : 'normaal'}`;
+    if (!bronnen.has(sleutel)) bronnen.set(sleutel, maakPiper(map, model, logger, langzaam ? LENGTE_LANGZAAM : LENGTE_NORMAAL));
     return bronnen.get(sleutel);
   };
   return {
     zin(stem, tekst, opties, signal) {
       const b = bron(stem, opties.langzaam);
       if (!b) return Promise.reject(new SpraakFout('Geen stem geïnstalleerd.'));
-      return b.zin(tekst, signal);
+      return b.zin(tekst, signal, stemModel(stem).spreker);
     },
-    beschikbaar: (stem) => existsSync(join(map, 'piper', 'piper')) && existsSync(join(map, `${stem}.onnx`)),
+    beschikbaar: (stem) => existsSync(join(map, 'piper', 'piper')) && existsSync(join(map, `${stemModel(stem).model}.onnx`)),
     async voorverwarm(stem) {
       const start = Date.now();
       await Promise.all(

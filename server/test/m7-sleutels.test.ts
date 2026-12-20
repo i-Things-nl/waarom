@@ -163,3 +163,33 @@ describe('M7 punt 4: back-up per tablet (review-r2 B)', () => {
     expect((await t.vraag('PUT', '/backup', { tijdstip: tijd(o, 3), inhoud: cijfer(100) })).status).toBe(403);
   });
 });
+
+describe('Herstelkaart kwijt: pk vernieuwen (2026-12-18)', () => {
+  it('alleen de beheerder, alleen met de huidige pk (CAS); tablets ontkoppeld en back-ups weg', async () => {
+    const { o } = opzet();
+    const eerste = pk();
+    const tweede = pk();
+    // Zonder kaart valt er niets te vernieuwen.
+    expect((await o.anna.vraag('POST', '/sleutel/vernieuw', { pk: tweede, oud: eerste })).status).toBe(409);
+    await o.anna.vraag('PUT', '/sleutel', { pk: eerste });
+    const tablet = o.tablet();
+    expect((await tablet.vraag('GET', '/sessie')).status).not.toBe(401);
+    const apparaat = o.g.apparaten.lijst().find((a) => !a.ingetrokkenOp)!;
+    o.opslag.partner!.zetBackup(o.gezinId, apparaat.id, '2026-12-18T07:00:00.000Z', new Uint8Array(64));
+    expect(o.opslag.partner!.backups(o.gezinId)).toHaveLength(1);
+
+    expect((await o.ouder('ouder', 'Bo').vraag('POST', '/sleutel/vernieuw', { pk: tweede, oud: eerste })).status).toBe(403);
+    expect((await o.anna.vraag('POST', '/sleutel/vernieuw', { pk: 'kort', oud: eerste })).status).toBe(400);
+    expect((await o.anna.vraag('POST', '/sleutel/vernieuw', { pk: tweede, oud: pk() })).status).toBe(409);
+    const r = await o.anna.vraag('POST', '/sleutel/vernieuw', { pk: tweede, oud: eerste });
+    expect(r.status).toBe(200);
+    expect(r.json['tablets']).toBe(1);
+    expect(Buffer.from(o.opslag.partner!.pk(o.gezinId)!).toString('base64')).toBe(tweede);
+    expect(o.opslag.partner!.backups(o.gezinId)).toHaveLength(0);
+    expect(o.g.apparaten.lijst().every((a) => a.ingetrokkenOp)).toBe(true);
+    // Een tweede keer met de oude pk (verouderd scherm) faalt.
+    expect((await o.anna.vraag('POST', '/sleutel/vernieuw', { pk: pk(), oud: eerste })).status).toBe(409);
+    // PUT blijft write-once.
+    expect((await o.anna.vraag('PUT', '/sleutel', { pk: pk() })).status).toBe(409);
+  });
+});

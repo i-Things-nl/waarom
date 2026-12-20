@@ -1,7 +1,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { Gezin, OuderApi, OuderInstellingen, Rol } from '../gemeen/ouder-api.ts';
-import { Bovenrij, Keuzes } from './onderdelen.tsx';
+import { Bovenrij, KaartKop, Keuzes } from './onderdelen.tsx';
 import { PrivacyPagina, privacyVersie, type PrivacyKeuze } from './privacy.tsx';
 
 const ROLLEN: { waarde: Rol; tekst: string; uitleg: string }[] = [
@@ -10,7 +10,8 @@ const ROLLEN: { waarde: Rol; tekst: string; uitleg: string }[] = [
   { waarde: 'verzorger', tekst: 'Verzorger', uitleg: 'Alleen tijden en het vragenbudget van vandaag, geen inhoud' },
 ];
 
-export function Instellingen(p: { api: OuderApi; gezinNaam: string; rol: Rol; aanbieder: string; partner: boolean; onHerstel: () => void; onTerug: () => void }): JSX.Element {
+export function Instellingen(p: { api: OuderApi; gezinNaam: string; rol: Rol; aanbieder: string; partner: boolean; onHerstel: () => void; onKaartVernieuw?: () => void; onPasskey?: () => Promise<{ ok: boolean }>; onUitloggen?: () => void; onTerug: () => void }): JSX.Element {
+  const [passkey, zetPasskey] = useState<'gemaakt' | 'mislukt' | null>(null);
   const [gezin, zetGezin] = useState<Gezin | null>(null);
   const [ookSleutel, zetOokSleutel] = useState(true);
   const [intrekKind, zetIntrekKind] = useState<string | null>(null);
@@ -37,12 +38,16 @@ export function Instellingen(p: { api: OuderApi; gezinNaam: string; rol: Rol; aa
   if (lees) return <PrivacyPagina welke={lees} onTerug={() => zetLees(null)} />;
 
   return (
-    <div class="telefoon" style={{ maxWidth: '560px' }} data-testid="scherm-instellingen">
-      <Bovenrij onTerug={p.onTerug} tekst="Gezin en instellingen" />
-      <h1>{p.gezinNaam}</h1>
+    <div class="telefoon breed" data-testid="scherm-instellingen">
+      <div class="instellingen-kop">
+        <Bovenrij onTerug={p.onTerug} tekst="Gezin en instellingen" />
+        <h1>{p.gezinNaam}</h1>
+        <span class="klein">Bewaren, meldingen, wie erbij hoort en je gegevens. Tijden en vragen per kind stel je in op de pagina van dat kind.</span>
+      </div>
+      <div class="instellingen-raster">
 
       <section class="kaart" data-testid="bewaartermijn">
-        <h2>Bewaartermijn</h2>
+        <KaartKop titel="Bewaartermijn" icoon="wolk" kleur="paars" />
         <div class="veld"><span class="klein">Gesprekken</span>
           <Keuzes<number> label="Gesprekken bewaren" testid="termijn-gesprek" waarde={t.gesprekkenDagen} onKies={(w) => { zetI({ ...i, bewaartermijn: { ...t, gesprekkenDagen: w } }); zetBewaard(false); }} opties={[{ waarde: 7, tekst: '7 dagen' }, { waarde: 30, tekst: '30 dagen' }, { waarde: 90, tekst: '90 dagen' }]} /></div>
         <div class="veld"><span class="klein">Meldingen</span>
@@ -53,7 +58,7 @@ export function Instellingen(p: { api: OuderApi; gezinNaam: string; rol: Rol; aa
       </section>
 
       <section class="kaart" data-testid="meldingen-kaart">
-        <h2>Meldingen</h2>
+        <KaartKop titel="Meldingen" icoon="bel" kleur="oranje" />
         <div class="veld">
           <label for="email">E-mail als terugval</label>
           <input id="email" type="email" autoComplete="email" value={email ?? ''} data-testid="email" onInput={(e) => { zetEmail(e.currentTarget.value); zetEmailBewaard(false); }} />
@@ -69,7 +74,7 @@ export function Instellingen(p: { api: OuderApi; gezinNaam: string; rol: Rol; aa
 
       {p.partner && gezin?.inloglink && (
         <section class="kaart" data-testid="inloglink-kaart">
-          <h2>Inloggen met een e-maillink</h2>
+          <KaartKop titel="Inloggen met een e-maillink" icoon="link" kleur="blauw" />
           <span class="uitleg">Met een e-maillink kom je in Waarom als je je passkey kwijt bent. Maar wie jouw mail kan lezen, kan dan ook in jouw account. Zet het uit als je alleen met je passkey wilt inloggen.</span>
           <label class="rij" style={{ gap: '12px', alignItems: 'center' }}>
             <input type="checkbox" data-testid="inloglink-aan" checked={gezin.inloglink.aan} disabled={gezin.inloglink.aan && !gezin.inloglink.magUit} onChange={(e) => { const aan = (e.currentTarget as HTMLInputElement).checked; zetInloglinkFout(null); void p.api.zetInloglink(aan).then(() => p.api.gezin().then(zetGezin), (x) => zetInloglinkFout(x instanceof Error ? x.message : 'Dit lukte niet.')); }} />
@@ -82,7 +87,7 @@ export function Instellingen(p: { api: OuderApi; gezinNaam: string; rol: Rol; aa
 
       {p.rol === 'beheerder' && (
       <section class="kaart" data-testid="rollen">
-        <h2>Wie hoort erbij</h2>
+        <KaartKop titel="Wie hoort erbij" icoon="mensen" kleur="roze" />
         {i.ouders.map((o) => (
           <div class="veld" key={o.id}>
             <label for={`rol-${o.id}`}>{o.naam}</label>
@@ -107,7 +112,7 @@ export function Instellingen(p: { api: OuderApi; gezinNaam: string; rol: Rol; aa
 
       {p.rol === 'beheerder' && !p.partner && (
         <section class="kaart" data-testid="backup">
-          <h2>Back-up</h2>
+          <KaartKop titel="Back-up" icoon="map" kleur="groen" />
           <span class="klein">Waarom maakt elke dag een versleutelde kopie van je gegevens op de map die je koos. Hier zie je of dat lukt, kies je een andere map of maak je nu een back-up.</span>
           <a class="knop" style={{ alignSelf: 'flex-start', textDecoration: 'none' }} href="/wizard/?alleenbackup=1" data-testid="backup-open">Back-up beheren</a>
         </section>
@@ -115,7 +120,7 @@ export function Instellingen(p: { api: OuderApi; gezinNaam: string; rol: Rol; aa
 
       {p.partner && (
       <section class="kaart" data-testid="toestemmingen">
-        <h2>Toestemming</h2>
+        <KaartKop titel="Toestemming" icoon="schild" kleur="groen" />
         {(gezin?.kinderen ?? []).flatMap((k) => (k.toestemming ? [{ ...k, toestemming: k.toestemming }] : [])).map((k) => (
           <div class="apparaat" key={k.id} data-testid={`toestemming-${k.id}`}>
             <div class="naam">{k.bijnaam}<span>{k.toestemming.ingetrokken ? 'Ingetrokken: Waarom staat stil voor dit kind' : k.toestemming.versie ? `Gegeven · privacyverklaring versie ${k.toestemming.versie}` : 'Nog niet gegeven'}</span></div>
@@ -136,13 +141,29 @@ export function Instellingen(p: { api: OuderApi; gezinNaam: string; rol: Rol; aa
       )}
 
       <section class="kaart" data-testid="herstel">
-        <h2>Herstelkaart</h2>
+        <KaartKop titel="Herstelkaart" icoon="kaart" kleur="geel" />
         <span class="klein">Je gesprekken zijn versleuteld. {p.aanbieder} kan ze niet terughalen: kwijt is kwijt.</span>
         <button type="button" class="knop" style={{ alignSelf: 'flex-start' }} data-testid="naar-herstel" onClick={p.onHerstel}>Herstelkaart bekijken</button>
+        {p.onKaartVernieuw && <button type="button" class="knop" style={{ alignSelf: 'flex-start' }} data-testid="naar-kaart-vernieuw" onClick={p.onKaartVernieuw}>Kaart kwijt? Nieuwe maken…</button>}
       </section>
 
+      {(p.onPasskey || p.onUitloggen) && (
+        <section class="kaart" data-testid="inloggen-kaart">
+          <KaartKop titel="Inloggen" icoon="sleutel" kleur="blauw" />
+          {p.onPasskey && (
+            <>
+              <span class="klein">Nieuwe telefoon of passkey kwijt? Maak hier een passkey voor dit toestel. Je oude passkeys blijven werken.</span>
+              <button type="button" class="knop" style={{ alignSelf: 'flex-start' }} data-testid="passkey-maken" onClick={() => void p.onPasskey?.().then((u) => { zetPasskey(u.ok ? 'gemaakt' : 'mislukt'); if (u.ok) void p.api.gezin().then(zetGezin); })}>Passkey maken op dit toestel</button>
+              {passkey === 'gemaakt' && <span class="klein goed" role="status" data-testid="passkey-gemaakt">Gelukt: je kunt nu met deze passkey inloggen.</span>}
+              {passkey === 'mislukt' && <span class="klein" role="alert" data-testid="passkey-mislukt">Dat lukte niet op dit toestel. Je kunt altijd een inloglink gebruiken (als die aan staat).</span>}
+            </>
+          )}
+          {p.onUitloggen && <button type="button" class="knop" style={{ alignSelf: 'flex-start' }} data-testid="uitloggen" onClick={p.onUitloggen}>Uitloggen</button>}
+        </section>
+      )}
+
       <section class="kaart" data-testid="gegevens">
-        <h2>Jouw gegevens</h2>
+        <KaartKop titel="Jouw gegevens" icoon="slot" kleur="paars" />
         <span class="klein">Privacyverklaring (versie {privacyVersie(p.partner)}):</span>
         <div class="rij">
           <button type="button" class="knop" data-testid="privacy-ouders-open" onClick={() => zetLees('ouders')}>Voor ouders</button>
@@ -166,6 +187,7 @@ export function Instellingen(p: { api: OuderApi; gezinNaam: string; rol: Rol; aa
           </div>
         )}
       </section>
+      </div>
     </div>
   );
 }
