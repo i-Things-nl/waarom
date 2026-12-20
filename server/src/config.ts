@@ -39,6 +39,10 @@ export interface Config {
   readonly vertrouwdeProxies: readonly string[];
   /** Map met Piper (`piper/piper` en de stemmen); leeg/afwezig = geen stem (de app toont dan alleen tekst). */
   readonly piperMap: string | undefined;
+  /** Sleutel voor Google Text-to-Speech (WAAROM_GOOGLE_TTS_SLEUTEL): de vier Google-vrouwenstemmen. Zonder: Nathalie. */
+  readonly googleTtsSleutel: string | undefined;
+  /** Ander adres voor Google Text-to-Speech (WAAROM_GOOGLE_TTS_URL, https). Standaard het EU-adres. */
+  readonly googleTtsUrl: string | undefined;
   /** Alleen voor e2e en demo's: nep-AI en nep-spraak voor elk gezin. Nooit in productie. */
   readonly nepAi: boolean;
   /** E-mail voor meldingen (terugval en overzichten): smtp(s)://… Zonder: geen e-mail. */
@@ -158,6 +162,9 @@ export function leesConfig(env: Omgeving): Config {
   }
 
   const piperMap = leesTekst(env, 'WAAROM_PIPER_MAP');
+  const googleTtsSleutel = leesTekst(env, 'WAAROM_GOOGLE_TTS_SLEUTEL');
+  const googleTtsUrl = leesTekst(env, 'WAAROM_GOOGLE_TTS_URL');
+  if (googleTtsUrl && !googleTtsUrl.startsWith('https://')) fouten.push('WAAROM_GOOGLE_TTS_URL moet met https:// beginnen.');
   const nepAi = leesTekst(env, 'WAAROM_NEP_AI') === '1';
   if (nepAi && env['NODE_ENV'] === 'production') fouten.push('WAAROM_NEP_AI is alleen voor tests en kan niet in productie.');
 
@@ -264,5 +271,5 @@ export function leesConfig(env: Omgeving): Config {
     throw new ConfigFout(`Waarom start niet: de configuratie klopt niet.\n- ${fouten.join('\n- ')}`);
   }
 
-  return { modus, dataMap, poort, host, webMap, logNiveau, origin, tijdzone, vertrouwdeProxies, piperMap, nepAi, smtpUrl, mailVan, smtpOauth, mailVia, pushContact, pushDiensten, tijdslimieten, tailscale, backupPaden, beheerEmails, demo, bronUrl };
+  return { modus, dataMap, poort, host, webMap, logNiveau, origin, tijdzone, vertrouwdeProxies, piperMap, googleTtsSleutel, googleTtsUrl, nepAi, smtpUrl, mailVan, smtpOauth, mailVia, pushContact, pushDiensten, tijdslimieten, tailscale, backupPaden, beheerEmails, demo, bronUrl };
 }

@@ -6,6 +6,13 @@ import type { AntwoordMeta, KindApi, KindProfiel, Leeftijdsgroep, VasteReden, Vr
 import { vasteTekst } from '../kind/teksten.ts';
 import type { WereldId } from '../../thema/index.ts';
 
+/** Nep: de tien stemmen (5 mannen, 5 vrouwen), zoals de server ze geeft. */
+const NEP_STEMMEN = ['Man', 'Vrouw', 'Man', 'Vrouw', 'Man', 'Vrouw', 'Man', 'Vrouw', 'Man', 'Vrouw'].map((g, i) => ({
+  waarde: ['nl_NL-pim-medium', 'nl-NL-Chirp3-HD-Aoede', 'nl_NL-ronnie-medium', 'nl-NL-Chirp3-HD-Kore', 'nl_NL-alex-medium', 'nl-NL-Chirp3-HD-Leda', 'nl_BE-rdh-medium', 'nl-NL-Chirp3-HD-Zephyr', 'nl_BE-flemishguy-medium', 'nl_BE-nathalie-medium'][i] as string,
+  titel: `Stem ${i + 1}`,
+  uitleg: g,
+}));
+
 export type NepGedrag = 'antwoord' | 'crisis' | VasteReden;
 
 export interface NepOpties {
@@ -89,6 +96,7 @@ export function maakNepApi(opties: Partial<NepOpties> = {}): KindApi {
   let bekeken = o.bekeken ? { door: 'Papa', tijd: 'gisteren 19:02' } : null;
   let gekoppeld = !o.ongekoppeld;
   let wisAantal = 0;
+  let stemKeuze = 'nl_NL-pim-medium';
   let thema = { favorieteWerelden: o.favorieten, actieveWereld: o.wereld, eigenKleuren: {} as KindProfiel['eigenKleuren'] };
 
   return {
@@ -106,10 +114,15 @@ export function maakNepApi(opties: Partial<NepOpties> = {}): KindApi {
         bekekenDoorOuder: o.partner ? null : bekeken,
         ...(o.partner ? { ouderLeesMelding: false } : {}),
         ...thema,
+        stem: stemKeuze,
+        stemmen: NEP_STEMMEN,
       };
     },
     async bewaarThema(t) {
       thema = { ...t };
+    },
+    async bewaarStem(s) {
+      stemKeuze = s;
     },
     async deelLaatsteGesprek(nieuw) {
       await new Promise((r) => setTimeout(r, 30));

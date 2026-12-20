@@ -186,6 +186,8 @@ export function Werelden(p: {
   eigen: Partial<Record<string, Aanpassing>>;
   onToggle: (id: Wereld['id']) => void;
   onEigen: () => void;
+  /** naar "Kies je stem"; ontbreekt als de server geen stemmen heeft */
+  onStem?: () => void;
   onKlaar: () => void;
 }): JSX.Element {
   return (
@@ -213,8 +215,46 @@ export function Werelden(p: {
         })}
       </div>
       <div class="onderrij">
+        {p.onStem && <button type="button" class="knop" data-testid="naar-stemmen" onClick={p.onStem}><Speaker grootte={34} />{T.werelden.stem}</button>}
         <button type="button" class="knop" data-testid="eigen-kleuren" onClick={p.onEigen}><Palet />{T.werelden.eigen}</button>
         <button type="button" class="knop prim" data-testid="werelden-klaar" onClick={p.onKlaar}>{T.werelden.klaar}</button>
+      </div>
+    </div>
+  );
+}
+
+/** Het kind kiest zelf een voorleesstem; tikken = kiezen en meteen horen. */
+export function Stemmen(p: {
+  opties: { waarde: string; titel: string; uitleg: string }[];
+  gekozen: string;
+  speelt: string | null;
+  onKies: (stem: string) => void;
+  onKlaar: () => void;
+}): JSX.Element {
+  return (
+    <div class="scherm vol" data-testid="scherm-stemmen">
+      <div class="kop-rij2">
+        <TerugKnop onClick={p.onKlaar} label="Terug" />
+        <div>
+          <h1 class="kop">{T.stemmen.kop}</h1>
+          <p>{T.stemmen.uitleg}</p>
+        </div>
+      </div>
+      <div class="sraster" role="radiogroup" aria-label={T.stemmen.kop}>
+        {p.opties.map((o) => {
+          const gekozen = o.waarde === p.gekozen;
+          const soort = o.uitleg.toLowerCase().startsWith('vrouw') ? T.stemmen.vrouw : T.stemmen.man;
+          return (
+            <button key={o.waarde} type="button" role="radio" aria-checked={gekozen} class={gekozen ? 'skaart gekozen' : 'skaart'} data-testid={`kind-stem-${o.waarde}`} aria-busy={p.speelt === o.waarde} aria-label={`${o.titel}, ${soort}${gekozen ? ', gekozen' : ''}`} onClick={() => p.onKies(o.waarde)}>
+              <span class="sicoon"><Speaker grootte={34} /></span>
+              <span class="snaam">{o.titel}<small>{soort}</small></span>
+              {gekozen && <span class="vink"><Vink grootte={28} dikte={3} /></span>}
+            </button>
+          );
+        })}
+      </div>
+      <div class="onderrij">
+        <button type="button" class="knop prim" data-testid="stemmen-klaar" onClick={p.onKlaar}>{T.stemmen.klaar}</button>
       </div>
     </div>
   );

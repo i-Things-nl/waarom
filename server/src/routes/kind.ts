@@ -45,7 +45,7 @@ import type { Tijdslimieten } from '../ai/tijdslimiet.js';
 import type { Logger } from '../logger.js';
 import type { Bezorger } from '../meldingen/bezorging.js';
 import type { GezinId, GezinOpslag, KindId, Opslag } from '../opslag/types.js';
-import { STEMMEN, type Stem, type Stemmen } from '../spraak/piper.js';
+import { bewaardeStem, isStem, stemOpties, type Stemmen } from '../spraak/piper.js';
 import type { GesprekBeurt } from '../veiligheid/controle.js';
 import { crisisSignaal } from '../veiligheid/lokaal.js';
 import { vasteTekst, verwerkVraag, type ModelVerbruik, type PijplijnAfhankelijkheden, type PijplijnResultaat, type Toegang } from '../veiligheid/pijplijn.js';
@@ -269,7 +269,7 @@ export function kindRoutes({
     return c.json({ apparaattoken });
   });
 
-  for (const pad of ['/profiel', '/thema', '/intro', '/vraag', '/spraak', '/zin', '/gesprekken', '/delen', '/bekeken', '/token', '/relais', '/backup']) app.use(pad, vereisApparaat(opslag, nu));
+  for (const pad of ['/profiel', '/thema', '/stem', '/intro', '/vraag', '/spraak', '/zin', '/gesprekken', '/delen', '/bekeken', '/token', '/relais', '/backup']) app.use(pad, vereisApparaat(opslag, nu));
 
   /**
    * Review-r2 O3: nieuw apparaattoken. De app roept dit aan als een antwoord de header `x-waarom-token:
@@ -347,6 +347,9 @@ export function kindRoutes({
       // Leesgemak: standaard aan voor 6–8 (ontwerp §6.4), tot een ouder het anders zet.
       leesgemak: typeof inst['leesgemak'] === 'boolean' ? inst['leesgemak'] : kind.leeftijdsgroep === '6-9',
       introGezien: inst['introGezien'] === true,
+      // De voorleesstem: kiezen mag het kind zelf én de ouder; wie het laatst kiest, bepaalt hem.
+      stem: bewaardeStem(inst['stem']),
+      stemmen: stemOpties(stemmen),
       // M7 punt 4 (Partner): maakt de tablet een back-up voor de ouders (standaard aan, per kind uit).
       // Partner: de id's voor de lokale sleutels en AAD's (G_t uit tablet+kind, relais en back-up per tablet).
       // Niet geheim voor de tablet zelf; in Thuis niet nodig.
@@ -408,6 +411,16 @@ export function kindRoutes({
       JSON.stringify(eigen).length <= 4000;
     if (!geldig) return c.json({ fout: 'Ongeldig thema.' }, 400);
     x.g.instellingen.zet(x.kind.id, { ...x.g.instellingen.haal(x.kind.id), thema: { favorieteWerelden: fav, actieveWereld: actief, eigenKleuren: eigen } });
+    return c.body(null, 204);
+  });
+
+  /** Het kind kiest zelf een voorleesstem (de ouder kan dat ook, in de instellingen van het kind). */
+  app.put('/stem', async (c) => {
+    const x = kindVan(c);
+    if (!x) return nietGekoppeld(c);
+    const stem = (await leesJson(c))?.['stem'];
+    if (!isStem(stem) || !stemmen?.beschikbaar(stem)) return c.json({ fout: 'Onbekende stem.' }, 400);
+    x.g.instellingen.zet(x.kind.id, { ...x.g.instellingen.haal(x.kind.id), stem });
     return c.body(null, 204);
   });
 
@@ -489,7 +502,7 @@ export function kindRoutes({
       return c.json({ fout: 'Even wachten en opnieuw proberen.' }, 429);
     }
     const gekozen = x.g.instellingen.haal(x.kind.id)['stem'];
-    const stem: Stem = STEMMEN.includes(gekozen as Stem) ? (gekozen as Stem) : 'nl_NL-pim-medium';
+    const stem = bewaardeStem(gekozen);
     try {
       const wav = await stemmen.zin(stem, zin, { langzaam: body?.['langzaam'] === true }, c.req.raw.signal);
       return c.body(new Uint8Array(wav), 200, { 'content-type': 'audio/wav', 'cache-control': 'no-store' });

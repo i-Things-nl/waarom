@@ -99,6 +99,22 @@ adres. Alles gaat dan via `https://waarom.<jouw-netwerknaam>.ts.net`.
 
 **Geef het adres nooit de naam van je kind.** De computer heet in Tailscale `waarom`; zo blijft het.
 
+## Stemmen (optioneel: Google)
+
+Waarom heeft tien voorleesstemmen: vijf mannen en vijf vrouwen. Zes draaien op je eigen computer (Piper). Vier
+vrouwenstemmen komen van **Google Text-to-Speech**, omdat er geen andere goede Nederlandse vrouwenstemmen zijn
+die lokaal draaien. Zonder Google-sleutel leest bij die vier Nathalie (lokaal) voor.
+
+Wil je ze wel: maak in Google Cloud een project, zet de API **Cloud Text-to-Speech** aan, maak een API-sleutel
+en beperk die tot die ene API. Zet in `.env` naast `docker-compose.yml`:
+
+```
+WAAROM_GOOGLE_TTS_SLEUTEL=jouw-sleutel
+```
+
+en start opnieuw (`docker compose -p waarom up -d`). Dan gaat de **voorleestekst** (het antwoord, na het filter)
+naar Google, via het EU-adres; geen naam en geen opname. Google rekent per teken (zie hun prijslijst).
+
 ## Back-up
 
 Elke dag (standaard om 03:00) maakt Waarom een versleutelde kopie van alle gegevens.

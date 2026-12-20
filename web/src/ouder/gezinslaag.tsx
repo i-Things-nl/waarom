@@ -1,8 +1,9 @@
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import type { Gezinslaag as Laag, Instructie, KindKort, Onderwerp, OnderwerpStand, OuderApi } from '../gemeen/ouder-api.ts';
+import type { Gezinslaag as Laag, Instructie, KindKort, Onderwerp, OnderwerpStand, OuderApi, StemOptie } from '../gemeen/ouder-api.ts';
 import { MAX_AFSPRAKEN, MAX_OVER_KIND } from '../gemeen/ouder-api.ts';
 import { Bovenrij, Keuzes } from './onderdelen.tsx';
+import { StemKeuze } from './stemkeuze.tsx';
 
 const ONDERWERPEN: { id: Onderwerp; naam: string }[] = [
   { id: 'dood', naam: 'Dood' },
@@ -25,8 +26,12 @@ export function Gezinslaag(p: { api: OuderApi; kind: KindKort; onTerug: () => vo
   const [fout, zetFout] = useState<{ veld: 'overKind' | 'afspraken'; uitleg: string } | null>(null);
   const [bewaard, zetBewaard] = useState(false);
 
+  const [stem, zetStem] = useState<{ stem: string; stemmen: StemOptie[] } | null>(null);
+  const [stemBewaard, zetStemBewaard] = useState(false);
+
   useEffect(() => {
     void p.api.gezinslaag(p.kind.id).then(zetLaag);
+    void p.api.kindStem(p.kind.id).then(zetStem, () => {});
   }, [p.api, p.kind.id]);
   if (!laag) return <div class="telefoon" role="status">Laden…</div>;
 
@@ -42,6 +47,17 @@ export function Gezinslaag(p: { api: OuderApi; kind: KindKort; onTerug: () => vo
     });
   };
   const naam = p.kind.bijnaam;
+  // De stem wordt meteen bewaard (los van "Bewaren" hieronder): het kind kan hem ook zelf wijzigen.
+  const kiesStem = (s: string) => {
+    if (!stem || s === stem.stem) return;
+    const vorige = stem.stem;
+    zetStem({ ...stem, stem: s });
+    zetStemBewaard(false);
+    p.api.zetKindStem(p.kind.id, s).then(
+      () => zetStemBewaard(true),
+      () => zetStem((x) => (x ? { ...x, stem: vorige } : x)),
+    );
+  };
 
   return (
     <div class="telefoon" style={{ maxWidth: '560px' }} data-testid="scherm-gezinslaag">
@@ -63,6 +79,15 @@ export function Gezinslaag(p: { api: OuderApi; kind: KindKort; onTerug: () => vo
         <label class="schakel"><input type="checkbox" checked={laag.leesgemak} onChange={(e) => wijzig({ leesgemak: e.currentTarget.checked })} data-testid="leesgemak" /><span>Leesgemak: extra ruimte tussen letters en woorden</span></label>
         <label class="schakel"><input type="checkbox" checked={laag.schoolmodus} onChange={(e) => wijzig({ schoolmodus: e.currentTarget.checked })} /><span>Schoolmodus: strengere leermodus op ingestelde tijden</span></label>
       </section>
+
+      {stem && stem.stemmen.length > 0 && (
+        <section class="kaart" data-testid="kind-stem">
+          <h2>Voorleesstem</h2>
+          <span class="klein">{naam} kan de stem ook zelf kiezen op de tablet. Wie het laatst kiest, bepaalt de stem.</span>
+          <StemKeuze api={p.api} waarde={stem.stem} opties={stem.stemmen} onKies={kiesStem} />
+          {stemBewaard && <span class="klein goed" role="status" data-testid="stem-bewaard">Stem bewaard.</span>}
+        </section>
+      )}
 
       <section class="kaart" data-testid="gevoelige-onderwerpen">
         <h2>Gevoelige onderwerpen</h2>

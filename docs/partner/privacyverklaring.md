@@ -1,6 +1,6 @@
 # Privacyverklaring: sjabloon voor een partner
 
-Versie: 2026-12-07
+Versie: 2026-12-20
 
 *Sjabloon, versie 0.1, 3 december 2026. **Niet juridisch getoetst** [jurist J5, J14, J16]. Velden `[ … ]` vult de partner in. Pas de tekst aan aan wat uw server in werkelijkheid doet: **beloof niets wat de software of uw organisatie niet waarmaakt.** Statuslabels: zie [`README.md`](README.md).*
 
@@ -59,6 +59,7 @@ Bij een zorgsignaal sturen wij u een melding **zonder inhoud** en zonder naam: "
 | Onze e-mailaanbieder `[naam, land]` | Uw e-mailadres en de inloglink | Inloggen |
 | **OpenRouter**, via uw eigen account | De vraag van uw kind (na filtering), eventueel een tekst van een opname | Het antwoord maken |
 | De **modelaanbieder** (bijvoorbeeld Anthropic of OpenAI), via OpenRouter | Dezelfde inhoud | Idem |
+| **Google Text-to-Speech** `[alleen als de server een sleutel heeft]` | De tekst die wordt voorgelezen (het antwoord, na het filter), zonder naam of kind-id | Vier van de tien stemmen (vrouwen) maken |
 | De pushdienst van uw telefoon (Apple, Google of Mozilla) | Een melding zonder inhoud | U waarschuwen |
 
 **Voor het AI-deel geldt uw eigen overeenkomst met OpenRouter**, niet de onze. OpenRouter is alleen voor volwassenen en u bent accounthouder. Wij vragen OpenRouter en de aanbieder om de gegevens niet te bewaren en er niet op te trainen. Wij sturen dat bij elke aanroep mee, maar we kunnen niet zelf controleren of ze zich daaraan houden. Lees hun voorwaarden: `[links]`. `[Doorgifte buiten de EU: vul in na onderzoek, J10.]`

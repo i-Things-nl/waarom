@@ -476,9 +476,12 @@ waarom en het alternatief. Open vragen voor de persoon staan onderaan onder **Vo
   leven" kunnen zeggen. Kosten (fracties van een cent) tellen mee in de maandkosten.
 - **Terug:** `POST /api/kind/zin` → WAV. Piper `rhasspy/piper` 2023.11.14-2 (MIT) met
   `nl_NL-pim-medium` (standaard), `nl_BE-nathalie-medium`, `nl_NL-ronnie-medium` en `nl_BE-rdh-medium`
-  (2026-12-11, de ouder wilde minstens vier stemmen), plus vier vrouwenstemmen uit het meersprekermodel
-  `nl_NL-mls-medium` (CC BY 4.0, naamsvermelding in deploy/piper/README.md). Eén proces per model en tempo,
-  pas gestart bij gebruik; een MLS-stem geeft per zin `speaker_id` mee.
+  (2026-12-11, de ouder wilde minstens vier stemmen). **2026-12-20:** tien stemmen, 5 mannen en 5 vrouwen,
+  allemaal duidelijk (eis van de opdrachtgever). Erbij: `nl_NL-alex-medium` en `nl_BE-flemishguy-medium`
+  (tweeklanken uit de phoneme_id_map, zie deploy/piper/README.md). De vier MLS-vrouwen zijn eruit (te
+  onduidelijk); vier vrouwen komen van Google Text-to-Speech Chirp 3 HD (`WAAROM_GOOGLE_TTS_SLEUTEL`,
+  EU-adres, alleen de voorleestekst). Zonder sleutel of als Google faalt: Nathalie. Een kind met een oude
+  MLS-stem krijgt de Google-vrouw op dezelfde plek. Eén Piper-proces per model en tempo, pas gestart bij gebruik.
   "Langzamer" = `--length_scale 1.4`: Piper 2023.11.14 negeert `length_scale` per JSON-regel
   (gemeten), dus een tweede proces dat pas start als een kind het vraagt. Afbreekbaar;
   tijdslimiet 10 s per zin.
@@ -779,7 +782,7 @@ Open beslissingen die de persoon neemt. Tot dan geldt de strengere of standaardk
 | V2 | BOUWPLAN §11.2: vrije velden in de gezinslaag voor iedereen of alleen onder "Geavanceerd"? | voor iedere ouder, altijd gekeurd (lokaal + controlemodel, fail-closed) |
 | V3 | BOUWPLAN §11.3: zorgmeldingsregels voorleggen aan Kindertelefoon/113 | categorieën worden configureerbaar (M4) |
 | V4 | BOUWPLAN §11.4 **[jurist]**: huishoudelijke uitzondering Thuis, updatecheck, standaardinstructies, gescheiden ouders | updatecheck nog niet gebouwd |
-| V5 | BOUWPLAN §11.5: welke betaalde TTS-optie | alleen Piper |
+| V5 | BOUWPLAN §11.5: welke betaalde TTS-optie | **besloten 2026-12-20:** Google Text-to-Speech (Chirp 3 HD) voor vier vrouwenstemmen, optioneel met een sleutel; de rest blijft Piper |
 | V6 | BOUWPLAN §11.6: hosting van de Git-repo en naam van de organisatie | geen remote, alleen lokale commits |
 | V7 | **Welke Piper-variant?** `rhasspy/piper` (MIT, losse binary, gearchiveerd sinds 2025, laatste release 2023) of opvolger `OHF-Voice/piper1-gpl` (onderhouden, maar **GPL-3** en Python). GPL staat op de compatibiliteitslijst van de EUPL, maar meeleveren in hetzelfde image vraagt een korte toets **[jurist]**. | spike (d) gebruikt `rhasspy/piper` 2023.11.14-2; nog niets in het image |
 | V8 | **Thuis: één gezin per server.** Akkoord, of moeten bijvoorbeeld twee gescheiden ouders met elk een eigen huishouden één Thuis-server kunnen delen? | één gezin; meerdere ouders binnen dat gezin kan (M2) |

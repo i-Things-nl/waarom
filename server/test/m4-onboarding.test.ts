@@ -168,14 +168,15 @@ describe('M4 onboarding', () => {
 });
 
 describe('M4 stemmen: server en ouder-app gebruiken dezelfde namen', () => {
-  it('elke stem in de onboarding (en de standaard) is een stem van de server, en de server heeft er minstens vier', async () => {
+  it('de onboarding kent dezelfde tien stemmen in dezelfde volgorde als de server (5 mannen, 5 vrouwen)', async () => {
     const { readFileSync } = await import('node:fs');
-    const { STEMMEN } = await import('../src/spraak/piper.js');
-    const bron = readFileSync(new URL('../../web/src/ouder/onboarding.tsx', import.meta.url), 'utf8');
-    const inApp = [...bron.matchAll(/waarde: '(nl_[A-Z]{2}-[a-z_]+-[a-z_]+(?:-\d+)?)'/g)].map((m) => m[1]);
-    expect(new Set(inApp)).toEqual(new Set(STEMMEN));
-    expect(STEMMEN.length).toBeGreaterThanOrEqual(4);
-    expect(STEMMEN as readonly string[]).toContain(/stem: '([^']+)'/.exec(bron)?.[1]);
+    const { STEMMEN, STEMMEN_INFO } = await import('../src/spraak/piper.js');
+    const bron = readFileSync(new URL('../../web/src/ouder/stemkeuze.tsx', import.meta.url), 'utf8');
+    const inApp = [...bron.matchAll(/\['(nl[-_][A-Za-z0-9_-]+)', '((?:Man|Vrouw)[^']*)'\]/g)].map((m) => ({ stem: m[1], uitleg: m[2] }));
+    expect(inApp).toEqual(STEMMEN_INFO.map((s) => ({ stem: s.stem, uitleg: s.uitleg })));
+    expect(STEMMEN).toHaveLength(10);
+    const onboarding = readFileSync(new URL('../../web/src/ouder/onboarding.tsx', import.meta.url), 'utf8');
+    expect(STEMMEN as readonly string[]).toContain(/stem: '([^']+)'/.exec(onboarding)?.[1]);
   });
 });
 

@@ -15,6 +15,7 @@ import type {
   Sessie,
   Rol,
 } from './ouder-api.ts';
+import { STEMMEN_ALLE } from '../ouder/stemkeuze.tsx';
 import { MAX_AFSPRAKEN, MAX_OVER_KIND } from './ouder-api.ts';
 import { zichtbaarheid } from './ouder-regels.ts';
 
@@ -234,6 +235,7 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
     };
   };
 
+  const kindStemmen = new Map<string, string>();
   return {
     async zetNaam(naam) {
       gezin.ikBen.naam = naam;
@@ -321,13 +323,22 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
     async melding(id): Promise<Melding> {
       const m = await meldingVol(id);
       if (o.limiet !== 'geen') return m;
-      return { ...m, leeftijd: null };
+  return { ...m, leeftijd: null };
     },
     async trekApparaatIn(_kindId, apparaatId) {
       ingetrokken.add(apparaatId);
     },
     async beoordeelMelding(id, nuttig) {
       beoordeeld.set(id, nuttig ? 'ja' : 'nee');
+    },
+    async stemmen() {
+      return STEMMEN_ALLE;
+    },
+    async kindStem(kindId) {
+      return { stem: kindStemmen.get(kindId) ?? 'nl_NL-pim-medium', stemmen: STEMMEN_ALLE };
+    },
+    async zetKindStem(kindId, stem) {
+      kindStemmen.set(kindId, stem);
     },
     async gezinslaag(kindId) {
       return structuredClone(lagen.get(kindId) ?? STANDAARD_LAAG);

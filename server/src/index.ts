@@ -29,6 +29,7 @@ import { leesInstallatie, maakHttps } from './thuis/installatie.js';
 import { maakTailscale } from './thuis/tailscale.js';
 import { bewaakNetwerk } from './thuis/netwerk.js';
 import { maakStemmen } from './spraak/piper.js';
+import { maakGoogleStem } from './spraak/google.js';
 import { maakLogger, type LogVelden } from './logger.js';
 import { openSqliteOpslag } from './opslag/index.js';
 import { installeerProcesbewaking, startfoutMelding } from './procesbewaking.js';
@@ -51,7 +52,9 @@ function start(): void {
   if (nieuw) logger.info('serversleutel aangemaakt', { bestand: join(config.dataMap, 'secret') });
 
   const opslag = openSqliteOpslag({ modus: config.modus, bestand: join(config.dataMap, 'waarom.db') });
-  const stemmen = config.piperMap ? maakStemmen(config.piperMap, logger) : undefined;
+  const google = config.googleTtsSleutel ? maakGoogleStem(config.googleTtsSleutel, logger, config.googleTtsUrl ? { url: config.googleTtsUrl } : {}) : undefined;
+  if (!google) logger.info('geen Google-stemsleutel: de Google-vrouwenstemmen worden Nathalie', {});
+  const stemmen = config.piperMap ? maakStemmen(config.piperMap, logger, google) : undefined;
   if (!stemmen?.beschikbaar('nl_NL-pim-medium')) logger.waarschuwing('geen stem gevonden; de app toont dan alleen tekst', { map: config.piperMap ?? '' });
   // QA L-2: de standaardstem (beide tempo's) meteen laden, zodat de eerste zin niet op het model wacht.
   else void stemmen.voorverwarm?.('nl_NL-pim-medium');

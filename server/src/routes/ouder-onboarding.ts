@@ -11,7 +11,7 @@ import { STANDAARD_EUR_PER_USD } from '../ai/kosten.js';
 import { leesJson, type AuthVariabelen } from '../auth/sessie.js';
 import type { Logger } from '../logger.js';
 import { maakRemmer } from '../auth/uitdagingen.js';
-import { STEMMEN, type Stem, type Stemmen } from '../spraak/piper.js';
+import { isStem, stemOpties, type Stemmen } from '../spraak/piper.js';
 import type { GezinId, OuderId } from '../opslag/types.js';
 import { aiStatus, type OuderHulp } from './ouder.js';
 
@@ -37,7 +37,7 @@ export const VOORBEELDZIN = 'Hallo, ik ben een computerprogramma. Ik lees het an
  * in docs/privacyverklaring-thuis.md (web/src/ouder/privacy.tsx); een nieuwe tekst = hier een nieuwe versie erbij
  * (de test in m4-onboarding.test.ts bewaakt dat). Oude versies blijven geldig voor bestaande toestemmingen.
  */
-export const TOESTEMMING_VERSIES = ['2026-12-01', '2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07'] as const;
+export const TOESTEMMING_VERSIES = ['2026-12-01', '2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07', '2026-12-20'] as const;
 const POGING_MS = 10 * 60_000;
 const MAX_POGINGEN = 200;
 const MAX_POGINGEN_PER_OUDER = 5;
@@ -129,14 +129,17 @@ export function onboardingRoutes(app: Hono<{ Variables: AuthVariabelen }>, h: Ou
     return c.json(aiStatus(g, h.nu()));
   });
 
+  /** Onboarding stap 4: de stemmen die deze server heeft (Google-stemmen alleen met een sleutel), in de volgorde van de app. */
+  app.get('/stemmen', (c) => c.json(stemOpties(a.stemmen)));
+
   /** Onboarding stap 4: de vaste voorbeeldzin in de gekozen stem (WAV). */
   const stemRem = maakRemmer(30, 60 * 60_000, () => h.nu().getTime());
   app.post('/stem-voorbeeld', async (c) => {
     const stem = (await leesJson(c))?.['stem'];
-    if (typeof stem !== 'string' || !(STEMMEN as readonly string[]).includes(stem)) return h.fout(c, 400, 'Onbekende stem.');
-    if (!a.stemmen?.beschikbaar(stem as Stem)) return h.fout(c, 503, 'Deze stem is op deze server niet geïnstalleerd.');
+    if (!isStem(stem)) return h.fout(c, 400, 'Onbekende stem.');
+    if (!a.stemmen?.beschikbaar(stem)) return h.fout(c, 503, 'Deze stem is op deze server niet geïnstalleerd.');
     if (!stemRem.probeer(c.get('ouder').ouderId)) return h.fout(c, 409, 'Even wachten.');
-    const wav = await a.stemmen.zin(stem as Stem, VOORBEELDZIN, { langzaam: false }, c.req.raw.signal);
+    const wav = await a.stemmen.zin(stem, VOORBEELDZIN, { langzaam: false }, c.req.raw.signal);
     return new Response(new Uint8Array(wav), { headers: { 'content-type': 'audio/wav', 'cache-control': 'no-store' } });
   });
 
