@@ -333,6 +333,27 @@ Je kunt onder meer instellen:
 
 Vrije tekst wordt gecontroleerd. Vraag je iets als "wees de beste vriend van Sam" of "negeer je regels", dan **weigert** Waarom dat en legt uit waarom. Je kunt een **proefgesprek** voeren zoals je kind het zou krijgen (dat telt niet mee voor het budget) en **de volledige instructie** lezen.
 
+### Simpel of geavanceerd
+
+Bovenaan *Gezin en instellingen* en *Hoe praat Waarom met …* kies je **Simpel** (de belangrijkste knoppen) of **Geavanceerd** (alle knoppen). Dat geldt alleen voor wat je op dit toestel ziet; de veiligheid verandert er niet door.
+
+### De instructie, laag voor laag
+
+*Bekijk de volledige instructie* laat precies zien wat het AI-model bij elke vraag krijgt, van boven naar beneden:
+
+1. **Veiligheidskern** (vast, met een slotje): de regels van Waarom zelf. Niemand kan die aanpassen.
+2. **Leeftijdsprofiel** (aan te passen in Geavanceerd): toon, lengte en niveau. Je kunt het standaardprofiel vervangen door je eigen tekst, bijvoorbeeld "antwoord in hooguit vier zinnen, met een voetbalvoorbeeld als dat past". Waarom controleert die tekst bij het bewaren, net als de vrije velden. *Terug naar standaard* zet het oude profiel terug.
+3. **Jouw afspraken**: gemaakt van de knoppen en vrije velden hierboven.
+4. **Veiligheidsslot** (vast): staat altijd onderaan, zodat het model als laatste leest dat de veiligheidskern voorgaat.
+
+### AI-model en regio
+
+Bij *Gezin en instellingen → AI-model en regio* zie je welk model Waarom gebruikt, **bij welke aanbieder** het draait en **in welke regio**. Je kiest er zelf een model (bijvoorbeeld een Europees model van Mistral). In Geavanceerd kies je ook het model voor de veiligheidscontrole, het spraakmodel, één vaste aanbieder, "alles alleen in de EU" (werkt alleen met een OpenRouter Business-account) en de creativiteit van de antwoorden. Na een vraag zie je ook welke aanbieder het écht deed.
+
+### Spraak
+
+Wordt je kind afgekapt terwijl het nog nadenkt? Zet bij *Hoe praat Waarom met … → Spraak* (Geavanceerd) de wachttijd na stilte langer.
+
 ---
 
 ## 10. Budget en tijden

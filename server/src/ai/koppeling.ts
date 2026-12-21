@@ -9,18 +9,25 @@ import type { Logger } from '../logger.js';
 import type { GezinId, GezinOpslag, KoppelingRij, Opslag } from '../opslag/types.js';
 import type { AiKoppeling } from '../routes/kind.js';
 import { kostenMicroEur, STANDAARD_EUR_PER_USD } from './kosten.js';
+import { aanbiedersVoor, ANTWOORDMODELLEN, leesVoorkeur, STANDAARD_SPRAAKMODEL, type AiVoorkeur } from './modellen.js';
 import { maakOpenAiAdapter } from './openai-adapter.js';
 import { maakOpenRouterStt } from './stt.js';
+import type { AiAdapter } from './types.js';
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
 /** Aanbevolen (en standaard) modellen; alleen deze zijn toegestaan bij OpenRouter (review-r2 P4). */
 export const STANDAARD_ANTWOORDMODEL = 'anthropic/claude-haiku-5.5';
 export const STANDAARD_CONTROLEMODEL = 'anthropic/claude-haiku-5.5';
-export const TOEGESTANE_MODELLEN_OPENROUTER: readonly string[] = ['anthropic/claude-haiku-5.5', 'openai/gpt-5-mini'];
+/** Alle modellen uit de catalogus (ai/modellen.ts): alleen met een ZDR-aanbieder. */
+export const TOEGESTANE_MODELLEN_OPENROUTER: readonly string[] = ANTWOORDMODELLEN.map((m) => m.id);
+/** De lijst van vóór 2026-12-21: een partner die precies deze had, krijgt de nieuwe er automatisch bij. */
+export const OUDE_STANDAARD_MODELLEN: readonly string[] = ['anthropic/claude-haiku-5.5', 'openai/gpt-5-mini'];
 
 export const OPENROUTER_AUTH = 'https://openrouter.ai/auth';
 export const OPENROUTER_API = 'https://openrouter.ai/api/v1';
+/** In-region routing (alleen OpenRouter Business/Enterprise): de hele verwerking blijft in de EU. */
+export const OPENROUTER_API_EU = 'https://eu.openrouter.ai/api/v1';
 /** Verval van de sleutel, zoals OpenRouter het in het formulier invult. */
 const VERVAL: Readonly<Record<number, string>> = { 1: '30-days', 3: '90-days', 6: '180-days', 12: '1-year', 0: 'never' };
 export const VERVAL_MAANDEN = Object.keys(VERVAL).map(Number);
@@ -106,8 +113,27 @@ export function kiesModel(gewenst: string | null, standaard: string, toegestaan:
   return undefined;
 }
 
+/** Wat er bij de laatste aanroep echt gebeurde: model en aanbieder zoals OpenRouter ze terugmeldt. */
+export interface LaatsteAanroep {
+  readonly model: string;
+  readonly aanbieder: string;
+  readonly op: string;
+}
+
+/** Wat de ouder ziet: welke modellen nu gelden (na de regels van de server) en wie ze laatst draaide. */
+export interface AiStand {
+  readonly voorkeur: AiVoorkeur;
+  readonly toegestaan: readonly string[];
+  readonly antwoordModel: string | null;
+  readonly controleModel: string | null;
+  readonly spraakModel: string;
+  readonly laatst: { antwoord?: LaatsteAanroep; controle?: LaatsteAanroep; spraak?: LaatsteAanroep };
+}
+
 export interface ProductieAi {
   ai(gezinId: GezinId): AiKoppeling | undefined;
+  /** Huidige keuze en wat er laatst echt gebeurde (zonder sleutel). */
+  stand(gezinId: GezinId): AiStand;
   /** De sleutel (alleen voor de tegoedcontrole en de link naar OpenRouter). */
   sleutel(gezinId: GezinId): string | undefined;
   /** true = tegoed van de sleutel bijna op (< 10% of < $1); undefined = onbekend of geen limiet. */
@@ -118,6 +144,14 @@ export function maakProductieAi({ opslag, serversleutel, logger, nu = () => new 
   const doeFetch: Fetch = f ?? ((url, init) => fetch(url, init));
   const cache = new Map<string, AiKoppeling>();
   const perGezin = new Map<GezinId, string>();
+  /** Alleen in het geheugen: na een herstart is "laatst" leeg tot de volgende vraag. */
+  const laatst = new Map<GezinId, AiStand['laatst']>();
+  const voorkeurVan = (gezinId: GezinId): AiVoorkeur => leesVoorkeur(opslag.voorGezin(gezinId).gezinInstellingen.haal()['ai']);
+  const toegestaanNu = (): readonly string[] => {
+    const regels = partnerRegels?.();
+    if (regels && !regels.openrouter) return [];
+    return regels ? TOEGESTANE_MODELLEN_OPENROUTER.filter((m) => regels.modellen.includes(m)) : TOEGESTANE_MODELLEN_OPENROUTER;
+  };
 
   const geldig = (gezinId: GezinId): KoppelingRij | undefined => {
     const k = opslag.voorGezin(gezinId).koppelingen.actief();
@@ -138,26 +172,49 @@ export function maakProductieAi({ opslag, serversleutel, logger, nu = () => new 
 
   return {
     sleutel,
+    stand(gezinId) {
+      const voorkeur = voorkeurVan(gezinId);
+      const k = opslag.voorGezin(gezinId).koppelingen.actief();
+      const toegestaan = toegestaanNu();
+      return {
+        voorkeur,
+        toegestaan,
+        antwoordModel: kiesModel(voorkeur.antwoordModel ?? k?.modelAntwoord ?? null, STANDAARD_ANTWOORDMODEL, toegestaan) ?? null,
+        controleModel: kiesModel(voorkeur.controleModel ?? k?.modelControle ?? null, STANDAARD_CONTROLEMODEL, toegestaan) ?? null,
+        spraakModel: voorkeur.spraakModel ?? STANDAARD_SPRAAKMODEL,
+        laatst: laatst.get(gezinId) ?? {},
+      };
+    },
     ai(gezinId) {
       const k = geldig(gezinId);
       if (!k) return undefined;
       const regels = partnerRegels?.();
       if (regels && !regels.openrouter) return undefined;
       const toegestaan = regels ? TOEGESTANE_MODELLEN_OPENROUTER.filter((m) => regels.modellen.includes(m)) : TOEGESTANE_MODELLEN_OPENROUTER;
-      const controleModel = kiesModel(k.modelControle, STANDAARD_CONTROLEMODEL, toegestaan);
-      const antwoordModel = kiesModel(k.modelAntwoord, STANDAARD_ANTWOORDMODEL, toegestaan);
+      const voorkeur = voorkeurVan(gezinId);
+      const controleModel = kiesModel(voorkeur.controleModel ?? k.modelControle, STANDAARD_CONTROLEMODEL, toegestaan);
+      const antwoordModel = kiesModel(voorkeur.antwoordModel ?? k.modelAntwoord, STANDAARD_ANTWOORDMODEL, toegestaan);
       if (!controleModel || !antwoordModel) return undefined;
-      const sleutelCache = `${k.id}|${toegestaan.join(',')}`;
+      const spraakModel = voorkeur.spraakModel ?? STANDAARD_SPRAAKMODEL;
+      const sleutelCache = `${k.id}|${toegestaan.join(',')}|${JSON.stringify(voorkeur)}`;
       const bewaard = cache.get(sleutelCache);
       if (bewaard) return bewaard;
       const s = sleutel(gezinId);
       if (!s) return undefined;
-      const adapter = maakOpenAiAdapter({ soort: 'openrouter', sleutel: s, toegestaneModellen: toegestaan, fetch: doeFetch });
+      const basisUrl = voorkeur.euRegio ? OPENROUTER_API_EU : OPENROUTER_API;
+      const onthoud = (rol: 'antwoord' | 'controle' | 'spraak') => (model: string, aanbieder: string) => {
+        const l = laatst.get(gezinId) ?? {};
+        laatst.set(gezinId, { ...l, [rol]: { model, aanbieder, op: nu().toISOString() } });
+      };
+      const maak = (rol: 'antwoord' | 'controle') =>
+        maakOpenAiAdapter({ soort: 'openrouter', basisUrl, sleutel: s, toegestaneModellen: toegestaan, fetch: doeFetch, aanbieders: (m) => aanbiedersVoor(m, voorkeur), bijAanbieder: onthoud(rol) });
+      const creativiteit = voorkeur.creativiteit;
+      const antwoordAdapter: AiAdapter = creativiteit === undefined ? maak('antwoord') : metTemperatuur(maak('antwoord'), creativiteit);
       const koppeling: AiKoppeling = {
-        controle: { adapter, model: controleModel },
-        antwoord: { adapter, model: antwoordModel },
+        controle: { adapter: maak('controle'), model: controleModel },
+        antwoord: { adapter: antwoordAdapter, model: antwoordModel },
         kosten: (v) => kostenMicroEur(v.verbruik, v.model, { eurPerUsd }),
-        stt: maakOpenRouterStt({ sleutel: s, fetch: doeFetch }),
+        stt: maakOpenRouterStt({ sleutel: s, basisUrl, fetch: doeFetch, model: spraakModel, bijAanbieder: onthoud('spraak') }),
         sttKosten: (usd) => Math.ceil(usd * eurPerUsd * 1_000_000),
       };
       // Eén koppeling per id; een nieuwe of ingetrokken koppeling krijgt een ander id.
@@ -179,5 +236,14 @@ export function maakProductieAi({ opslag, serversleutel, logger, nu = () => new 
       if (typeof d?.limit !== 'number' || typeof d.limit_remaining !== 'number') return undefined;
       return d.limit_remaining < Math.max(1, d.limit * 0.1);
     },
+  };
+}
+
+/** Zet de temperatuur van elk verzoek op de keuze van de ouder (alleen het antwoordmodel). */
+export function metTemperatuur(adapter: AiAdapter, temperatuur: number): AiAdapter {
+  return {
+    naam: adapter.naam,
+    chat: (v) => adapter.chat({ ...v, temperatuur }),
+    stream: (v) => adapter.stream({ ...v, temperatuur }),
   };
 }

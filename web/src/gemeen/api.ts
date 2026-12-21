@@ -23,6 +23,8 @@ export interface KindProfiel {
   /** extra letter- en woordafstand */
   leesgemak: boolean;
   introGezien: boolean;
+  /** Hoe lang de opname na stilte doorloopt (ms); de ouder kan het langer zetten. Ontbreekt bij een oude server. */
+  spraakWachtMs?: number;
   /** De voorleesstem; het kind kiest hem zelf (of de ouder). Ontbreekt bij een oude server. */
   stem?: string;
   /** De stemmen die de server heeft. */

@@ -132,6 +132,7 @@ function start(): void {
     ...(stemmen ? { stemmen } : {}),
     ai: nep ? () => nep : (id) => productie.ai(id),
     aiSleutel: (id) => productie.sleutel(id),
+    aiStand: (id) => productie.stand(id),
     // Testhaak (e2e): de code-wissel van "AI koppelen" zonder echte OpenRouter.
     ...(nep ? { openRouterFetch: nepOpenRouterFetch } : {}),
     ...code,

@@ -1,9 +1,12 @@
-import type { JSX } from 'preact';
+import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import type { Gezinslaag as Laag, Instructie, KindKort, Onderwerp, OnderwerpStand, OuderApi, StemOptie } from '../gemeen/ouder-api.ts';
+import type { Gezinslaag as Laag, Instructie, KindKort, Onderwerp, OnderwerpStand, OuderApi, SpraakInstelling, StemOptie } from '../gemeen/ouder-api.ts';
+import { ModusSchakel, useModus } from './modus.tsx';
 import { MAX_AFSPRAKEN, MAX_OVER_KIND } from '../gemeen/ouder-api.ts';
 import { Bovenrij, Keuzes } from './onderdelen.tsx';
 import { StemKeuze } from './stemkeuze.tsx';
+
+const komma = (x: number) => x.toLocaleString('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 const ONDERWERPEN: { id: Onderwerp; naam: string }[] = [
   { id: 'dood', naam: 'Dood' },
@@ -28,10 +31,14 @@ export function Gezinslaag(p: { api: OuderApi; kind: KindKort; onTerug: () => vo
 
   const [stem, zetStem] = useState<{ stem: string; stemmen: StemOptie[] } | null>(null);
   const [stemBewaard, zetStemBewaard] = useState(false);
+  const [modus] = useModus();
+  const [spraak, zetSpraak] = useState<SpraakInstelling | null>(null);
+  const [spraakBewaard, zetSpraakBewaard] = useState(false);
 
   useEffect(() => {
     void p.api.gezinslaag(p.kind.id).then(zetLaag);
     void p.api.kindStem(p.kind.id).then(zetStem, () => {});
+    void p.api.spraak(p.kind.id).then(zetSpraak, () => {});
   }, [p.api, p.kind.id]);
   if (!laag) return <div class="telefoon" role="status">Laden…</div>;
 
@@ -64,6 +71,7 @@ export function Gezinslaag(p: { api: OuderApi; kind: KindKort; onTerug: () => vo
       <Bovenrij onTerug={p.onTerug} tekst={`Meer instellingen · ${naam}`} />
       <h1>Hoe praat Waarom met {naam}?</h1>
       <p class="uitleg">Je kunt Waarom strenger of persoonlijker maken. De veiligheidsregels van Waarom gelden altijd en gaan voor.</p>
+      <ModusSchakel />
 
       <section class="kaart">
         <h2>Antwoorden</h2>
@@ -73,11 +81,11 @@ export function Gezinslaag(p: { api: OuderApi; kind: KindKort; onTerug: () => vo
           <Keuzes<Laag['taalniveau']> label="Taalniveau" testid="taal" waarde={laag.taalniveau} onKies={(w) => wijzig({ taalniveau: w })} opties={[{ waarde: 'eenvoudig', tekst: 'Eenvoudig' }, { waarde: 'normaal', tekst: 'Normaal' }]} /></div>
         <div class="veld"><span class="klein">Leermodus</span>
           <Keuzes<Laag['leermodus']> label="Leermodus" testid="leer" waarde={laag.leermodus} onKies={(w) => wijzig({ leermodus: w })} opties={[{ waarde: 'hint', tekst: 'Hint' }, { waarde: 'uitleg', tekst: 'Uitleg' }, { waarde: 'antwoord-buiten-huiswerk', tekst: 'Antwoord (niet bij huiswerk)' }]} /></div>
-        <div class="veld"><span class="klein">“Hoe weet je dat?” voorstellen</span>
-          <Keuzes<Laag['hoeWeetJeDat']> label="Hoe weet je dat" testid="hwjd" waarde={laag.hoeWeetJeDat} onKies={(w) => wijzig({ hoeWeetJeDat: w })} opties={[{ waarde: 'vaak', tekst: 'Vaak' }, { waarde: 'soms', tekst: 'Soms' }, { waarde: 'zelden', tekst: 'Zelden' }]} /></div>
+        {modus === 'geavanceerd' && <div class="veld"><span class="klein">“Hoe weet je dat?” voorstellen</span>
+          <Keuzes<Laag['hoeWeetJeDat']> label="Hoe weet je dat" testid="hwjd" waarde={laag.hoeWeetJeDat} onKies={(w) => wijzig({ hoeWeetJeDat: w })} opties={[{ waarde: 'vaak', tekst: 'Vaak' }, { waarde: 'soms', tekst: 'Soms' }, { waarde: 'zelden', tekst: 'Zelden' }]} /></div>}
         <label class="schakel"><input type="checkbox" checked={laag.bronnen} onChange={(e) => wijzig({ bronnen: e.currentTarget.checked })} /><span>Bronnen voorstellen (Wikikids, Het Klokhuis, NEMO)</span></label>
         <label class="schakel"><input type="checkbox" checked={laag.leesgemak} onChange={(e) => wijzig({ leesgemak: e.currentTarget.checked })} data-testid="leesgemak" /><span>Leesgemak: extra ruimte tussen letters en woorden</span></label>
-        <label class="schakel"><input type="checkbox" checked={laag.schoolmodus} onChange={(e) => wijzig({ schoolmodus: e.currentTarget.checked })} /><span>Schoolmodus: strengere leermodus op ingestelde tijden</span></label>
+        {modus === 'geavanceerd' && <label class="schakel"><input type="checkbox" checked={laag.schoolmodus} onChange={(e) => wijzig({ schoolmodus: e.currentTarget.checked })} /><span>Schoolmodus: strengere leermodus op ingestelde tijden</span></label>}
       </section>
 
       {stem && stem.stemmen.length > 0 && (
@@ -86,6 +94,19 @@ export function Gezinslaag(p: { api: OuderApi; kind: KindKort; onTerug: () => vo
           <span class="klein">{naam} kan de stem ook zelf kiezen op de tablet. Wie het laatst kiest, bepaalt de stem.</span>
           <StemKeuze api={p.api} waarde={stem.stem} opties={stem.stemmen} onKies={kiesStem} />
           {stemBewaard && <span class="klein goed" role="status" data-testid="stem-bewaard">Stem bewaard.</span>}
+        </section>
+      )}
+
+      {modus === 'geavanceerd' && spraak && (
+        <section class="kaart" data-testid="kind-spraak">
+          <h2>Spraak</h2>
+          <div class="veld">
+            <label for="spraak-wacht">Wachten na stilte: {komma(spraak.wachtMs / 1000)} seconde</label>
+            <input id="spraak-wacht" type="range" min={spraak.min} max={spraak.max} step={100} value={spraak.wachtMs} data-testid="spraak-wacht" onInput={(e) => { zetSpraak({ ...spraak, wachtMs: Number(e.currentTarget.value) }); zetSpraakBewaard(false); }} onChange={(e) => void p.api.zetSpraak(p.kind.id, Number(e.currentTarget.value)).then(() => zetSpraakBewaard(true))} />
+            <span class="klein">Zo lang wacht de tablet na een stilte voor hij stopt met luisteren. Wordt {naam} vaak afgekapt terwijl {naam} nog nadenkt? Zet het langer. Standaard {komma(spraak.standaard / 1000)} s.</span>
+            {spraakBewaard && <span class="klein goed" role="status" data-testid="spraak-bewaard">Bewaard. De tablet gebruikt het bij de volgende vraag.</span>}
+          </div>
+          <span class="klein">Het spraakmodel zelf kies je bij Gezin en instellingen → AI-model en regio.</span>
         </section>
       )}
 
@@ -128,7 +149,7 @@ export function Gezinslaag(p: { api: OuderApi; kind: KindKort; onTerug: () => vo
         <button type="button" class="hoofdknop" data-testid="bewaar-gezinslaag" onClick={bewaar}>Bewaren</button>
         {bewaard && <span class="klein goed" role="status" data-testid="bewaard">Bewaard.</span>}
         <button type="button" class="knop" data-testid="naar-proef" onClick={p.onProef}>Proefgesprek: praat zoals {naam} dat zou doen</button>
-        <button type="button" class="knop" data-testid="naar-instructie" onClick={p.onInstructie}>Bekijk de volledige instructie</button>
+        <button type="button" class="knop" data-testid="naar-instructie" onClick={p.onInstructie}>{modus === 'geavanceerd' ? 'Bekijk en bewerk de volledige instructie' : 'Bekijk de volledige instructie'}</button>
       </div>
     </div>
   );
@@ -161,21 +182,107 @@ export function Proefgesprek(p: { api: OuderApi; kind: KindKort; onTerug: () => 
   );
 }
 
+function InstructieLaag(p: { nr: number; titel: string; slot?: boolean; testid: string; children: ComponentChildren }): JSX.Element {
+  return (
+    <section class={`kaart laag${p.slot ? ' vast' : ''}`} data-testid={p.testid}>
+      <div class="laagkop">
+        <span class="laagnr">{p.nr}</span>
+        <h2>{p.titel}</h2>
+        <span class={`laagslot ${p.slot ? 'dicht' : 'open'}`}>{p.slot ? '🔒 Vast' : '✎ Aan te passen'}</span>
+      </div>
+      {p.children}
+    </section>
+  );
+}
+
 export function Volledig(p: { api: OuderApi; kind: KindKort; onTerug: () => void }): JSX.Element {
   const [i, zetI] = useState<Instructie | null>(null);
+  const [modus] = useModus();
+  const [bewerk, zetBewerk] = useState<string | null>(null);
+  const [uitkomst, zetUitkomst] = useState<{ ok: boolean; tekst: string } | null>(null);
+  const [bezig, zetBezig] = useState(false);
+  const laad = () => p.api.volledigeInstructie(p.kind.id).then(zetI);
   useEffect(() => {
-    void p.api.volledigeInstructie(p.kind.id).then(zetI);
+    void laad();
   }, [p.api, p.kind.id]);
+  const naam = p.kind.bijnaam;
+  const bewaarProfiel = (tekst: string | null) => {
+    zetBezig(true);
+    zetUitkomst(null);
+    void p.api.bewaarLeeftijdsprofiel(p.kind.id, tekst).then(
+      (u) => {
+        zetBezig(false);
+        if (u.ok) {
+          zetUitkomst({ ok: true, tekst: tekst === null ? 'Terug naar het standaardprofiel.' : 'Bewaard en goedgekeurd.' });
+          zetBewerk(null);
+          void laad();
+        } else zetUitkomst({ ok: false, tekst: u.uitleg });
+      },
+      (e: unknown) => { zetBezig(false); zetUitkomst({ ok: false, tekst: e instanceof Error ? e.message : 'Bewaren lukte niet.' }); },
+    );
+  };
+  const m = i?.model;
   return (
-    <div class="telefoon" data-testid="scherm-instructie">
-      <Bovenrij onTerug={p.onTerug} tekst={`Instructie · ${p.kind.bijnaam}`} />
+    <div class="telefoon" style={{ maxWidth: '640px' }} data-testid="scherm-instructie">
+      <Bovenrij onTerug={p.onTerug} tekst={`Instructie · ${naam}`} />
       <h1>De volledige instructie</h1>
-      <p class="uitleg">Dit is precies wat Waarom meekrijgt bij elke vraag van {p.kind.bijnaam}. Alleen lezen.</p>
+      <p class="uitleg">Dit is precies wat het AI-model meekrijgt bij elke vraag van {naam}, van boven naar beneden. De lagen met een slot zijn vast: die zorgen voor de veiligheid en gaan altijd voor. Daartussen staat wat jij bepaalt.</p>
+      <ModusSchakel />
       {!i ? <span role="status">Laden…</span> : (
         <>
-          <section class="kaart"><h2>1. Veiligheidskern (niet aan te passen)</h2><pre class="instructie" data-testid="instructie-kern">{i.kern}</pre></section>
-          <section class="kaart"><h2>2. Leeftijdsprofiel</h2><pre class="instructie" data-testid="instructie-leeftijd">{i.leeftijd}</pre></section>
-          <section class="kaart"><h2>3. Jouw afspraken</h2><pre class="instructie" data-testid="instructie-gezin">{i.gezin}</pre></section>
+          {m && (
+            <section class="kaart" data-testid="instructie-model">
+              <h2>Naar welk model gaat dit?</h2>
+              <span><b>{m.antwoord?.naam ?? '?'}</b> <span class="klein">({m.antwoord?.maker})</span></span>
+              <span class="klein">Draait bij: {m.laatst ? `${m.laatst.aanbieder} · regio: ${m.laatst.regio} (laatste vraag)` : (m.antwoord?.aanbieders.map((a) => `${a.naam} (${a.regio})`).join(' of ') ?? '?')}{m.euRegio ? ' · alleen EU aan' : ''}</span>
+              {modus === 'geavanceerd' && <span class="klein">Veiligheidscontrole: {m.controle?.naam ?? '?'} · Spraak: {m.spraak?.naam ?? '?'}</span>}
+              <span class="klein">Wijzigen kan bij Gezin en instellingen → AI-model en regio.</span>
+            </section>
+          )}
+
+          <InstructieLaag nr={1} titel="Veiligheidskern" slot testid="laag-kern">
+            <span class="klein">Van Waarom zelf, voor elk kind gelijk{i.kernVersie ? ` (versie ${i.kernVersie})` : ''}. Niemand kan dit aanpassen, ook jij niet: zo blijft Waarom veilig, wat er verder ook staat.</span>
+            <pre class="instructie" data-testid="instructie-kern">{i.kern}</pre>
+          </InstructieLaag>
+
+          <InstructieLaag nr={2} titel={i.leeftijdEigen ? 'Leeftijdsprofiel (jouw eigen versie)' : 'Leeftijdsprofiel'} testid="laag-leeftijd">
+            {bewerk === null ? (
+              <>
+                <span class="klein">{i.leeftijdEigen ? 'Je hebt dit profiel zelf geschreven. Het staat in een afgebakend blok, zodat het de veiligheidskern niet kan opheffen.' : 'Het standaardprofiel voor de leeftijd van ' + naam + '. Het bepaalt toon, lengte en niveau.'}</span>
+                <pre class="instructie" data-testid="instructie-leeftijd">{i.leeftijd}</pre>
+                {modus === 'geavanceerd' ? (
+                  <div class="rij">
+                    <button type="button" class="knop blauw" data-testid="profiel-bewerk" onClick={() => { zetBewerk(i.leeftijdEigen ?? i.leeftijdStandaard ?? i.leeftijd); zetUitkomst(null); }}>Aanpassen</button>
+                    {i.leeftijdEigen && <button type="button" class="knop" data-testid="profiel-standaard" disabled={bezig} onClick={() => bewaarProfiel(null)}>Terug naar standaard</button>}
+                  </div>
+                ) : <span class="klein">Zelf aanpassen? Zet de weergave op Geavanceerd.</span>}
+              </>
+            ) : (
+              <>
+                <span class="klein">Schrijf hoe Waarom met {naam} praat: hoe lang, hoe moeilijk, welke toon, welke aanpak. Bij bewaren controleert Waarom of de tekst de veiligheid niet verruimt. Namen en andere persoonsgegevens worden eruit gehaald.</span>
+                <textarea class="profiel" data-testid="profiel-tekst" rows={9} maxLength={1550} value={bewerk} onInput={(e) => zetBewerk(e.currentTarget.value)} />
+                <span class="teller">{bewerk.length} / 1500</span>
+                <div class="rij">
+                  <button type="button" class="hoofdknop" style={{ width: 'auto', padding: '0 20px' }} data-testid="profiel-bewaar" disabled={bezig || !bewerk.trim() || bewerk.length > 1500} onClick={() => bewaarProfiel(bewerk)}>{bezig ? 'Controleren…' : 'Bewaren'}</button>
+                  <button type="button" class="knop" onClick={() => { zetBewerk(null); zetUitkomst(null); }}>Annuleren</button>
+                </div>
+              </>
+            )}
+            {uitkomst && <div class={uitkomst.ok ? 'klein goed' : 'fout'} role={uitkomst.ok ? 'status' : 'alert'} data-testid="profiel-uitkomst">{uitkomst.tekst}</div>}
+          </InstructieLaag>
+
+          <InstructieLaag nr={3} titel="Jouw afspraken" testid="laag-gezin">
+            <span class="klein">Gemaakt van wat je kiest op de pagina “Meer instellingen” van {naam}: knoppen worden vaste zinnen, je eigen tekst wordt gecontroleerd. Wijzigen doe je daar.</span>
+            <pre class="instructie" data-testid="instructie-gezin">{i.gezin}</pre>
+          </InstructieLaag>
+
+          {i.slot && (
+            <InstructieLaag nr={4} titel="Veiligheidsslot" slot testid="laag-slot">
+              <span class="klein">Staat altijd onderaan, na alles wat jij aanpast: het model leest als laatste dat de veiligheidskern voorgaat.</span>
+              <pre class="instructie" data-testid="instructie-slot">{i.slot}</pre>
+            </InstructieLaag>
+          )}
+          <span class="klein">Daarna volgen nog het gesprek tot nu toe en de vraag van {naam}. Vóór en na het model controleert Waarom elke vraag en elke zin apart (met het controlemodel en vaste woordlijsten).</span>
         </>
       )}
     </div>

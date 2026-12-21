@@ -5,7 +5,8 @@
  */
 import { hkdfSync } from 'node:crypto';
 import { ontsleutelTekst, versleutelTekst } from '../kluis.js';
-import { TOEGESTANE_MODELLEN_OPENROUTER } from '../ai/koppeling.js';
+import { OUDE_STANDAARD_MODELLEN, TOEGESTANE_MODELLEN_OPENROUTER } from '../ai/koppeling.js';
+import { ANTWOORDMODELLEN } from '../ai/modellen.js';
 import type { PartnerOpslag } from '../opslag/partner-sqlite.js';
 
 export interface Huisstijl {
@@ -69,10 +70,7 @@ export const GRENZEN = {
 } as const;
 
 /** Leesbare namen van de ingebouwde modellen (de lijst zelf staat in ai/koppeling.ts). */
-export const MODEL_NAMEN: Readonly<Record<string, string>> = {
-  'anthropic/claude-haiku-5.5': 'Claude Haiku 5.5 (Anthropic)',
-  'openai/gpt-5-mini': 'GPT-5 mini (OpenAI)',
-};
+export const MODEL_NAMEN: Readonly<Record<string, string>> = Object.fromEntries(ANTWOORDMODELLEN.map((m) => [m.id, `${m.naam} (${m.maker.replace(/ \(.*\)$/, '')})`]));
 
 const SMTP_INFO = 'waarom-partner-smtp-v1';
 const smtpSleutel = (serversleutel: Uint8Array) => new Uint8Array(hkdfSync('sha256', serversleutel, new Uint8Array(0), SMTP_INFO, 32));
@@ -111,10 +109,14 @@ export function maakPartnerInstellingen(p: PartnerOpslag, serversleutel: Uint8Ar
     },
     koppelingen() {
       const k = lees('koppelingen', STANDAARD.koppelingen);
+      // Wie nooit iets aan de modellen veranderde (precies de oude standaardlijst), krijgt de nieuwe er
+      // vanzelf bij (2026-12-21). Een bewuste keuze van de beheerder blijft staan.
+      const oud = (p.instelling('koppelingen') as { modellenV2?: unknown } | undefined)?.modellenV2 !== true && k.modellen.length === OUDE_STANDAARD_MODELLEN.length && OUDE_STANDAARD_MODELLEN.every((m) => k.modellen.includes(m));
+      const modellen = oud ? [...TOEGESTANE_MODELLEN_OPENROUTER] : k.modellen;
       // Alleen ingebouwde modellen: een id die uit de code verdwijnt, valt hier ook weg.
-      return { ...k, modellen: k.modellen.filter((m) => TOEGESTANE_MODELLEN_OPENROUTER.includes(m)) };
+      return { ...k, modellen: modellen.filter((m) => TOEGESTANE_MODELLEN_OPENROUTER.includes(m)) };
     },
-    zetKoppelingen: (k) => p.zetInstelling('koppelingen', k),
+    zetKoppelingen: (k) => p.zetInstelling('koppelingen', { ...k, modellenV2: true }),
     bewaartermijnen: () => lees('bewaartermijnen', STANDAARD.bewaartermijnen),
     zetBewaartermijnen: (b) => p.zetInstelling('bewaartermijnen', b),
     incident: () => (p.instelling('incident') as Incident | undefined) ?? null,

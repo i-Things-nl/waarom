@@ -166,10 +166,84 @@ export type BewaarUitkomst =
   | { ok: true }
   | { ok: false; veld: 'overKind' | 'afspraken'; uitleg: string };
 
+export interface ModelKort {
+  id: string;
+  naam: string;
+  maker: string;
+  aanbieders: Aanbieder[];
+}
+
 export interface Instructie {
+  /** 1. veiligheidskern: niet aan te passen */
   kern: string;
+  kernVersie?: string;
+  /** 2. het leeftijdsprofiel zoals het meegaat (eigen profiel in een afgebakend blok, of het standaardprofiel) */
   leeftijd: string;
+  leeftijdStandaard?: string;
+  /** de eigen tekst van de ouder, of null = standaardprofiel */
+  leeftijdEigen?: string | null;
+  /** 3. de afspraken van de ouder (uit de knoppen en vrije velden) */
   gezin: string;
+  /** 4. vast slot: de kern gaat voor. Niet aan te passen. */
+  slot?: string;
+  model?: {
+    antwoord: ModelKort | null;
+    controle: ModelKort | null;
+    spraak: ModelKort | null;
+    euRegio: boolean;
+    laatst: LaatsteAanroep | null;
+  };
+}
+
+export interface Aanbieder {
+  id: string;
+  naam: string;
+  regio: string;
+  eu: boolean;
+}
+
+export interface ModelKeuze {
+  id: string;
+  naam: string;
+  maker: string;
+  uitleg: string;
+  prijs: 1 | 2 | 3;
+  aanbieders: Aanbieder[];
+  getest: boolean;
+}
+
+export interface LaatsteAanroep {
+  model: string;
+  aanbieder: string;
+  regio: string;
+  op: string;
+}
+
+/** Wat het gezin kiest; leeg = standaard. */
+export interface AiVoorkeur {
+  antwoordModel?: string;
+  controleModel?: string;
+  spraakModel?: string;
+  /** OpenRouter-aanbieder; afwezig = automatisch */
+  aanbieder?: string;
+  euRegio?: boolean;
+  creativiteit?: number;
+}
+
+export interface AiInstellingen {
+  voorkeur: AiVoorkeur;
+  geldt: { antwoordModel: string | null; controleModel: string | null; spraakModel: string };
+  antwoordModellen: ModelKeuze[];
+  spraakModellen: ModelKeuze[];
+  standaard: { antwoordModel: string; controleModel: string; spraakModel: string; creativiteit: number };
+  laatst: { antwoord: LaatsteAanroep | null; controle: LaatsteAanroep | null; spraak: LaatsteAanroep | null };
+}
+
+export interface SpraakInstelling {
+  wachtMs: number;
+  standaard: number;
+  min: number;
+  max: number;
 }
 
 export type Sessie = 'ingelogd' | 'uit' | 'installatie';
@@ -279,6 +353,12 @@ export interface OuderApi {
   bewaarGezinslaag(kindId: string, laag: Gezinslaag): Promise<BewaarUitkomst>;
   proefgesprek(kindId: string, vraag: string): AsyncIterable<string>;
   volledigeInstructie(kindId: string): Promise<Instructie>;
+  /** Eigen leeftijdsprofiel (wordt gekeurd); null = terug naar het standaardprofiel. */
+  bewaarLeeftijdsprofiel(kindId: string, tekst: string | null): Promise<{ ok: true } | { ok: false; uitleg: string }>;
+  spraak(kindId: string): Promise<SpraakInstelling>;
+  zetSpraak(kindId: string, wachtMs: number): Promise<void>;
+  aiInstellingen(): Promise<AiInstellingen>;
+  bewaarAi(v: AiVoorkeur): Promise<void>;
   instellingen(): Promise<OuderInstellingen>;
   bewaarBewaartermijn(t: OuderInstellingen['bewaartermijn']): Promise<void>;
   zetRol(ouderId: string, rol: Rol): Promise<void>;

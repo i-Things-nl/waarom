@@ -3,6 +3,8 @@ import { useEffect, useState } from 'preact/hooks';
 import type { Gezin, OuderApi, OuderInstellingen, Rol } from '../gemeen/ouder-api.ts';
 import { Bovenrij, KaartKop, Keuzes } from './onderdelen.tsx';
 import { PrivacyPagina, privacyVersie, type PrivacyKeuze } from './privacy.tsx';
+import { AiKaart } from './ai-kaart.tsx';
+import { ModusSchakel, useModus } from './modus.tsx';
 
 const ROLLEN: { waarde: Rol; tekst: string; uitleg: string }[] = [
   { waarde: 'beheerder', tekst: 'Beheerder', uitleg: 'Alles, ook de AI-sleutel en verwijderen' },
@@ -28,6 +30,7 @@ export function Instellingen(p: { api: OuderApi; gezinNaam: string; rol: Rol; aa
   const [emailBewaard, zetEmailBewaard] = useState(false);
   const [lees, zetLees] = useState<PrivacyKeuze | null>(null);
   const [test, zetTest] = useState<{ apparaten: number; gelukt: number } | null>(null);
+  const [modus] = useModus();
 
   useEffect(() => {
     void p.api.instellingen().then((x) => { zetI(x); zetEmail(x.email ?? ''); });
@@ -42,9 +45,13 @@ export function Instellingen(p: { api: OuderApi; gezinNaam: string; rol: Rol; aa
       <div class="instellingen-kop">
         <Bovenrij onTerug={p.onTerug} tekst="Gezin en instellingen" />
         <h1>{p.gezinNaam}</h1>
-        <span class="klein">Bewaren, meldingen, wie erbij hoort en je gegevens. Tijden en vragen per kind stel je in op de pagina van dat kind.</span>
+        <span class="klein">Bewaren, meldingen, wie erbij hoort, het AI-model en je gegevens. Tijden en vragen per kind stel je in op de pagina van dat kind.</span>
+        <ModusSchakel />
+        <span class="klein">{modus === 'simpel' ? 'Simpel: alleen de belangrijkste keuzes. Kies Geavanceerd voor alle knoppen.' : 'Geavanceerd: alle knoppen, ook voor model, aanbieder, regio en de instructie zelf.'}</span>
       </div>
       <div class="instellingen-raster">
+
+      {p.rol !== 'verzorger' && <AiKaart api={p.api} modus={modus} />}
 
       <section class="kaart" data-testid="bewaartermijn">
         <KaartKop titel="Bewaartermijn" icoon="wolk" kleur="paars" />

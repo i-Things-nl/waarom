@@ -40,6 +40,7 @@ import { lokaalMoment, strengste, toegangVooraf } from '../budget/regels.js';
 import { KluisFout, ontsleutelTekst, versleutelTekst } from '../kluis.js';
 import { gezinssleutel } from '../opslag/gezinssleutel.js';
 import { geldendeLaag } from '../ouder/laag.js';
+import { bewaardProfiel, spraakWachtMs } from './ouder-gezinslaag.js';
 import { metSchoolmodus } from '../ai/gezinslaag.js';
 import type { Tijdslimieten } from '../ai/tijdslimiet.js';
 import type { Logger } from '../logger.js';
@@ -351,6 +352,8 @@ export function kindRoutes({
       // Leesgemak: standaard aan voor 6–8 (ontwerp §6.4), tot een ouder het anders zet.
       leesgemak: typeof inst['leesgemak'] === 'boolean' ? inst['leesgemak'] : kind.leeftijdsgroep === '6-9',
       introGezien: inst['introGezien'] === true,
+      // Hoe lang de tablet na stilte wacht (de ouder kan het langer zetten voor een kind dat nadenkt).
+      spraakWachtMs: spraakWachtMs(inst),
       // De voorleesstem: kiezen mag het kind zelf én de ouder; wie het laatst kiest, bepaalt hem.
       stem: bewaardeStem(inst['stem']),
       stemmen: stemOpties(stemmen),
@@ -589,6 +592,7 @@ export function kindRoutes({
     const ouders = typeof inst['ouders'] === 'string' && inst['ouders'] ? inst['ouders'] : undefined;
     // Gezinslaag: per instelling de strengste van alle ouders; schoolmodus op schooltijd (M4).
     const laag = metSchoolmodus(geldendeLaag(g.instellingen, kind.id), moment);
+    const eigenProfiel = bewaardProfiel(inst);
 
     // Doorstromen: de uitkomst pas als de eerste AI-zin er is (of de pijplijn klaar is).
     const encoder = new TextEncoder();
@@ -667,6 +671,7 @@ export function kindRoutes({
           ...(uitDb ? { alGemeld: uitDb.alGemeld } : {}),
           ...(crisis ? { alGemeld: crisis.alGemeld, vervolg: crisis.vervolg } : {}),
           instellingen: laag,
+          ...(eigenProfiel ? { leeftijdsprofiel: eigenProfiel } : {}),
           vraag: tekst,
           gesprek,
           profiel: { namen: [kind.bijnaam] },

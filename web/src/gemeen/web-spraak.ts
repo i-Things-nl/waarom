@@ -113,13 +113,16 @@ export function maakWebSpraak(bronnen: WebSpraakBronnen): Spraak {
       if (!md?.getUserMedia || typeof MediaRecorder === 'undefined') throw new MicFout('niet-ondersteund');
       let stream: MediaStream;
       try {
-        stream = await md.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+        // Kinderen praten vaak zacht of op afstand van de tablet: automatische versterking (autoGainControl) aan.
+        // Ruisonderdrukking blijft aan tegen achtergrondgeluid; echo-onderdrukking tegen de voorleesstem.
+        stream = await md.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
       } catch (e) {
         const naam = e instanceof DOMException ? e.name : '';
         throw new MicFout(naam === 'NotAllowedError' || naam === 'SecurityError' ? 'geweigerd' : naam === 'NotFoundError' ? 'geen-microfoon' : 'niet-ondersteund');
       }
       const mime = kiesFormaat((m) => MediaRecorder.isTypeSupported(m));
-      const opnemer = mime ? new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 32_000 }) : new MediaRecorder(stream);
+      // 48 kbit/s: hoge kinderstemmen (s-klanken, medeklinkers) blijven beter bewaard dan bij 32 kbit/s; 30 s is dan ± 180 kB.
+      const opnemer = mime ? new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 48_000 }) : new MediaRecorder(stream);
       const gemaakt = opnemer.mimeType || mime || 'audio/webm';
       const brokken: Blob[] = [];
       opnemer.ondataavailable = (e) => { if (e.data.size > 0) brokken.push(e.data); };
@@ -131,7 +134,7 @@ export function maakWebSpraak(bronnen: WebSpraakBronnen): Spraak {
       analyser.fftSize = 1024;
       bronNode.connect(analyser);
       const blok = new Float32Array(analyser.fftSize);
-      const detector = new StilteDetector();
+      const detector = new StilteDetector(opties?.stilteMs ? { stilteMs: opties.stilteMs } : {});
       let klaarGemeld = false;
       const meet = setInterval(() => {
         analyser.getFloatTimeDomainData(blok);

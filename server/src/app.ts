@@ -19,6 +19,7 @@ import type { Logger } from './logger.js';
 import type { GezinId, Opslag } from './opslag/index.js';
 import { soortFout } from './procesbewaking.js';
 import { MAX_AUDIO_BYTES } from './ai/stt.js';
+import type { AiStand } from './ai/koppeling.js';
 import { laadPrompts, type Prompts } from './ai/prompts.js';
 import { authRoutes, type AuthAfhankelijkheden } from './routes/auth.js';
 import { maakBezorger, type Bezorger } from './meldingen/bezorging.js';
@@ -57,6 +58,8 @@ export interface AppAfhankelijkheden {
   /** OAuth-wissel met OpenRouter (tests: nep). */
   readonly openRouterFetch?: (url: string, init?: RequestInit) => Promise<Response>;
   readonly aiSleutel?: (gezinId: GezinId) => string | undefined;
+  /** Welke modellen gelden en wie ze laatst draaide (voor de ouder). */
+  readonly aiStand?: (gezinId: GezinId) => AiStand;
   /** Bezorging van meldingen (push, e-mail; M4). Zonder: alleen het dashboard. */
   readonly bezorger?: Bezorger;
   readonly installatiecode?: AuthAfhankelijkheden['installatiecode'];
@@ -82,7 +85,7 @@ export function webappsVoorModus(modus: Config['modus']): readonly string[] {
   return modus === 'partner' ? ['kind', 'ouder', 'beheer'] : ['kind', 'ouder'];
 }
 
-export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts, ai, installatiecode, clientAdres, serversleutel, stemmen, deadlineMs, bezorger: gegevenBezorger, openRouterFetch, aiSleutel, thuis, mail }: AppAfhankelijkheden): Hono {
+export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts, ai, installatiecode, clientAdres, serversleutel, stemmen, deadlineMs, bezorger: gegevenBezorger, openRouterFetch, aiSleutel, aiStand, thuis, mail }: AppAfhankelijkheden): Hono {
   const client = clientAdres ?? maakClientAdres(config.vertrouwdeProxies ?? []);
   const origin = config.origin ?? 'http://localhost:8080';
   const tijdzone = config.tijdzone ?? 'Europe/Amsterdam';
@@ -256,7 +259,7 @@ export function maakApp({ config, logger, opslag, nu = () => new Date(), prompts
       }
     : undefined;
   const backupNu = thuis ? () => backupGezondheid(leesStand(thuis.dataMap), nu()) : undefined;
-  app.route('/api/ouder', ouderRoutes({ opslag, origin, tijdzone, nu, ...(relais ? { relais } : {}), ...(backupNu && thuis ? { backup: backupNu, wisBackups: () => wisAlleBackups(thuis.dataMap) } : {}), m4: { prompts: p, logger, serversleutel: sleutel, bezorger, pushDiensten, ...(partnerInstellingen ? { openRouterToegestaan: () => partnerInstellingen.koppelingen().openrouter } : {}), ...(meldBeveiliging ? { meldBeveiliging } : {}), ...(ai ? { ai } : {}), ...(openRouterFetch ? { openRouterFetch } : {}), ...(aiSleutel ? { aiSleutel } : {}), ...(stemmen ? { stemmen } : {}) } }));
+  app.route('/api/ouder', ouderRoutes({ opslag, origin, tijdzone, nu, ...(relais ? { relais } : {}), ...(backupNu && thuis ? { backup: backupNu, wisBackups: () => wisAlleBackups(thuis.dataMap) } : {}), m4: { prompts: p, logger, serversleutel: sleutel, bezorger, pushDiensten, ...(partnerInstellingen ? { openRouterToegestaan: () => partnerInstellingen.koppelingen().openrouter } : {}), ...(meldBeveiliging ? { meldBeveiliging } : {}), ...(ai ? { ai } : {}), ...(openRouterFetch ? { openRouterFetch } : {}), ...(aiSleutel ? { aiSleutel } : {}), ...(aiStand ? { aiStand } : {}), ...(stemmen ? { stemmen } : {}) } }));
   app.route('/api/kind', kindRoutes({ ...(relais ? { relais } : {}), opslag, logger, prompts: p, tijdzone, nu, clientAdres: client, serversleutel: sleutel, bezorger, ...(ai ? { ai } : {}), ...(stemmen ? { stemmen } : {}), ...(deadlineMs ? { deadlineMs } : config.tijdslimieten ? { deadlineMs: config.tijdslimieten.totaalMs } : {}), ...(config.tijdslimieten ? { tijdslimieten: config.tijdslimieten } : {}) }));
 
   // M7: partnermodus. Inloggen met een magic link (ouders en beheer) en het beheerscherm.
