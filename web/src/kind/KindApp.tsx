@@ -203,11 +203,12 @@ export function KindApp({ api, spraak }: KindAppProps): JSX.Element {
 
   /** Start een opname na een tik. Faalt de microfoon, dan een vaste tekst in plaats van een dode knop. */
   const startOpname = useCallback(() => {
-    opname.current = spraak.start({ onKlaar: rondOpnameAf }).catch(() => {
+    const wacht = s.profiel?.spraakWachtMs;
+    opname.current = spraak.start({ onKlaar: rondOpnameAf, ...(wacht ? { stilteMs: wacht } : {}) }).catch(() => {
       dispatch({ t: 'vast', reden: 'geen-microfoon' });
       return null;
     });
-  }, [spraak, rondOpnameAf]);
+  }, [spraak, rondOpnameAf, s.profiel?.spraakWachtMs]);
 
   // Nooit luisteren buiten het scherm waar de tik was: bij een ander scherm of een app op de achtergrond
   // gaat de opname weg, zonder iets te versturen.

@@ -44,6 +44,13 @@ export interface OpenAiAdapterOpties {
   /** Als gezet: elk ander model wordt geweigerd vóór er iets wordt verstuurd. */
   readonly toegestaneModellen?: readonly string[];
   readonly fetch?: Fetch;
+  /**
+   * Alleen OpenRouter: beperk tot deze aanbieders (`provider.only`), op keuze van de ouder. De
+   * privacyinstellingen blijven altijd staan; zonder ZDR-aanbieder in de lijst faalt de aanroep.
+   */
+  readonly aanbieders?: (model: string) => readonly string[] | undefined;
+  /** Alleen OpenRouter: wie de aanroep echt afhandelde (`provider` in het antwoord), voor de ouder. */
+  readonly bijAanbieder?: (model: string, aanbieder: string) => void;
 }
 
 const ROLLEN: Record<Bericht['rol'], string> = { systeem: 'system', gebruiker: 'user', assistent: 'assistant' };
@@ -68,7 +75,8 @@ export function maakOpenAiAdapter(opties: OpenAiAdapterOpties): AiAdapter {
     if (verzoek.temperatuur !== undefined) body['temperature'] = verzoek.temperatuur;
     if (stream) body['stream_options'] = { include_usage: true };
     if (openRouter) {
-      body['provider'] = { ...OPENROUTER_PROVIDER };
+      const only = opties.aanbieders?.(verzoek.model);
+      body['provider'] = { ...OPENROUTER_PROVIDER, ...(only?.length ? { only: [...only] } : {}) };
       body['reasoning'] = { enabled: false };
       body['usage'] = { include: true };
     }
@@ -95,6 +103,13 @@ export function maakOpenAiAdapter(opties: OpenAiAdapterOpties): AiAdapter {
     return res;
   }
 
+  function meldAanbieder(model: string, json: unknown): boolean {
+    const wie = leesPad(json, ['provider']);
+    if (!openRouter || !opties.bijAanbieder || typeof wie !== 'string' || !wie || wie.length > 80) return false;
+    opties.bijAanbieder(model, wie);
+    return true;
+  }
+
   return {
     naam,
     async chat(verzoek): Promise<ChatAntwoord> {
@@ -106,6 +121,7 @@ export function maakOpenAiAdapter(opties: OpenAiAdapterOpties): AiAdapter {
         if (isAfgebroken(fout)) throw new AiFout('afgebroken', 'Aanroep afgebroken.');
         throw new AiFout('ongeldig_antwoord', 'Antwoord van de AI-aanbieder is geen JSON.');
       }
+      meldAanbieder(verzoek.model, json);
       const tekst = leesPad(json, ['choices', 0, 'message', 'content']);
       if (typeof tekst !== 'string') throw new AiFout('ongeldig_antwoord', 'Antwoord van de AI-aanbieder mist tekst.');
       return { tekst, verbruik: leesVerbruik(leesPad(json, ['usage'])) };
@@ -114,6 +130,7 @@ export function maakOpenAiAdapter(opties: OpenAiAdapterOpties): AiAdapter {
       const res = await verstuur(verzoek, true);
       if (!res.body) throw new AiFout('ongeldig_antwoord', 'Lege stream van de AI-aanbieder.');
       let verbruik: Verbruik | undefined;
+      let gemeld = false;
       for await (const data of veiligeStroom(leesSse(res.body))) {
         if (data === '[DONE]') break;
         let json: unknown;
@@ -124,6 +141,7 @@ export function maakOpenAiAdapter(opties: OpenAiAdapterOpties): AiAdapter {
           throw new AiFout('ongeldig_antwoord', 'Ongeldige stream van de AI-aanbieder.');
         }
         if (leesPad(json, ['error']) !== undefined) throw new AiFout('http', 'AI-aanbieder meldde een fout in de stream.');
+        if (!gemeld) gemeld = meldAanbieder(verzoek.model, json);
         const delta = leesPad(json, ['choices', 0, 'delta', 'content']);
         if (typeof delta === 'string' && delta) yield { soort: 'tekst', tekst: delta };
         const usage = leesPad(json, ['usage']);

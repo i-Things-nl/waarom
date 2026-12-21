@@ -26,11 +26,13 @@ export interface StilteOpties {
 }
 
 export const STANDAARD_STILTE: StilteOpties = {
-  stilteMs: 1800,
+  // 2,2 s: kinderen pauzeren vaker midden in een vraag ("Waarom… eh… hebben katten snorharen?"). Was 1,8 s.
+  stilteMs: 2200,
   minSpraakMs: 250,
   wachtOpSpraakMs: 7000,
   maxMs: 30_000,
-  minDrempel: 0.015,
+  // Iets lager dan eerst (0,015): zachte kinderstemmen tellen sneller als spraak. Met autoGainControl.
+  minDrempel: 0.012,
   ruisFactor: 3,
   ijkMs: 300,
   maxDrempel: 0.05,

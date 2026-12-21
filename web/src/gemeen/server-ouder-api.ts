@@ -14,6 +14,8 @@ import type {
   Herstelkaart,
   GesprekUitkomst,
   Instructie,
+  AiInstellingen,
+  SpraakInstelling,
   KindKort,
   Melding,
   NieuwKind,
@@ -199,6 +201,11 @@ export function maakServerOuderApi(o: ServerOuderOpties = {}): OuderApi & OuderS
       for await (const regel of ndjson(res.body)) if (typeof regel['zin'] === 'string') yield regel['zin'];
     },
     volledigeInstructie: (kindId) => json<Instructie>('GET', `/kinderen/${encodeURIComponent(kindId)}/instructie`),
+    bewaarLeeftijdsprofiel: (kindId, tekst) => json<{ ok: true } | { ok: false; uitleg: string }>('PUT', `/kinderen/${encodeURIComponent(kindId)}/leeftijdsprofiel`, { tekst }),
+    spraak: (kindId) => json<SpraakInstelling>('GET', `/kinderen/${encodeURIComponent(kindId)}/spraak`),
+    zetSpraak: (kindId, wachtMs) => leeg('PUT', `/kinderen/${encodeURIComponent(kindId)}/spraak`, { wachtMs }),
+    aiInstellingen: () => json<AiInstellingen>('GET', '/ai'),
+    bewaarAi: (v) => leeg('PUT', '/ai', v),
 
     // --- Instellingen ------------------------------------------------------------------------------
     instellingen: () => json<OuderInstellingen>('GET', '/instellingen'),

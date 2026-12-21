@@ -15,12 +15,19 @@ function speel(d: StilteDetector, stukken: [number, number][], stap = 50): { bes
 }
 
 describe('StilteDetector', () => {
-  it('stopt 1,8 s na het einde van de spraak', () => {
+  it('stopt 2,2 s na het einde van de spraak', () => {
     const r = speel(new StilteDetector(), [[300, 0.005], [1200, 0.2], [5000, 0.005]]);
     expect(r.besluit).toBe('stilte');
-    // spraak eindigt op 1500 ms; stop tussen 1,5 en 2 s later
-    expect(r.t - 1500).toBeGreaterThanOrEqual(1500);
-    expect(r.t - 1500).toBeLessThanOrEqual(2000);
+    // spraak eindigt op 1500 ms; stop tussen 2 en 2,4 s later (kinderen pauzeren vaker, 2026-12-21)
+    expect(r.t - 1500).toBeGreaterThanOrEqual(2000);
+    expect(r.t - 1500).toBeLessThanOrEqual(2400);
+  });
+
+  it('de ouder kan de wachttijd langer zetten', () => {
+    const r = speel(new StilteDetector({ stilteMs: 3500 }), [[300, 0.005], [800, 0.2], [3000, 0.005], [800, 0.2], [6000, 0.005]]);
+    expect(r.besluit).toBe('stilte');
+    // de pauze van 3 s brak de opname niet af
+    expect(r.t).toBeGreaterThan(300 + 800 + 3000 + 800 + 3000);
   });
 
   it('een pauze midden in de zin is geen einde', () => {
@@ -30,9 +37,9 @@ describe('StilteDetector', () => {
   });
 
   it('een pauze van meer dan de stiltetijd is wel een einde', () => {
-    const r = speel(new StilteDetector(), [[300, 0.005], [800, 0.2], [2000, 0.005], [800, 0.2]]);
+    const r = speel(new StilteDetector(), [[300, 0.005], [800, 0.2], [2400, 0.005], [800, 0.2]]);
     expect(r.besluit).toBe('stilte');
-    expect(r.t).toBeLessThan(300 + 800 + 2000 + 100);
+    expect(r.t).toBeLessThan(300 + 800 + 2400 + 100);
   });
 
   it('niets zeggen: na 7 s "niets gehoord", en zonder dat er audio hoeft te worden verstuurd', () => {
@@ -67,8 +74,8 @@ describe('StilteDetector', () => {
     expect(d.heeftGesproken).toBe(true);
     expect(d.drempel).toBeLessThanOrEqual(0.05);
     // spraak eindigt op 1500 ms
-    expect(r.t - 1500).toBeGreaterThanOrEqual(1500);
-    expect(r.t - 1500).toBeLessThanOrEqual(2000);
+    expect(r.t - 1500).toBeGreaterThanOrEqual(2000);
+    expect(r.t - 1500).toBeLessThanOrEqual(2400);
   });
 
   it('het kind praat vanaf 100 ms: ook gehoord', () => {

@@ -24,6 +24,8 @@ export interface StartOpties {
    * zoals bij een tweede tik (`stop()`).
    */
   onKlaar?: () => void;
+  /** Stilte na spraak waarna de opname stopt (ms); standaard de standaard van de stiltedetector. */
+  stilteMs?: number;
 }
 
 export interface Spraak {

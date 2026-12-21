@@ -46,6 +46,8 @@ export interface PromptBestand {
 
 export interface Prompts {
   readonly kern: PromptBestand;
+  /** Vast slot ná alles wat de ouder kan aanpassen: de kern gaat voor. Niet aan te passen. */
+  readonly slot: PromptBestand;
   readonly leeftijd: Readonly<Record<Leeftijdsgroep, PromptBestand>>;
   readonly vast: Readonly<Record<VasteTekstId, PromptBestand>>;
   readonly controleInvoer: PromptBestand;
@@ -82,6 +84,7 @@ export function laadPrompts(map: string = STANDAARD_PROMPTMAP): Prompts {
   for (const id of VASTE_TEKSTEN) vast[id] = leesBestand(map, `vast/${id}.md`);
   return {
     kern: leesBestand(map, 'kern.md'),
+    slot: leesBestand(map, 'slot.md'),
     leeftijd,
     vast,
     controleInvoer: leesBestand(map, 'controle/invoer.md'),

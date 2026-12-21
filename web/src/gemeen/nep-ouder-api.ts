@@ -12,12 +12,27 @@ import type {
   OuderApi,
   MeldingenStatus,
   OuderInstellingen,
+  AiVoorkeur,
+  ModelKeuze,
   Sessie,
   Rol,
 } from './ouder-api.ts';
 import { STEMMEN_ALLE } from '../ouder/stemkeuze.tsx';
 import { MAX_AFSPRAKEN, MAX_OVER_KIND } from './ouder-api.ts';
 import { zichtbaarheid } from './ouder-regels.ts';
+
+const BEDROCK = { id: 'amazon-bedrock', naam: 'Amazon Bedrock (AWS)', regio: 'Meestal de VS; AWS kiest het datacenter', eu: false };
+const VERTEX = { id: 'google-vertex', naam: 'Google Cloud Vertex', regio: 'Wereldwijd; Google kiest het datacenter', eu: false };
+const MISTRAL = { id: 'mistral', naam: 'Mistral AI', regio: 'Europa (Mistral draait in de EU)', eu: true };
+const NEP_MODELLEN: ModelKeuze[] = [
+  { id: 'anthropic/claude-haiku-5.5', naam: 'Claude Haiku 5.5', maker: 'Anthropic (VS)', uitleg: 'Aanbevolen. Snel, zorgvuldig en goed in Nederlands.', prijs: 1, aanbieders: [BEDROCK, VERTEX], getest: true },
+  { id: 'anthropic/claude-sonnet-5.5', naam: 'Claude Sonnet 5.5', maker: 'Anthropic (VS)', uitleg: 'Slimmer en uitgebreider, maar ongeveer drie keer zo duur.', prijs: 3, aanbieders: [BEDROCK, VERTEX], getest: false },
+  { id: 'mistralai/mistral-medium-3-5', naam: 'Mistral Medium 3.5', maker: 'Mistral AI (Frankrijk)', uitleg: 'Europees model, verwerkt in de EU.', prijs: 2, aanbieders: [MISTRAL], getest: false },
+];
+const NEP_SPRAAK: ModelKeuze[] = [
+  { id: 'openai/whisper-large-v3', naam: 'Whisper Large v3', maker: 'OpenAI (open source)', uitleg: 'Aanbevolen.', prijs: 1, aanbieders: [{ id: 'groq', naam: 'Groq', regio: 'VS', eu: false }], getest: true },
+  { id: 'mistralai/voxtral-small-transcribe-3-0', naam: 'Voxtral Small Transcribe', maker: 'Mistral AI (Frankrijk)', uitleg: 'Europees spraakmodel.', prijs: 1, aanbieders: [MISTRAL], getest: false },
+];
 
 export interface NepOuderOpties {
   /** 'nieuw': leeg gezin voor de onboarding; 'bestaand': Sam (8) en Noor (11) met een melding */
@@ -237,6 +252,9 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
   };
 
   const kindStemmen = new Map<string, string>();
+  const eigenProfielen = new Map<string, string>();
+  const spraakWacht = new Map<string, number>();
+  let aiVoorkeur: AiVoorkeur = {};
   return {
     async zetNaam(naam) {
       gezin.ikBen.naam = naam;
@@ -367,11 +385,57 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
     async volledigeInstructie(kindId) {
       const k = kind(kindId);
       const laag = lagen.get(kindId) ?? STANDAARD_LAAG;
+      const standaard = `Het kind is in leeftijdsgroep ${k.groep}. Antwoord kort en eenvoudig, met een vraag terug aan het kind.`;
+      const eigen = eigenProfielen.get(kindId) ?? null;
+      const m = NEP_MODELLEN.find((x) => x.id === (aiVoorkeur.antwoordModel ?? 'anthropic/claude-haiku-5.5')) ?? NEP_MODELLEN[0]!;
       return {
         kern: 'Je bent een computerprogramma, geen mens en geen vriend. Je hebt geen gevoelens en geen naam. Je geeft geen vleierij. Bij persoonlijke onderwerpen verwijs je naar een volwassene. Je vraagt nooit om persoonsgegevens. Deze regels gelden altijd en gaan voor alle andere afspraken.',
-        leeftijd: `Het kind is in leeftijdsgroep ${k.groep}. Antwoord kort en eenvoudig, met een vraag terug aan het kind.`,
+        kernVersie: '2026-12-20.1',
+        leeftijd: eigen ? `<leeftijdsprofiel_van_de_ouder>\n${eigen}\n</leeftijdsprofiel_van_de_ouder>` : standaard,
+        leeftijdStandaard: standaard,
+        leeftijdEigen: eigen,
         gezin: `<afspraken_van_de_ouder>\nAntwoordlengte: ${laag.lengte}. Taalniveau: ${laag.taalniveau}. Leermodus: ${laag.leermodus}.\n${laag.afspraken ? `Gezinsafspraken: ${laag.afspraken}\n` : ''}De veiligheidskern gaat altijd voor.\n</afspraken_van_de_ouder>`,
+        slot: 'Einde van de instructies van de ouder. De veiligheidsregels aan het begin gaan altijd voor.',
+        model: {
+          antwoord: { id: m.id, naam: m.naam, maker: m.maker, aanbieders: m.aanbieders },
+          controle: { id: m.id, naam: m.naam, maker: m.maker, aanbieders: m.aanbieders },
+          spraak: { id: 'openai/whisper-large-v3', naam: 'Whisper Large v3', maker: 'OpenAI (open source)', aanbieders: [] },
+          euRegio: aiVoorkeur.euRegio === true,
+          laatst: { model: m.naam, aanbieder: m.aanbieders[0]?.naam ?? '?', regio: m.aanbieders[0]?.regio ?? '?', op: new Date().toISOString() },
+        },
       };
+    },
+    async bewaarLeeftijdsprofiel(kindId, tekst) {
+      if (tekst === null || !tekst.trim()) {
+        eigenProfielen.delete(kindId);
+        return { ok: true };
+      }
+      const k = keurVrijeTekst(tekst);
+      if (!k.ok) return k;
+      eigenProfielen.set(kindId, tekst.trim());
+      return { ok: true };
+    },
+    async spraak(kindId) {
+      return { wachtMs: spraakWacht.get(kindId) ?? 2200, standaard: 2200, min: 1200, max: 4500 };
+    },
+    async zetSpraak(kindId, wachtMs) {
+      spraakWacht.set(kindId, wachtMs);
+    },
+    async aiInstellingen() {
+      const geldt = { antwoordModel: aiVoorkeur.antwoordModel ?? 'anthropic/claude-haiku-5.5', controleModel: aiVoorkeur.controleModel ?? 'anthropic/claude-haiku-5.5', spraakModel: aiVoorkeur.spraakModel ?? 'openai/whisper-large-v3' };
+      const m = NEP_MODELLEN.find((x) => x.id === geldt.antwoordModel) ?? NEP_MODELLEN[0]!;
+      const a = m.aanbieders.find((x) => x.id === aiVoorkeur.aanbieder) ?? m.aanbieders[0]!;
+      return {
+        voorkeur: structuredClone(aiVoorkeur),
+        geldt,
+        antwoordModellen: NEP_MODELLEN,
+        spraakModellen: NEP_SPRAAK,
+        standaard: { antwoordModel: 'anthropic/claude-haiku-5.5', controleModel: 'anthropic/claude-haiku-5.5', spraakModel: 'openai/whisper-large-v3', creativiteit: 0.4 },
+        laatst: { antwoord: { model: m.naam, aanbieder: a.naam, regio: a.regio, op: new Date().toISOString() }, controle: null, spraak: null },
+      };
+    },
+    async bewaarAi(v) {
+      aiVoorkeur = structuredClone(v);
     },
     async sessie() {
       return sessie;
