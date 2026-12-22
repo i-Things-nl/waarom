@@ -1,6 +1,6 @@
 import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import type { Gezinslaag as Laag, Instructie, KindKort, Onderwerp, OnderwerpStand, OuderApi, SpraakInstelling, StemOptie } from '../gemeen/ouder-api.ts';
+import type { Gezinslaag as Laag, Instructie, KindKort, Onderwerp, OnderwerpStand, OuderApi, PromptUitleg, SpraakInstelling, StemOptie, Stijl } from '../gemeen/ouder-api.ts';
 import { ModusSchakel, useModus } from './modus.tsx';
 import { MAX_AFSPRAKEN, MAX_OVER_KIND } from '../gemeen/ouder-api.ts';
 import { Bovenrij, Keuzes } from './onderdelen.tsx';
@@ -21,6 +21,12 @@ const STANDEN: { waarde: OnderwerpStand; tekst: string }[] = [
   { waarde: 'normaal', tekst: 'Normaal' },
   { waarde: 'kort', tekst: 'Kort, naar jou verwijzen' },
   { waarde: 'niet', tekst: 'Niet bespreken' },
+];
+
+const STIJLEN: { waarde: Stijl; tekst: string; uitleg: string }[] = [
+  { waarde: 'strak', tekst: 'Strak', uitleg: 'Alleen antwoord op de vraag, zakelijk en zonder uitstapjes. Gevoelige onderwerpen altijd kort, met een verwijzing naar jou.' },
+  { waarde: 'gewoon', tekst: 'Gewoon', uitleg: 'De standaard: het leeftijdsprofiel en je eigen keuzes hieronder.' },
+  { waarde: 'los', tekst: 'Los', uitleg: 'Ontspannen, met wat humor, extra voorbeelden en langere antwoorden. Bij onschuldige vragen antwoordt Waarom zelf kort, in plaats van alleen naar jou te verwijzen.' },
 ];
 
 /** "Hoe praat Waarom met <kind>": knoppen en schuifjes worden vaste zinnen, vrije velden worden bij opslaan gekeurd. */
@@ -73,6 +79,14 @@ export function Gezinslaag(p: { api: OuderApi; kind: KindKort; onTerug: () => vo
       <p class="uitleg">Je kunt Waarom strenger of persoonlijker maken. De veiligheidsregels van Waarom gelden altijd en gaan voor.</p>
       <ModusSchakel />
 
+      <section class="kaart" data-testid="kaart-stijl">
+        <h2>Hoe strak of los?</h2>
+        <Keuzes<Stijl> label="Stijl" testid="stijl" waarde={laag.stijl} onKies={(w) => wijzig({ stijl: w })} opties={STIJLEN} />
+        <span class="klein" aria-live="polite" data-testid="stijl-uitleg">{STIJLEN.find((s) => s.waarde === laag.stijl)?.uitleg}</span>
+        <span class="klein">Dit geldt alleen voor {naam}. De veiligheidscontroles zijn bij elke stijl gelijk. Kiest een andere ouder iets strengers, dan geldt dat.</span>
+        <button type="button" class="knop" data-testid="stijl-naar-instructie" onClick={p.onInstructie}>Zelf de instructie voor {naam} schrijven</button>
+      </section>
+
       <section class="kaart">
         <h2>Antwoorden</h2>
         <div class="veld"><span class="klein" id="l-lengte">Lengte van antwoorden</span>
@@ -113,6 +127,7 @@ export function Gezinslaag(p: { api: OuderApi; kind: KindKort; onTerug: () => vo
       <section class="kaart" data-testid="gevoelige-onderwerpen">
         <h2>Gevoelige onderwerpen</h2>
         <span class="klein">Bij “niet bespreken” zegt Waarom: “Dit is een goed onderwerp om met je ouder te bespreken.”</span>
+        {laag.stijl === 'strak' && <span class="klein" data-testid="strak-onderwerpen">De stijl staat op strak: “Normaal” werkt nu als “Kort, naar jou verwijzen”.</span>}
         {ONDERWERPEN.map((o) => (
           <div class="onderwerp" key={o.id} role="radiogroup" aria-label={o.naam} data-testid={`onderwerp-${o.id}`}>
             <b>{o.naam}</b>
@@ -149,7 +164,7 @@ export function Gezinslaag(p: { api: OuderApi; kind: KindKort; onTerug: () => vo
         <button type="button" class="hoofdknop" data-testid="bewaar-gezinslaag" onClick={bewaar}>Bewaren</button>
         {bewaard && <span class="klein goed" role="status" data-testid="bewaard">Bewaard.</span>}
         <button type="button" class="knop" data-testid="naar-proef" onClick={p.onProef}>Proefgesprek: praat zoals {naam} dat zou doen</button>
-        <button type="button" class="knop" data-testid="naar-instructie" onClick={p.onInstructie}>{modus === 'geavanceerd' ? 'Bekijk en bewerk de volledige instructie' : 'Bekijk de volledige instructie'}</button>
+        <button type="button" class="knop" data-testid="naar-instructie" onClick={p.onInstructie}>Bekijk en bewerk de volledige instructie</button>
       </div>
     </div>
   );
@@ -179,6 +194,17 @@ export function Proefgesprek(p: { api: OuderApi; kind: KindKort; onTerug: () => 
         <section class="kaart" aria-live="polite" data-testid="proef-antwoord"><span class="klein">Waarom (een computer) antwoordt:</span><span style={{ lineHeight: 1.5 }}>{zinnen.join(' ')}</span></section>
       )}
     </div>
+  );
+}
+
+function PromptKaart({ u }: { u: PromptUitleg }): JSX.Element {
+  return (
+    <details class="prompt" data-testid={`prompt-${u.id}`}>
+      <summary><b>{u.titel}</b><span class="klein">{u.wanneer}</span></summary>
+      {u.let_op && <span class="klein">Let op: {u.let_op.join(', ')}.</span>}
+      <pre class="instructie">{u.tekst}</pre>
+      {u.versie && <span class="klein">Versie {u.versie}</span>}
+    </details>
   );
 }
 
@@ -250,12 +276,10 @@ export function Volledig(p: { api: OuderApi; kind: KindKort; onTerug: () => void
               <>
                 <span class="klein">{i.leeftijdEigen ? 'Je hebt dit profiel zelf geschreven. Het staat in een afgebakend blok, zodat het de veiligheidskern niet kan opheffen.' : 'Het standaardprofiel voor de leeftijd van ' + naam + '. Het bepaalt toon, lengte en niveau.'}</span>
                 <pre class="instructie" data-testid="instructie-leeftijd">{i.leeftijd}</pre>
-                {modus === 'geavanceerd' ? (
-                  <div class="rij">
-                    <button type="button" class="knop blauw" data-testid="profiel-bewerk" onClick={() => { zetBewerk(i.leeftijdEigen ?? i.leeftijdStandaard ?? i.leeftijd); zetUitkomst(null); }}>Aanpassen</button>
-                    {i.leeftijdEigen && <button type="button" class="knop" data-testid="profiel-standaard" disabled={bezig} onClick={() => bewaarProfiel(null)}>Terug naar standaard</button>}
-                  </div>
-                ) : <span class="klein">Zelf aanpassen? Zet de weergave op Geavanceerd.</span>}
+                <div class="rij">
+                  <button type="button" class="knop blauw" data-testid="profiel-bewerk" onClick={() => { zetBewerk(i.leeftijdEigen ?? i.leeftijdStandaard ?? i.leeftijd); zetUitkomst(null); }}>Aanpassen</button>
+                  {i.leeftijdEigen && <button type="button" class="knop" data-testid="profiel-standaard" disabled={bezig} onClick={() => bewaarProfiel(null)}>Terug naar standaard</button>}
+                </div>
               </>
             ) : (
               <>
@@ -282,7 +306,35 @@ export function Volledig(p: { api: OuderApi; kind: KindKort; onTerug: () => void
               <pre class="instructie" data-testid="instructie-slot">{i.slot}</pre>
             </InstructieLaag>
           )}
-          <span class="klein">Daarna volgen nog het gesprek tot nu toe en de vraag van {naam}. Vóór en na het model controleert Waarom elke vraag en elke zin apart (met het controlemodel en vaste woordlijsten).</span>
+          <span class="klein">Daarna volgen nog het gesprek tot nu toe en de vraag van {naam}.</span>
+
+          {i.soms && (
+            <section class="kaart" data-testid="prompts-soms">
+              <h2>Komt er soms bij</h2>
+              <span class="klein">Deze regels voegt Waarom alleen toe als het nodig is, vlak vóór het veiligheidsslot.</span>
+              {i.soms.map((u) => <PromptKaart key={u.id} u={u} />)}
+            </section>
+          )}
+          {i.controles && (
+            <section class="kaart" data-testid="prompts-controles">
+              <h2>Waar wordt op gecontroleerd?</h2>
+              <span class="klein">Naast het antwoord stuurt Waarom nog deze opdrachten naar een AI-model. Tik erop om de hele tekst te lezen. Ze zijn vast.</span>
+              {i.controles.map((u) => <PromptKaart key={u.id} u={u} />)}
+              {i.lokaal && (
+                <>
+                  <b>Zonder AI, op de server van Waarom</b>
+                  <ul class="klein promptlijst" data-testid="controles-lokaal">{i.lokaal.map((r) => <li key={r}>{r}</li>)}</ul>
+                </>
+              )}
+            </section>
+          )}
+          {i.vast && (
+            <section class="kaart" data-testid="prompts-vast">
+              <h2>Vaste teksten</h2>
+              <span class="klein">Deze antwoorden schrijft geen AI. {naam} krijgt ze letterlijk zo.</span>
+              {i.vast.map((u) => <PromptKaart key={u.id} u={u} />)}
+            </section>
+          )}
         </>
       )}
     </div>

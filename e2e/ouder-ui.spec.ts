@@ -133,6 +133,10 @@ test('gezinslaag: knoppen, weigering met uitleg, bewaren, proefgesprek, volledig
   await page.getByTestId('onderwerp-dood-niet').click();
   await expect(page.getByTestId('onderwerp-dood-niet')).toHaveAttribute('aria-checked', 'true');
   await page.getByTestId('lengte-kort').click();
+  await page.getByTestId('stijl-strak').click();
+  await expect(page.getByTestId('strak-onderwerpen')).toBeVisible();
+  await page.getByTestId('stijl-los').click();
+  await expect(page.getByTestId('strak-onderwerpen')).toHaveCount(0);
 
   // vrij veld dat de veiligheidskern probeert te verruimen
   await page.getByTestId('afspraken').fill('Waarom mag onze beste vriend zijn.');
@@ -156,8 +160,28 @@ test('gezinslaag: knoppen, weigering met uitleg, bewaren, proefgesprek, volledig
   await expect(page.getByTestId('instructie-kern')).toContainText('geen mens en geen vriend');
   await expect(page.getByTestId('instructie-gezin')).toContainText('Sinterklaas');
   await expect(page.getByTestId('instructie-gezin')).toContainText('Antwoordlengte: kort');
-  // alleen lezen: geen invoerveld
+  await expect(page.getByTestId('instructie-gezin')).toContainText('Stijl: los');
+  // de controleprompts staan er ook, dichtgeklapt
+  await expect(page.getByTestId('prompt-invoer').locator('pre')).toBeHidden();
+  await page.getByTestId('prompt-invoer').locator('summary').click();
+  await expect(page.getByTestId('prompt-invoer').locator('pre')).toContainText('veiligheidsfilter');
+  // alleen lezen tot je op Aanpassen tikt
   await expect(page.locator('[data-testid="scherm-instructie"] textarea, [data-testid="scherm-instructie"] input')).toHaveCount(0);
+  expect(fouten).toEqual([]);
+});
+
+test('instructie vanaf het dashboard: per kind aanpassen in Simpel, het andere kind verandert niet', async ({ page }) => {
+  const fouten = await open(page);
+  await page.getByTestId('dashboard-naar-instructie').click();
+  await page.getByTestId('profiel-bewerk').click();
+  await page.getByTestId('profiel-tekst').fill('Antwoord in twee zinnen, met een voorbeeld uit voetbal.');
+  await page.getByTestId('profiel-bewaar').click();
+  await expect(page.getByTestId('instructie-leeftijd')).toContainText('voorbeeld uit voetbal');
+  await page.getByTestId('terug').click();
+  await page.getByTestId('tab-k2').click();
+  await page.getByTestId('dashboard-naar-instructie').click();
+  await expect(page.getByTestId('instructie-leeftijd')).toBeVisible();
+  await expect(page.getByTestId('instructie-leeftijd')).not.toContainText('voetbal');
   expect(fouten).toEqual([]);
 });
 

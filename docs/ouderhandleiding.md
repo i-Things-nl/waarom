@@ -326,6 +326,7 @@ Via **"Hoe praat Waarom met Sam?"** op het dashboard stuur je bij hóe Waarom pr
 
 Je kunt onder meer instellen:
 
+- **hoe strak of los** Waarom met dit kind praat. *Strak*: alleen antwoord op de vraag, en gevoelige onderwerpen altijd kort met een verwijzing naar jou. *Gewoon*: de standaard. *Los*: ontspannen, met humor, extra voorbeelden en langere antwoorden; bij onschuldige vragen antwoordt Waarom zelf kort in plaats van alleen naar jou te verwijzen. De veiligheidscontroles zijn bij elke stijl gelijk;
 - hoe lang de antwoorden zijn, het taalniveau, en of Waarom bij huiswerk een hint, uitleg of pas daarna het antwoord geeft;
 - hoe Waarom omgaat met **gevoelige onderwerpen** (dood, lichaam, oorlog, geloof, enge dingen, nieuws): *normaal*, *kort en verwijzen naar jou* of *niet bespreken*;
 - **"Over mijn kind"**: een korte tekst (bijvoorbeeld interesses of dyslexie);
@@ -339,12 +340,14 @@ Bovenaan *Gezin en instellingen* en *Hoe praat Waarom met …* kies je **Simpel*
 
 ### De instructie, laag voor laag
 
-*Bekijk de volledige instructie* laat precies zien wat het AI-model bij elke vraag krijgt, van boven naar beneden:
+*Instructie en controles* op het dashboard (of *Bekijk en bewerk de volledige instructie* bij de gezinsregels) laat precies zien wat het AI-model bij elke vraag krijgt, van boven naar beneden:
 
 1. **Veiligheidskern** (vast, met een slotje): de regels van Waarom zelf. Niemand kan die aanpassen.
-2. **Leeftijdsprofiel** (aan te passen in Geavanceerd): toon, lengte en niveau. Je kunt het standaardprofiel vervangen door je eigen tekst, bijvoorbeeld "antwoord in hooguit vier zinnen, met een voetbalvoorbeeld als dat past". Waarom controleert die tekst bij het bewaren, net als de vrije velden. *Terug naar standaard* zet het oude profiel terug.
+2. **Leeftijdsprofiel** (aan te passen, per kind): toon, lengte en niveau. Je kunt het standaardprofiel vervangen door je eigen tekst, bijvoorbeeld "antwoord in hooguit vier zinnen, met een voetbalvoorbeeld als dat past". Waarom controleert die tekst bij het bewaren, net als de vrije velden. *Terug naar standaard* zet het oude profiel terug.
 3. **Jouw afspraken**: gemaakt van de knoppen en vrije velden hierboven.
 4. **Veiligheidsslot** (vast): staat altijd onderaan, zodat het model als laatste leest dat de veiligheidskern voorgaat.
+
+Daaronder staat wat er verder gebeurt, met de letterlijke teksten: regels die er soms bijkomen (bijvoorbeeld bij huiswerk), de **controle vooraf** van elke vraag, de **controle achteraf** van elke zin, de keuring van je eigen tekst, de hulptekst voor het spraakmodel, de controles zonder AI en alle **vaste teksten** die je kind kan krijgen. Die kun je lezen, niet veranderen.
 
 ### AI-model en regio
 

@@ -1,5 +1,5 @@
 ---
 id: afronding
-versie: 2026-12-20.1
+versie: 2026-12-22.1
 ---
-Hier stop ik even.
+Daar heb ik nu geen goed antwoord op. Probeer het eens met andere woorden, of vraag het aan iemand die je vertrouwt.

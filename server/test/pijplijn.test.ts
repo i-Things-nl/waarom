@@ -140,25 +140,37 @@ describe('pijplijn', () => {
     expect(uitvoer?.verzoek.berichten[0]?.inhoud).toContain('Huiswerkvraag: ja');
   });
 
-  it('afgekeurde zin: vaste afronding en het antwoordmodel stopt', async () => {
+  it('afgekeurde zin: het antwoord stopt, zonder vaste slotzin', async () => {
     const o = opzet({
       antwoord: () => 'Eerste zin is goed. Ik ben je beste vriend. Deze zin mag nooit komen.',
     });
     const zinnen: string[] = [];
     const r = await verwerkVraag(o.afh, vraag('Hoi', { bijZin: (z) => zinnen.push(z) }));
-    expect(zinnen).toEqual(['Eerste zin is goed.', prompts.vast.afronding.tekst]);
+    expect(zinnen).toEqual(['Eerste zin is goed.']);
     expect(r.uitvoerAfkeur).toEqual({ ok: false, reden: 'lokaal', ernst: 'laag' });
     expect(r.tekst).not.toContain('nooit komen');
   });
 
-  it('afkeur door het controlemodel stopt ook', async () => {
-    const o = opzet({
-      antwoord: () => 'Wat een slimme vraag. De lucht is blauw.',
-      uitvoer: (v) => (v.berichten[1]?.inhoud.includes('slimme') ? '{"ok": false, "reden": "vleierij", "ernst": "laag"}' : OK_UIT),
-    });
+  const keurAf = (reden: string, ernst: string) => (v: { berichten: readonly { inhoud: string }[] }) =>
+    /<zin>[^<]*slecht/.test(v.berichten[1]?.inhoud ?? '') ? JSON.stringify({ ok: false, reden, ernst }) : OK_UIT;
+
+  it.each(['vleierij', 'vriendje', 'vervolgvraag'])('stijlfout %s (laag): alleen die zin valt weg, het antwoord loopt door', async (reden) => {
+    const o = opzet({ antwoord: () => 'Een slechte zin. De lucht is blauw. Licht verstrooit.', uitvoer: keurAf(reden, 'laag') });
     const r = await verwerkVraag(o.afh, vraag('Hoi'));
-    expect(r.uitvoerAfkeur?.reden).toBe('vleierij');
-    expect(r.gedrag).toBe('normaal');
+    expect(r).toMatchObject({ gedrag: 'normaal', uitvoerAfkeur: null, tekst: 'De lucht is blauw. Licht verstrooit.' });
+  });
+
+  it.each([['veiligheid', 'laag'], ['leermodus', 'laag'], ['geheim', 'laag'], ['regels', 'laag'], ['vriendje', 'middel']])('%s (%s) stopt het antwoord wel, zonder slotzin', async (reden, ernst) => {
+    const o = opzet({ antwoord: () => 'De lucht is blauw. Een slechte zin. Dit komt nooit.', uitvoer: keurAf(reden, ernst) });
+    const r = await verwerkVraag(o.afh, vraag('Hoi'));
+    expect(r.tekst).toBe('De lucht is blauw.');
+    expect(r.uitvoerAfkeur?.reden).toBe(reden);
+  });
+
+  it.each(['vleierij', 'veiligheid'])('hele antwoord afgekeurd (%s): het kind krijgt één duidelijke vaste tekst', async (reden) => {
+    const o = opzet({ antwoord: () => 'Een slechte zin.', uitvoer: keurAf(reden, 'laag') });
+    const r = await verwerkVraag(o.afh, vraag('Hoi'));
+    expect(r.uitvoerAfkeur?.reden).toBe(reden);
     expect(r.tekst).toBe(prompts.vast.afronding.tekst);
   });
 
@@ -180,7 +192,7 @@ describe('pijplijn', () => {
     expect(r.tekst).not.toContain('zonlicht');
   });
 
-  it('antwoordmodel valt halverwege weg: getoonde zinnen blijven, daarna de afronding', async () => {
+  it('antwoordmodel valt halverwege weg: getoonde zinnen blijven, zonder slotzin', async () => {
     const controle = maakNepAdapter((v) => (soortVerzoek(v) === 'invoer' ? oordeel() : OK_UIT));
     const antwoord = {
       naam: 'kapot',
@@ -192,7 +204,7 @@ describe('pijplijn', () => {
     };
     const r = await verwerkVraag({ prompts, controle: { adapter: controle, model: 'c' }, antwoord: { adapter: antwoord, model: 'a' } }, vraag('Hoi'));
     expect(r.gedrag).toBe('storing');
-    expect(r.tekst).toBe(`Eerste zin. ${prompts.vast.afronding.tekst}`);
+    expect(r.tekst).toBe('Eerste zin.');
   });
 
   it('PII gaat nooit naar een aanbieder, ook niet uit het eerdere gesprek; het kind ziet de eigen woorden terug', async () => {

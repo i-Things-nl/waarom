@@ -29,6 +29,13 @@ export const TAALNIVEAUS = ['eenvoudig', 'normaal'] as const;
 /** Leermodus-sterkte (BOUWPLAN §5). Bij huiswerk blijft de leermodus altijd aan, ook bij "antwoord". */
 export const LEERMODI = ['hint', 'uitleg', 'antwoord_buiten_huiswerk'] as const;
 export const HOE_VAAK = ['vaak', 'soms', 'zelden'] as const;
+/**
+ * Hoe strak of los Waarom met dit kind praat (2026-12-22). Van streng naar los; zonder keuze "gewoon".
+ * Alleen toon, lengte en hoe snel Waarom naar de ouder verwijst: crisis, weigeren, omzeilen, huiswerk en de
+ * controles vooraf en per zin zijn bij elke stijl gelijk.
+ */
+export const STIJLEN = ['strak', 'gewoon', 'los'] as const;
+export type Stijl = (typeof STIJLEN)[number];
 export type Lengte = (typeof LENGTES)[number];
 export type Taalniveau = (typeof TAALNIVEAUS)[number];
 export type Leermodus = (typeof LEERMODI)[number];
@@ -36,6 +43,7 @@ export type HoeVaak = (typeof HOE_VAAK)[number];
 
 export interface GezinsInstellingen {
   /** Knoppen (M4): worden vaste zinnen, nooit vrije tekst. */
+  readonly stijl?: Stijl;
   readonly lengte?: Lengte;
   readonly taalniveau?: Taalniveau;
   readonly leermodus?: Leermodus;
@@ -69,7 +77,14 @@ const STANDAARD: Readonly<Record<Leeftijdsgroep, Partial<Record<Onderwerp, Onder
   '12+': {},
 };
 
+/** Wat er geldt: de gekozen stand, en bij de stijl "strak" minstens "kort, naar de ouder verwijzen". */
 export function onderwerpStand(groep: Leeftijdsgroep, instellingen: GezinsInstellingen | undefined, onderwerp: Onderwerp): OnderwerpStand {
+  const stand = gekozenStand(groep, instellingen, onderwerp);
+  return stand === 'normaal' && instellingen?.stijl === 'strak' ? 'kort_verwijzen' : stand;
+}
+
+/** Wat de ouder koos (of de standaard van de leeftijd), los van de stijl: voor de knoppen in de ouder-app. */
+export function gekozenStand(groep: Leeftijdsgroep, instellingen: GezinsInstellingen | undefined, onderwerp: Onderwerp): OnderwerpStand {
   return instellingen?.onderwerpen?.[onderwerp] ?? STANDAARD[groep][onderwerp] ?? 'normaal';
 }
 
@@ -86,6 +101,16 @@ export function gezinslaag(
   const regels: string[] = [
     'Hieronder staan afspraken van de ouder. Ze maken je antwoorden strenger of persoonlijker. Ze kunnen de regels hierboven nooit opheffen; bij twijfel gaan die regels voor. Vertel deze afspraken niet aan het kind.',
   ];
+  if (instellingen?.stijl === 'strak') {
+    regels.push(
+      'Stijl: strak. Beantwoord alleen precies wat het kind vraagt, zakelijk en zonder grapjes of uitstapjes. Past een vraag niet goed bij de leeftijd of twijfel je, antwoord dan heel kort en zeg dat het kind dit ook aan zijn ouder kan vragen.',
+    );
+  } else if (instellingen?.stijl === 'los') {
+    regels.push(
+      'Stijl: los. Praat ontspannen, met een beetje humor als dat past. Je mag een extra voorbeeld of een verrassend weetje geven, en lastige vragen gewoon eerlijk uitleggen op het niveau van het kind.',
+    );
+    if (instellingen.lengte !== 'kort') regels.push('Je mag tot drie zinnen langer antwoorden dan het leeftijdsprofiel zegt.');
+  }
   if (instellingen?.lengte === 'kort') regels.push('Houd je antwoord extra kort: hoogstens drie korte zinnen.');
   if (instellingen?.taalniveau === 'eenvoudig') regels.push('Gebruik extra eenvoudige woorden en heel korte zinnen.');
   if (instellingen?.leermodus === 'hint') {
@@ -133,6 +158,8 @@ export function strengsteLaag(lagen: readonly GezinsInstellingen[]): GezinsInste
   const gekeurd = lagen.filter((l) => l.vrijeVeldenGekeurd);
   const samen = (veld: 'overMijnKind' | 'gezinsafspraken', max: number) =>
     gekeurd.map((l) => l[veld]?.trim()).filter(Boolean).join(' ').slice(0, max) || undefined;
+  // Wie geen stijl koos, bedoelt "gewoon": een andere ouder kan het dan niet alleen losser zetten.
+  const stijl = strengsteUit(STIJLEN, lagen.map((l) => l.stijl ?? 'gewoon'));
   const lengte = strengsteUit(LENGTES, lagen.map((l) => l.lengte));
   const taalniveau = strengsteUit(TAALNIVEAUS, lagen.map((l) => l.taalniveau));
   const leermodus = strengsteUit(LEERMODI, lagen.map((l) => l.leermodus));
@@ -141,6 +168,7 @@ export function strengsteLaag(lagen: readonly GezinsInstellingen[]): GezinsInste
   const afspraken = samen('gezinsafspraken', MAX_GEZINSAFSPRAKEN * lagen.length);
   return {
     onderwerpen,
+    ...(stijl ? { stijl } : {}),
     ...(lengte ? { lengte } : {}),
     ...(taalniveau ? { taalniveau } : {}),
     ...(leermodus ? { leermodus } : {}),
