@@ -7,7 +7,8 @@ import {
   HOE_VAAK,
   LENGTES,
   ONDERWERPEN,
-  onderwerpStand,
+  gekozenStand,
+  STIJLEN,
   strengsteLaag,
   TAALNIVEAUS,
   MAX_GEZINSAFSPRAKEN,
@@ -32,6 +33,7 @@ const STAND_UI: Readonly<Record<OnderwerpStand, string>> = { normaal: 'normaal',
 const UI_LEERMODUS = { hint: 'hint', uitleg: 'uitleg', 'antwoord-buiten-huiswerk': 'antwoord_buiten_huiswerk' } as const;
 
 export interface UiLaag {
+  stijl: string;
   lengte: string;
   taalniveau: string;
   leermodus: string;
@@ -47,6 +49,9 @@ export interface UiLaag {
 /** Het UI-object → servertype, of een foutmelding. Vrije velden nog niet gekeurd. */
 export function leesUiLaag(body: Record<string, unknown> | undefined): { laag: GezinsInstellingen; leesgemak: boolean } | string {
   if (!body) return 'Ongeldige instellingen.';
+  // Een oudere ouder-app (nog in de cache) kent de stijl niet: dan blijft staan wat er stond (zie de route).
+  const stijl = body['stijl'];
+  if (stijl !== undefined && !(STIJLEN as readonly unknown[]).includes(stijl)) return 'Ongeldige keuze.';
   const lengte = body['lengte'];
   const taalniveau = body['taalniveau'];
   const leermodus = UI_LEERMODUS[String(body['leermodus']) as keyof typeof UI_LEERMODUS];
@@ -71,6 +76,7 @@ export function leesUiLaag(body: Record<string, unknown> | undefined): { laag: G
   if (afspraken.length > MAX_GEZINSAFSPRAKEN) return `De afspraken mogen hoogstens ${MAX_GEZINSAFSPRAKEN} tekens zijn.`;
   return {
     laag: {
+      ...(stijl !== undefined ? { stijl: stijl as GezinsInstellingen['stijl'] & string } : {}),
       lengte: lengte as GezinsInstellingen['lengte'] & string,
       taalniveau: taalniveau as GezinsInstellingen['taalniveau'] & string,
       leermodus,
@@ -89,12 +95,13 @@ export function leesUiLaag(body: Record<string, unknown> | undefined): { laag: G
 export function naarUiLaag(groep: Leeftijdsgroep, laag: GezinsInstellingen, leesgemak: boolean | undefined): UiLaag {
   const leermodus = laag.leermodus ?? (groep === '9-12' ? 'hint' : 'antwoord_buiten_huiswerk');
   return {
+    stijl: laag.stijl ?? 'gewoon',
     lengte: laag.lengte ?? (groep === '3-6' ? 'kort' : 'normaal'),
     taalniveau: laag.taalniveau ?? (groep === '3-6' || groep === '6-9' ? 'eenvoudig' : 'normaal'),
     leermodus: Object.entries(UI_LEERMODUS).find(([, v]) => v === leermodus)?.[0] ?? 'hint',
     hoeWeetJeDat: laag.hoeWeetJeDat ?? 'soms',
     bronnen: laag.bronnen ?? false,
-    onderwerpen: Object.fromEntries(ONDERWERPEN.map((o) => [ONDERWERP_UI[o], STAND_UI[onderwerpStand(groep, laag, o)]])),
+    onderwerpen: Object.fromEntries(ONDERWERPEN.map((o) => [ONDERWERP_UI[o], STAND_UI[gekozenStand(groep, laag, o)]])),
     overKind: laag.overMijnKind ?? '',
     afspraken: laag.gezinsafspraken ?? '',
     schoolmodus: laag.schoolmodus ?? false,

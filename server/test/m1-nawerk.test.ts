@@ -264,7 +264,7 @@ describe("review-r2 P1/P2 en review-r1 H2/H3: fail-closed bij hangen en breken",
     expect(r.vasteTekst).toBe("storing");
   });
 
-  it("stroom stokt na een zin (stilte): afronding na de getoonde zin", async () => {
+  it("stroom stokt na een zin (stilte): de getoonde zin blijft, zonder slotzin", async () => {
     const o = opzet();
     const stokt: AiAdapter = {
       naam: "stokt",
@@ -285,7 +285,7 @@ describe("review-r2 P1/P2 en review-r1 H2/H3: fail-closed bij hangen en breken",
     );
     expect(getoond[0]).toBe("Eerste zin is klaar.");
     expect(r.gedrag).toBe("storing");
-    expect(r.tekst).toContain(prompts.vast.afronding.tekst.trim());
+    expect(r.tekst).toBe("Eerste zin is klaar.");
   });
 
   it("r1-P2/H2: crisisinvoer + TypeError in de controle-adapter → crisistekst, nooit een exception", async () => {
@@ -340,7 +340,7 @@ describe("review-r2 P1/P2 en review-r1 H2/H3: fail-closed bij hangen en breken",
     expect(r.gedrag).toBe("crisistekst");
   });
 
-  it("r1-P3/H3: stream breekt midden in (reader-fout) → AiFout → afronding, met resultaat", async () => {
+  it("r1-P3/H3: stream breekt midden in (reader-fout) → AiFout → getoonde zin blijft, met resultaat", async () => {
     let n = 0;
     const fetchNep: Fetch = () =>
       Promise.resolve(
@@ -371,10 +371,7 @@ describe("review-r2 P1/P2 en review-r1 H2/H3: fail-closed bij hangen en breken",
       { ...o.afh, antwoord: { adapter: ad, model: "a" } },
       vraag("Waarom?", { bijZin: (z) => getoond.push(z) }),
     );
-    expect(getoond).toEqual([
-      "Eerste zin is klaar.",
-      prompts.vast.afronding.tekst.trim(),
-    ]);
+    expect(getoond).toEqual(["Eerste zin is klaar."]);
     expect(r.gedrag).toBe("storing");
     expect(r.antwoordmodelAangeroepen).toBe(true);
     expect(r.verbruik.controle).not.toBeNull();

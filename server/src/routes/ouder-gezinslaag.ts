@@ -9,6 +9,7 @@
 import type { Hono } from 'hono';
 import { gezinslaag, metSchoolmodus, type GezinsInstellingen } from '../ai/gezinslaag.js';
 import type { Prompts } from '../ai/prompts.js';
+import { instructieControles } from '../ouder/instructie.js';
 import { leesJson, type AuthVariabelen } from '../auth/sessie.js';
 import { maakRemmer } from '../auth/uitdagingen.js';
 import { lokaalMoment } from '../budget/regels.js';
@@ -87,7 +88,7 @@ export function gezinslaagRoutes(app: Hono<{ Variables: AuthVariabelen }>, h: Ou
     if (typeof gelezen === 'string') return h.fout(c, 400, gelezen);
     const ouderId = c.get('ouder').ouderId;
     const vorige = lagenVan(k.g.instellingen, k.kind.id)[ouderId];
-    let laag: GezinsInstellingen = gelezen.laag;
+    let laag: GezinsInstellingen = { ...(vorige?.stijl ? { stijl: vorige.stijl } : {}), ...gelezen.laag };
 
     // Vrije velden: alleen wat nieuw of anders is gaat naar de keuring; al gekeurde tekst blijft gekeurd.
     const velden = [
@@ -118,6 +119,7 @@ export function gezinslaagRoutes(app: Hono<{ Variables: AuthVariabelen }>, h: Ou
     }
     laag = { ...laag, vrijeVeldenGekeurd: Boolean(laag.overMijnKind || laag.gezinsafspraken) };
     zetLaag(k.g.instellingen, k.kind.id, ouderId, laag, gelezen.leesgemak);
+    if ((laag.stijl ?? 'gewoon') !== (vorige?.stijl ?? 'gewoon')) h.log(c, `Stijl voor ${k.kind.bijnaam}: ${laag.stijl ?? 'gewoon'}`, k.kind.id);
     // Wat is veranderd, zonder de vrije tekst zelf in het log.
     h.log(c, `Gezinslaag voor ${k.kind.bijnaam} gewijzigd`, k.kind.id);
     return c.json({ ok: true });
@@ -169,6 +171,7 @@ export function gezinslaagRoutes(app: Hono<{ Variables: AuthVariabelen }>, h: Ou
       leeftijdEigen: eigen ?? null,
       gezin: gezinslaag(k.kind.leeftijdsgroep, laag, vrij),
       slot: prompts.slot.tekst,
+      ...instructieControles(prompts, k.kind.leeftijdsgroep, typeof inst['ouders'] === 'string' && inst['ouders'] ? inst['ouders'] : 'je ouder'),
       model: {
         antwoord: modelUitleg(stand.antwoordModel),
         controle: modelUitleg(stand.controleModel),

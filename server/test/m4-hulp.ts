@@ -176,6 +176,7 @@ function tablet(app: ReturnType<typeof maakApp>, opslag: ReturnType<typeof openS
 }
 
 export const LAAG = {
+  stijl: 'gewoon',
   lengte: 'normaal',
   taalniveau: 'normaal',
   leermodus: 'antwoord-buiten-huiswerk',

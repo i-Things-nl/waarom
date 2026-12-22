@@ -36,7 +36,7 @@ type Scherm =
   | { s: 'gesprek'; id: string }
   | { s: 'gezinslaag' }
   | { s: 'proef' }
-  | { s: 'instructie' }
+  | { s: 'instructie'; van?: 'dashboard' }
   | { s: 'instellingen' }
   | { s: 'push' };
 
@@ -271,7 +271,7 @@ function OuderAppBinnen({ api, koppelFout, partner }: { api: OuderApi; koppelFou
       if (!kind) return <main class="telefoon">Geen kind gekozen.</main>;
       const terugNaarLaag = () => zetScherm({ s: 'gezinslaag' });
       if (scherm.s === 'proef') return <Proefgesprek api={api} kind={kind} onTerug={terugNaarLaag} />;
-      if (scherm.s === 'instructie') return <Volledig api={api} kind={kind} onTerug={terugNaarLaag} />;
+      if (scherm.s === 'instructie') return <Volledig api={api} kind={kind} onTerug={scherm.van === 'dashboard' ? naarDashboard : terugNaarLaag} />;
       return <Gezinslaag api={api} kind={kind} onTerug={naarDashboard} onProef={() => zetScherm({ s: 'proef' })} onInstructie={() => zetScherm({ s: 'instructie' })} />;
     }
     case 'dashboard':
@@ -286,6 +286,7 @@ function OuderAppBinnen({ api, koppelFout, partner }: { api: OuderApi; koppelFou
             onMelding={(id) => zetScherm({ s: 'melding', id })}
             onGesprek={(id) => zetScherm({ s: 'gesprek', id })}
             onGezinslaag={() => zetScherm({ s: 'gezinslaag' })}
+            onInstructie={() => zetScherm({ s: 'instructie', van: 'dashboard' })}
             onAi={() => zetScherm({ s: 'ai-uitleg' })}
             onGezinVernieuw={() => void ververs()}
             naMelding={<MeldingenRegel api={api} ververs={pushTeller} rol={gezin.ikBen.rol} onAanzetten={() => zetScherm({ s: 'push' })} />}

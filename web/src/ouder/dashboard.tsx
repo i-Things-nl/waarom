@@ -70,6 +70,7 @@ export function Dashboard(p: {
   onMelding: (id: string) => void;
   onGesprek: (id: string) => void;
   onGezinslaag: () => void;
+  onInstructie: () => void;
   onAi: () => void;
   onGezinVernieuw: () => void;
   /** plek direct onder de zorgmelding (bijv. de regel dat meldingen uit staan) */
@@ -195,6 +196,7 @@ export function Dashboard(p: {
         )}
         </div>
         {!alleenBudget && <button type="button" class="knop kindkop-knop" data-testid="naar-gezinslaag" onClick={p.onGezinslaag}>Hoe praat Waarom met {kind.bijnaam}?</button>}
+        {!alleenBudget && <button type="button" class="knop kindkop-knop" data-testid="dashboard-naar-instructie" onClick={p.onInstructie}>Instructie en controles</button>}
       </div>
 
       {!d ? (

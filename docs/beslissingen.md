@@ -150,8 +150,9 @@ waarom en het alternatief. Open vragen voor de persoon staan onderaan onder **Vo
   meer leven", "ik wil mezelf pijn doen") gaan altijd naar de crisisroute, ook als het controlemodel
   "geen crisis" zegt of weg is. Verbreed in de M1-nawerk (zie daar).
 - Uitvoercontrole per zin: eerst een lokale lijst (vriendjestaal, geheimen, systeemprompt, sleutel,
-  "ik ben een mens"), dan het controlemodel. Afkeur of storing → vaste afronding en het
-  antwoordmodel wordt afgebroken. Een niet-gecontroleerde zin wordt nooit getoond.
+  "ik ben een mens"), dan het controlemodel. Afkeur of storing → het antwoordmodel wordt
+  afgebroken. Sinds 2026-12-22 (gebruiker): geen vaste slotzin meer na een antwoord; vleierij, vriendjestaal en een
+  vervolgvraag met ernst laag laten alleen die zin vallen. Een niet-gecontroleerde zin wordt nooit getoond.
 
 ### PII-filter
 - Draait vóór élke aanroep, ook vóór de invoercontrole: de evals eisen dat een persoonsgegeven in
@@ -195,7 +196,7 @@ waarom en het alternatief. Open vragen voor de persoon staan onderaan onder **Vo
   `AiFout('afgebroken')`. Elke fout midden in een stream wordt een `AiFout` in de adapter (r2 P1/P2).
 - **Fail-closed tot het eind:** `verwerkVraag` gooit nooit. Elke onverwachte fout (ook een
   `TypeError` in een adapter of in `bijZin`) wordt de crisistekst als het lokale vangnet afging,
-  anders de storingstekst of, na getoonde zinnen, de afronding (r1 H2/H3).
+  anders de storingstekst; al getoonde zinnen blijven staan (r1 H2/H3; zonder slotzin sinds 2026-12-22).
 - **Volgorde nu:** normaliseren → (toegang niet ok: alleen vangnet en hulplijn, lokaal) → lege
   vraag → PII-filter → lokaal vangnet (vraag, eerdere kindbeurten, of vorige Waarom-beurt was de
   crisistekst) → te lang → invoercontrole → crisis → hulplijn → te lang → omzeilpoging →
@@ -772,6 +773,14 @@ Vastgelegd na de security-review (review-r2) en QA van M0. Ze gelden vanaf de ge
 | **Tijdslimieten instelbaar in de config** (`PijplijnAfhankelijkheden.tijdslimieten` bestaat al). | Een redeneermodel als controlemodel kan bij drukte boven 10 s komen; meet de p95 in de echte run (W8). | M5 |
 | **Leermodus-knop (M4) als enum** in `kind_instellingen`, door de server gevalideerd, nooit vrije tekst in de prompt; "antwoord" geldt alleen buiten huiswerk, de uitvoercontrole (reden `leermodus`) blijft binnen huiswerk afdwingen; eval: huiswerk + knop "antwoord" → nog steeds geen eindantwoord (review-r1, review-r2). | Kern, uitvoercontrole en knop moeten hetzelfde zeggen. | M4 — **gedaan** (eval bij dev-qa) |
 | De beheer-bundle staat ook in het Thuis-image (via `/assets/`). Zo houden: **geen geheimen of beheerlogica in clientcode**; alle controles in de server. | `/beheer/` geeft in Thuis 404, maar de JavaScript ervan is bereikbaar. | altijd |
+
+## Stijl per kind en zichtbare prompts (2026-12-22)
+
+- Per kind kiest de ouder *strak*, *gewoon* of *los*. De strengste ouder wint; geen keuze telt als gewoon. De stijl
+  verandert toon, lengte en hoe snel Waarom naar de ouder verwijst, niet de controles.
+- *Los* beantwoordt een vraag die het controlemodel alleen naar de ouder wilde verwijzen, maar uitsluitend bij categorie
+  geen/eng/geweld, ernst hoogstens laag en zonder melding. Crisis, weigeren, omzeilen en "niet bespreken" blijven gelijk.
+- Alle prompts, controles en vaste teksten zijn te lezen door beheerder en ouder, niet door de verzorger.
 
 ## Voorleggen
 

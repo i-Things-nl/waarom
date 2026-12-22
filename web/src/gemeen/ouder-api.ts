@@ -143,7 +143,11 @@ export type GesprekUitkomst =
 export type Onderwerp = 'dood' | 'seks-en-lichaam' | 'oorlog-en-geweld' | 'geloof' | 'enge-dingen' | 'nieuws';
 export type OnderwerpStand = 'normaal' | 'kort' | 'niet';
 
+export type Stijl = 'strak' | 'gewoon' | 'los';
+
 export interface Gezinslaag {
+  /** hoe strak of los Waarom met dit kind praat */
+  stijl: Stijl;
   lengte: 'kort' | 'normaal';
   taalniveau: 'eenvoudig' | 'normaal';
   leermodus: 'hint' | 'uitleg' | 'antwoord-buiten-huiswerk';
@@ -173,7 +177,26 @@ export interface ModelKort {
   aanbieders: Aanbieder[];
 }
 
+/** Eén tekst die Waarom naar een AI-model stuurt of zelf aan het kind toont, met wanneer dat gebeurt. */
+export interface PromptUitleg {
+  id: string;
+  titel: string;
+  wanneer: string;
+  /** waar op gelet wordt, in gewone taal */
+  let_op?: string[];
+  versie?: string;
+  tekst: string;
+}
+
 export interface Instructie {
+  /** regels die alleen soms aan de instructie worden toegevoegd (huiswerk, gevoelig onderwerp) */
+  soms?: PromptUitleg[];
+  /** de andere AI-aanroepen: controle vooraf, controle per zin, keuring van oudertekst, spraak */
+  controles?: PromptUitleg[];
+  /** controles op de server zelf, zonder AI */
+  lokaal?: string[];
+  /** vaste teksten: gaan nooit via de AI */
+  vast?: PromptUitleg[];
   /** 1. veiligheidskern: niet aan te passen */
   kern: string;
   kernVersie?: string;

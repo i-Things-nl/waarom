@@ -402,3 +402,8 @@ a.knop:hover { color: var(--o-tekst); }
 .laagslot.open { background: #e6f4ea; color: #1d6b3a; }
 .laag.vast { background: #fbfaf7; }
 textarea.profiel { width: 100%; min-height: 200px; font: inherit; font-size: 15px; line-height: 1.5; padding: 12px; border-radius: 12px; border: 1px solid #c9c6bb; box-sizing: border-box; }
+details.prompt { border-top: 1px solid #eeece5; padding: 6px 0; }
+details.prompt summary { cursor: pointer; min-height: 44px; padding: 6px 0; box-sizing: border-box; }
+details.prompt summary .klein { display: block; }
+details.prompt pre.instructie { margin: 8px 0; overflow-wrap: anywhere; }
+.promptlijst { margin: 0; padding-left: 20px; line-height: 1.5; }

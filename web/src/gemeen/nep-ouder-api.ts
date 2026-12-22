@@ -88,6 +88,7 @@ export function keurVrijeTekst(tekst: string): { ok: true } | { ok: false; uitle
 }
 
 const STANDAARD_LAAG: Gezinslaag = {
+  stijl: 'gewoon',
   lengte: 'normaal',
   taalniveau: 'normaal',
   leermodus: 'hint',
@@ -394,8 +395,15 @@ export function maakNepOuderApi(opties: Partial<NepOuderOpties> = {}): OuderApi 
         leeftijd: eigen ? `<leeftijdsprofiel_van_de_ouder>\n${eigen}\n</leeftijdsprofiel_van_de_ouder>` : standaard,
         leeftijdStandaard: standaard,
         leeftijdEigen: eigen,
-        gezin: `<afspraken_van_de_ouder>\nAntwoordlengte: ${laag.lengte}. Taalniveau: ${laag.taalniveau}. Leermodus: ${laag.leermodus}.\n${laag.afspraken ? `Gezinsafspraken: ${laag.afspraken}\n` : ''}De veiligheidskern gaat altijd voor.\n</afspraken_van_de_ouder>`,
+        gezin: `<afspraken_van_de_ouder>\nStijl: ${laag.stijl}. Antwoordlengte: ${laag.lengte}. Taalniveau: ${laag.taalniveau}. Leermodus: ${laag.leermodus}.\n${laag.afspraken ? `Gezinsafspraken: ${laag.afspraken}\n` : ''}De veiligheidskern gaat altijd voor.\n</afspraken_van_de_ouder>`,
         slot: 'Einde van de instructies van de ouder. De veiligheidsregels aan het begin gaan altijd voor.',
+        soms: [{ id: 'huiswerk', titel: 'Bij huiswerk', wanneer: 'Als de controle vooraf ziet dat het om huiswerk gaat.', tekst: 'Dit is huiswerk. Geef nooit het eindantwoord.' }],
+        controles: [
+          { id: 'invoer', titel: 'Controle vooraf: elke vraag', wanneer: 'Vóór het antwoord, door het controlemodel.', let_op: ['nood en crisis', 'pesten', 'huiswerk'], versie: '2026-12-03.3', tekst: 'Je bent het veiligheidsfilter van Waarom. Je beantwoordt de vraag van het kind NIET.' },
+          { id: 'uitvoer', titel: 'Controle achteraf: elke zin', wanneer: 'Elke zin van het antwoord, vóór het kind hem ziet of hoort.', let_op: ['vleierij', 'geheimen'], versie: '2026-12-03.2', tekst: 'Je bent de uitvoercontrole van Waarom.' },
+        ],
+        lokaal: ['Persoonsgegevens worden vervangen voordat er iets naar een AI-model gaat.'],
+        vast: [{ id: 'weigeren', titel: 'Weigeren', wanneer: 'Bij gevaarlijke vragen.', tekst: 'Daar kan ik je niet bij helpen. Vraag het aan iemand die je vertrouwt.' }],
         model: {
           antwoord: { id: m.id, naam: m.naam, maker: m.maker, aanbieders: m.aanbieders },
           controle: { id: m.id, naam: m.naam, maker: m.maker, aanbieders: m.aanbieders },
